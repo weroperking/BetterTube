@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Apri %1$s, tocca \"Condividi\"</string>
     <string name="how_to_step_2">2. Tocca \"Altro\"</string>
     <string name="how_to_step_3">3. Trova e tocca \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Apri uno stato o video su %1$s, tocca \"Condividi\"</string>
-    <string name="whatsapp_status_later_note">La navigazione diretta della cartella degli stati sarà aggiunta in futuro. Usa la condivisione qui sotto.</string>
     <string name="open_platform_button">Apri %1$s</string>
     <string name="open_platform_failed">Impossibile aprire %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Stato WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Condividi BetterTube</string>
     <string name="share_app_message">Scopri BetterTube — downloader multimediale veloce e senza pubblicità: %1$s</string>
     <string name="share_target_copy_link">Copia link</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Email</string>
     <string name="share_target_messages">Messaggi</string>
     <string name="share_target_apk">APK</string>

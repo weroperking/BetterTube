@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s açın, \"Paylaş\"a dokunun</string>
     <string name="how_to_step_2">2. \"Diğer\"e dokunun</string>
     <string name="how_to_step_3">3. \"BetterTube\"ı bulup dokunun</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s durumunu veya videosunu açın, \"Paylaş\"a dokunun</string>
-    <string name="whatsapp_status_later_note">Doğrudan durum klasörü gezintisi sonraki güncellemede eklenecektir. Paylaşım akışını kullanabilirsiniz.</string>
     <string name="open_platform_button">%1$s aç</string>
     <string name="open_platform_failed">%1$s açılamadı</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Durum</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube\'u paylaş</string>
     <string name="share_app_message">BetterTube\'u deneyin — hızlı ve reklamsız medya indirici: %1$s</string>
     <string name="share_target_copy_link">Bağlantıyı kopyala</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-posta</string>
     <string name="share_target_messages">Mesajlar</string>
     <string name="share_target_apk">APK</string>

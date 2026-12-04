@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s нээгээд \"Хуваалцах\" дарна уу</string>
     <string name="how_to_step_2">2. \"Дэлгэрэнгүй\" дарна уу</string>
     <string name="how_to_step_3">3. \"BetterTube\"-г олж дарна уу</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s статус эсвэл видеог нээгээд \"Хуваалцах\" дарна уу</string>
-    <string name="whatsapp_status_later_note">Status Saver хавтас шууд үзэх боломж дараагийн шинэчлэлтээр нэмэгдэнэ. Доорх хуваалцах зааврыг ашиглана уу.</string>
     <string name="open_platform_button">%1$s нээх</string>
     <string name="open_platform_failed">%1$s нээж чадсангүй</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp статус</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube хуваалцах</string>
     <string name="share_app_message">BetterTube туршиж үзээрэй — хурдан, зар сурталчилгаагүй медиа татагч: %1$s</string>
     <string name="share_target_copy_link">Холбоос хуулах</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Имэйл</string>
     <string name="share_target_messages">Зурвас</string>
     <string name="share_target_apk">APK</string>

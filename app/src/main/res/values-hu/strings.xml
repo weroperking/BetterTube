@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Nyisd meg a(z) %1$s alkalmazást, koppints a \"Megosztás\" gombra</string>
     <string name="how_to_step_2">2. Koppints a \"Több\" opcióra</string>
     <string name="how_to_step_3">3. Keresd meg és koppints a \"BetterTube\" elemre</string>
-    <string name="how_to_step_1_whatsapp">1. Nyiss meg egy %1$s állapotot vagy videót, és koppints a \"Megosztás\" gombra</string>
-    <string name="whatsapp_status_later_note">Az állapotok mappájának közvetlen böngészése későbbi frissítésben érkezik. Addig használd az alábbi megosztást.</string>
     <string name="open_platform_button">%1$s megnyitása</string>
     <string name="open_platform_failed">Nem sikerült megnyitni: %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Állapot</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube megosztása</string>
     <string name="share_app_message">Próbáld ki a BetterTube-ot — gyors, reklámmentes médialetöltő: %1$s</string>
     <string name="share_target_copy_link">Link másolása</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Email</string>
     <string name="share_target_messages">Üzenetek</string>
     <string name="share_target_apk">APK</string>

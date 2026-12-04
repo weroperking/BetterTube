@@ -113,12 +113,9 @@
     <string name="how_to_step_1">1. Otwórz %1$s i dotknij \"Udostępnij\"</string>
     <string name="how_to_step_2">2. Dotknij \"Więcej\"</string>
     <string name="how_to_step_3">3. Znajdź i dotknij \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Otwórz status lub film w %1$s i dotknij \"Udostępnij\"</string>
-    <string name="whatsapp_status_later_note">Bezpośrednie przeglądanie folderu statusów zostanie dodane w przyszłości. Użyj udostępniania poniżej.</string>
     <string name="open_platform_button">Otwórz %1$s</string>
     <string name="open_platform_failed">Nie można otworzyć %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Status WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -271,7 +268,6 @@
     <string name="share_app_heading">Udostępnij BetterTube</string>
     <string name="share_app_message">Sprawdź BetterTube — szybki program do pobierania multimediów bez reklam: %1$s</string>
     <string name="share_target_copy_link">Kopiuj link</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-mail</string>
     <string name="share_target_messages">Wiadomości</string>
     <string name="share_target_apk">APK</string>

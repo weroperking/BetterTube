@@ -110,12 +110,9 @@
     <string name="how_to_step_1">1. Mở %1$s, chạm \"Chia sẻ\"</string>
     <string name="how_to_step_2">2. Chạm \"Thêm\"</string>
     <string name="how_to_step_3">3. Tìm và chọn \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Mở trạng thái hoặc video %1$s, chạm \"Chia sẻ\"</string>
-    <string name="whatsapp_status_later_note">Tính năng duyệt trực tiếp thư mục Trạng thái sẽ có trong bản cập nhật tới. Hãy dùng nút chia sẻ bên dưới.</string>
     <string name="open_platform_button">Mở %1$s</string>
     <string name="open_platform_failed">Không thể mở %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Trạng thái WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -268,7 +265,6 @@
     <string name="share_app_heading">Chia sẻ BetterTube</string>
     <string name="share_app_message">Khám phá BetterTube — trình tải xuống phương tiện nhanh, không quảng cáo: %1$s</string>
     <string name="share_target_copy_link">Sao chép liên kết</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Email</string>
     <string name="share_target_messages">Tin nhắn</string>
     <string name="share_target_apk">APK</string>

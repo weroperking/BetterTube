@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. បើក %1$s រួចចុច \"ចែករំលែក\"</string>
     <string name="how_to_step_2">2. ចុច \"ច្រើនទៀត\"</string>
     <string name="how_to_step_3">3. ស្វែងរក និងចុច \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. បើកស្ថានភាព ឬវីដេអូ %1$s រួចចុច \"ចែករំលែក\"</string>
-    <string name="whatsapp_status_later_note">ការរុករកថត Status Saver ដោយផ្ទាល់នឹងត្រូវបន្ថែមនៅក្នុងការអាប់ដេតនាពេលអនាគត។ សូមប្រើការចែករំលែកខាងក្រោម។</string>
     <string name="open_platform_button">បើក %1$s</string>
     <string name="open_platform_failed">មិនអាចបើក %1$s បានទេ</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">ចែករំលែក BetterTube</string>
     <string name="share_app_message">សាកល្បង BetterTube — កម្មវិធីទាញយកមេឌៀរហ័ស គ្មានពាណិជ្ជកម្ម: %1$s</string>
     <string name="share_target_copy_link">ចម្លងតំណ</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">អ៊ីមែល</string>
     <string name="share_target_messages">សារ</string>
     <string name="share_target_apk">APK</string>

@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s ತೆರೆಯಿರಿ, \"ಹಂಚಿಕೊಳ್ಳಿ\" ಟ್ಯಾಪ್ ಮಾಡಿ</string>
     <string name="how_to_step_2">2. \"ಇನ್ನಷ್ಟು\" ಟ್ಯಾಪ್ ಮಾಡಿ</string>
     <string name="how_to_step_3">3. \"BetterTube\" ಹುಡುಕಿ ಮತ್ತು ಟ್ಯಾಪ್ ಮಾಡಿ</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s ಸ್ಟೇಟಸ್ ಅಥವಾ ವೀಡಿಯೊ ತೆರೆಯಿರಿ, \"ಹಂಚಿಕೊಳ್ಳಿ\" ಟ್ಯಾಪ್ ಮಾಡಿ</string>
-    <string name="whatsapp_status_later_note">ನೇರ ಸ್ಟೇಟಸ್ ಸೇವರ್ ಫೋಲ್ಡರ್ ಬ್ರೌಸಿಂಗ್ ಅನ್ನು ಭವಿಷ್ಯದ ನವೀಕರಣದಲ್ಲಿ ಸೇರಿಸಲಾಗುವುದು. ಕೆಳಗಿನ ಹಂಚಿಕೆ ಹರಿವನ್ನು ಬಳಸಿ.</string>
     <string name="open_platform_button">%1$s ತೆರೆಯಿರಿ</string>
     <string name="open_platform_failed">%1$s ತೆರೆಯಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp ಸ್ಟೇಟಸ್</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube ಹಂಚಿಕೊಳ್ಳಿ</string>
     <string name="share_app_message">BetterTube ಪ್ರಯತ್ನಿಸಿ — ವೇಗದ, ಜಾಹೀರಾತು-ರಹಿತ ಮಾಧ್ಯಮ ಡೌನ್‌ಲೋಡರ್: %1$s</string>
     <string name="share_target_copy_link">ಲಿಂಕ್ ನಕಲಿಸಿ</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">ಇಮೇಲ್</string>
     <string name="share_target_messages">ಸಂದೇಶಗಳು</string>
     <string name="share_target_apk">APK</string>

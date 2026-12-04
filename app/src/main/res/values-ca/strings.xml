@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Obriu %1$s, toqueu \"Comparteix\"</string>
     <string name="how_to_step_2">2. Toqueu \"Més\"</string>
     <string name="how_to_step_3">3. Cerqueu i toqueu \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Obriu l\'estat o vídeo de %1$s, toqueu \"Comparteix\"</string>
-    <string name="whatsapp_status_later_note">La navegació directa de la carpeta Status Saver s\'afegirà en una actualització futura. Utilitzeu l\'opció de compartir de sota.</string>
     <string name="open_platform_button">Obre %1$s</string>
     <string name="open_platform_failed">No es pot obrir %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Estats de WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Comparteix BetterTube</string>
     <string name="share_app_message">Proveu BetterTube — baixador de mitjans ràpid i sense anuncis: %1$s</string>
     <string name="share_target_copy_link">Copia l\'enllaç</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Correu</string>
     <string name="share_target_messages">Missatges</string>
     <string name="share_target_apk">APK</string>

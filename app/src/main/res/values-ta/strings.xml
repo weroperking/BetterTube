@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s ஐத் திறந்து, \"பகிர்\" ஐத் தட்டவும்</string>
     <string name="how_to_step_2">2. \"மேலும்\" ஐத் தட்டவும்</string>
     <string name="how_to_step_3">3. \"BetterTube\" ஐக் கண்டறிந்து தட்டவும்</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s நிலை அல்லது வீடியோவைத் திறந்து \"பகிர்\" தட்டவும்</string>
-    <string name="whatsapp_status_later_note">நேரடி நிலைக் கோப்புறை உலாவல் எதிர்காலத்தில் சேர்க்கப்படும். கீழே உள்ள பகிர் முறையைப் பயன்படுத்தவும்.</string>
     <string name="open_platform_button">%1$s ஐத் திற</string>
     <string name="open_platform_failed">%1$s ஐத் திறக்க முடியவில்லை</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp நிலை</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube பகிர்</string>
     <string name="share_app_message">BetterTube ஐப் பாருங்கள் — வேகமான, விளம்பரமில்லாத ஊடக பதிவிறக்கி: %1$s</string>
     <string name="share_target_copy_link">இணைப்பை நகலெடு</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">மின்னஞ்சல்</string>
     <string name="share_target_messages">செய்திகள்</string>
     <string name="share_target_apk">APK</string>

@@ -113,12 +113,9 @@
     <string name="how_to_step_1">1. Otevřete %1$s a klepněte na \"Sdílet\"</string>
     <string name="how_to_step_2">2. Klepněte na \"Více\"</string>
     <string name="how_to_step_3">3. Najděte a klepněte na \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Otevřete stav nebo video v %1$s a klepněte na \"Sdílet\"</string>
-    <string name="whatsapp_status_later_note">Přímé procházení složky stavů přibude v budoucí aktualizaci. Použijte sdílení níže.</string>
     <string name="open_platform_button">Otevřít %1$s</string>
     <string name="open_platform_failed">Nelze otevřít %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Stav WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -271,7 +268,6 @@
     <string name="share_app_heading">Sdílet BetterTube</string>
     <string name="share_app_message">Vyzkoušej BetterTube — rychlý stahovač médií bez reklam: %1$s</string>
     <string name="share_target_copy_link">Kopírovat odkaz</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-mail</string>
     <string name="share_target_messages">Zprávy</string>
     <string name="share_target_apk">APK</string>

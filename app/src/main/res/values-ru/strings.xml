@@ -113,12 +113,9 @@
     <string name="how_to_step_1">1. Откройте %1$s, нажмите \"Поделиться\"</string>
     <string name="how_to_step_2">2. Нажмите \"Ещё\"</string>
     <string name="how_to_step_3">3. Найдите и выберите \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Откройте статус или видео %1$s, нажмите \"Поделиться\"</string>
-    <string name="whatsapp_status_later_note">Прямой просмотр папки статусов будет добавлен в следующем обновлении. Используйте меню \"Поделиться\".</string>
     <string name="open_platform_button">Открыть %1$s</string>
     <string name="open_platform_failed">Не удалось открыть %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Статусы WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -271,7 +268,6 @@
     <string name="share_app_heading">Поделиться BetterTube</string>
     <string name="share_app_message">Попробуйте BetterTube — быстрый загрузчик медиа без рекламы: %1$s</string>
     <string name="share_target_copy_link">Копировать</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Почта</string>
     <string name="share_target_messages">Сообщения</string>
     <string name="share_target_apk">APK</string>

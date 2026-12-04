@@ -112,12 +112,9 @@
     <string name="how_to_step_1">1. Отворите %1$s, додирните \"Дели\"</string>
     <string name="how_to_step_2">2. Додирните \"Више\"</string>
     <string name="how_to_step_3">3. Пронађите и додирните \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Отворите %1$s статус или видео, додирните \"Дели\"</string>
-    <string name="whatsapp_status_later_note">Директно прегледање фасцикле за чување статуса биће додато у будућем ажурирању. Користите дељење испод.</string>
     <string name="open_platform_button">Отвори %1$s</string>
     <string name="open_platform_failed">Није могуће отворити %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp статус</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -270,7 +267,6 @@
     <string name="share_app_heading">Подели BetterTube</string>
     <string name="share_app_message">Испробајте BetterTube — брз преузимач медија без огласа: %1$s</string>
     <string name="share_target_copy_link">Копирај везу</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Е-пошта</string>
     <string name="share_target_messages">Поруке</string>
     <string name="share_target_apk">APK</string>

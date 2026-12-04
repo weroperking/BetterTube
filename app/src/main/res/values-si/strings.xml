@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s විවෘත කර \"බෙදාගන්න\" තට්ටු කරන්න</string>
     <string name="how_to_step_2">2. \"තවත්\" තට්ටු කරන්න</string>
     <string name="how_to_step_3">3. \"BetterTube\" සොයා තට්ටු කරන්න</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s තත්ත්වය හෝ වීඩියෝව විවෘත කර \"බෙදාගන්න\" තට්ටු කරන්න</string>
-    <string name="whatsapp_status_later_note">සෘජු Status Saver ෆෝල්ඩර බ්‍රවුස් කිරීම ඉදිරි යාවත්කාලීනයකදී එක් කෙරේ. පහත බෙදාගැනීමේ ප්‍රවාහය භාවිතා කරන්න.</string>
     <string name="open_platform_button">%1$s විවෘත කරන්න</string>
     <string name="open_platform_failed">%1$s විවෘත කිරීමට නොහැකි විය</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube බෙදාගන්න</string>
     <string name="share_app_message">BetterTube උත්සාහ කරන්න — වේගවත්, දැන්වීම්-රහිත මාධ්‍ය බාගැනුම: %1$s</string>
     <string name="share_target_copy_link">සබැඳිය පිටපත් කරන්න</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">විද්‍යුත් තැපෑල</string>
     <string name="share_target_messages">පණිවිඩ</string>
     <string name="share_target_apk">APK</string>

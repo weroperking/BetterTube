@@ -112,12 +112,9 @@
     <string name="how_to_step_1">1. Otvorite %1$s, dodirnite \"Podijeli\"</string>
     <string name="how_to_step_2">2. Dodirnite \"Više\"</string>
     <string name="how_to_step_3">3. Pronađite i dodirnite \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Otvorite %1$s status ili videozapis, dodirnite \"Podijeli\"</string>
-    <string name="whatsapp_status_later_note">Izravno pregledavanje mape Status Saver bit će dodano u budućoj nadogradnji. Koristite dijeljenje u nastavku.</string>
     <string name="open_platform_button">Otvori %1$s</string>
     <string name="open_platform_failed">Nije moguće otvoriti %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -270,7 +267,6 @@
     <string name="share_app_heading">Podijeli BetterTube</string>
     <string name="share_app_message">Isprobajte BetterTube — brz preuzimač medija bez oglasa: %1$s</string>
     <string name="share_target_copy_link">Kopiraj vezu</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-pošta</string>
     <string name="share_target_messages">Poruke</string>
     <string name="share_target_apk">APK</string>

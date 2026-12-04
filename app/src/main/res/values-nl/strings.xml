@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Open %1$s, tik op \"Delen\"</string>
     <string name="how_to_step_2">2. Tik op \"Meer\"</string>
     <string name="how_to_step_3">3. Zoek en tik op \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Open een status of video in %1$s, tik op \"Delen\"</string>
-    <string name="whatsapp_status_later_note">Direct bladeren door statusmappen wordt later toegevoegd. Gebruik hieronder de deelfunctie.</string>
     <string name="open_platform_button">%1$s openen</string>
     <string name="open_platform_failed">Kan %1$s niet openen</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp-status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube delen</string>
     <string name="share_app_message">Bekijk BetterTube — snelle, reclamevrije mediadownloader: %1$s</string>
     <string name="share_target_copy_link">Link kopiëren</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-mail</string>
     <string name="share_target_messages">Berichten</string>
     <string name="share_target_apk">APK</string>

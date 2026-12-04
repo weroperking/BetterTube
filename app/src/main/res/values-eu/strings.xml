@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Ireki %1$s, sakatu \"Partekatu\"</string>
     <string name="how_to_step_2">2. Sakatu \"Gehiago\"</string>
     <string name="how_to_step_3">3. Bilatu eta sakatu \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Ireki %1$s egoera edo bideoa, sakatu \"Partekatu\"</string>
-    <string name="whatsapp_status_later_note">Status Saver karpetaren arakatze zuzena etorkizuneko eguneraketa batean gehituko da. Erabili beheko partekatze-fluxua.</string>
     <string name="open_platform_button">Ireki %1$s</string>
     <string name="open_platform_failed">Ezin da %1$s ireki</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp egoera</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Partekatu BetterTube</string>
     <string name="share_app_message">Probatu BetterTube — iragarkirik gabeko multimedia deskargatzaile azkarra: %1$s</string>
     <string name="share_target_copy_link">Kopiatu esteka</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Posta</string>
     <string name="share_target_messages">Mezuak</string>
     <string name="share_target_apk">APK</string>

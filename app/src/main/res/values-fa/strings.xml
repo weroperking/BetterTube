@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s را باز کنید و «اشتراک‌گذاری» را بزنید</string>
     <string name="how_to_step_2">2. روی «بیشتر» ضربه بزنید</string>
     <string name="how_to_step_3">3. «BetterTube» را پیدا کرده و بزنید</string>
-    <string name="how_to_step_1_whatsapp">1. وضعیت یا ویدیو %1$s را باز کرده و «اشتراک‌گذاری» را بزنید</string>
-    <string name="whatsapp_status_later_note">مرور مستقیم پوشه وضعیت در به‌روزرسانی‌های آینده اضافه می‌شود. فعلاً از روش اشتراک‌گذاری زیر استفاده کنید.</string>
     <string name="open_platform_button">باز کردن %1$s</string>
     <string name="open_platform_failed">باز کردن %1$s ممکن نیست</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">وضعیت واتساپ</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">اشتراک‌گذاری BetterTube</string>
     <string name="share_app_message">برنامه BetterTube را امتحان کنید — دانلودر سریع و بدون تبلیغات: %1$s</string>
     <string name="share_target_copy_link">کپی لینک</string>
-    <string name="share_target_whatsapp">واتساپ</string>
     <string name="share_target_email">ایمیل</string>
     <string name="share_target_messages">پیام‌ها</string>
     <string name="share_target_apk">APK</string>

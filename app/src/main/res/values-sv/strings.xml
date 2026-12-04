@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Öppna %1$s, tryck på \"Dela\"</string>
     <string name="how_to_step_2">2. Tryck på \"Mer\"</string>
     <string name="how_to_step_3">3. Hitta och tryck på \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Öppna %1$s-status eller video, tryck på \"Dela\"</string>
-    <string name="whatsapp_status_later_note">Direkt bläddring av Status Saver-mappen läggs till senare. Använd delningen nedan tills vidare.</string>
     <string name="open_platform_button">Öppna %1$s</string>
     <string name="open_platform_failed">Kunde inte öppna %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp-status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Dela BetterTube</string>
     <string name="share_app_message">Kolla in BetterTube — snabb, reklamfri medianedladdare: %1$s</string>
     <string name="share_target_copy_link">Kopiera länk</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-post</string>
     <string name="share_target_messages">Meddelanden</string>
     <string name="share_target_apk">APK</string>

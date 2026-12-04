@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s tətbiqini açın, \"Paylaş\" üzərinə toxunun</string>
     <string name="how_to_step_2">2. \"Daha çox\" üzərinə toxunun</string>
     <string name="how_to_step_3">3. \"BetterTube\" tapıb toxunun</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s statusunu və ya videosunu açın, \"Paylaş\" üzərinə toxunun</string>
-    <string name="whatsapp_status_later_note">Status Saver qovluğuna birbaşa baxış gələcək yeniləmədə əlavə olunacaq. Paylaşılan media üçün aşağıdakı paylaşım axınından istifadə edin.</string>
     <string name="open_platform_button">%1$s aç</string>
     <string name="open_platform_failed">%1$s açmaq mümkün olmadı</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube-u paylaş</string>
     <string name="share_app_message">BetterTube-u sınayın — sürətli, reklamsız media endiricisi: %1$s</string>
     <string name="share_target_copy_link">Keçidi kopyala</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-poçt</string>
     <string name="share_target_messages">Mesajlar</string>
     <string name="share_target_apk">APK</string>

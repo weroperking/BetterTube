@@ -110,12 +110,9 @@
     <string name="how_to_step_1">1. 開啟 %1$s，點選「分享」</string>
     <string name="how_to_step_2">2. 點選「更多」</string>
     <string name="how_to_step_3">3. 找到並點選「BetterTube」</string>
-    <string name="how_to_step_1_whatsapp">1. 開啟 %1$s 動態或影片，點選「分享」</string>
-    <string name="whatsapp_status_later_note">直接瀏覽動態資料夾功能將於未來版本推出。請先使用下方的分享流程。</string>
     <string name="open_platform_button">開啟 %1$s</string>
     <string name="open_platform_failed">無法開啟 %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp 動態</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -268,7 +265,6 @@
     <string name="share_app_heading">分享 BetterTube</string>
     <string name="share_app_message">推薦使用 BetterTube — 快速、無廣告的媒體下載工具：%1$s</string>
     <string name="share_target_copy_link">複製連結</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">電子郵件</string>
     <string name="share_target_messages">訊息</string>
     <string name="share_target_apk">APK</string>

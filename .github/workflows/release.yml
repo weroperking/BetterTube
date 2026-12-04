@@ -51,10 +51,7 @@ jobs:
         id: android
         uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
       - name: Gradle cache
         uses: actions/cache@v4
@@ -75,14 +72,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
             echo "Using provided release keystore."
           else
             echo "No KEYSTORE_B64 secret found; generating a temporary CI upload keystore."
             : "${STORE_PASSWORD:=ci_store_pass}"
-            : "${KEY_PASSWORD:=ci_key_pass}"
+            KEY_PASSWORD="$STORE_PASSWORD"
             : "${KEY_ALIAS:=upload}"
-            keytool -genkeypair -v \
+            keytool -genkeypair -noprompt -v \
               -keystore "$KEYSTORE_PATH" \
               -alias "$KEY_ALIAS" \
               -keyalg RSA -keysize 2048 \
@@ -104,7 +101,7 @@ jobs:
           ENV_FILE_B64: ${{ secrets.ENV_FILE_B64 }}
         run: |
           if [ -n "$ENV_FILE_B64" ]; then
-            echo "$ENV_FILE_B64" | base64 -d > .env
+            printf '%s' "$ENV_FILE_B64" | tr -d '\r\n ' | base64 -d > .env
             echo "Wrote .env from ENV_FILE_B64 secret."
           elif [ ! -f .env ]; then
             cp .env.example .env 2>/dev/null || : > .env

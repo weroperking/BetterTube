@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Åbn %1$s, tryk på \"Del\"</string>
     <string name="how_to_step_2">2. Tryk på \"Mere\"</string>
     <string name="how_to_step_3">3. Find og tryk på \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Åbn en status eller video i %1$s, tryk på \"Del\"</string>
-    <string name="whatsapp_status_later_note">Direkte visning af Status Saver-mappen tilføjes i en fremtidig opdatering. Brug deling herunder.</string>
     <string name="open_platform_button">Åbn %1$s</string>
     <string name="open_platform_failed">Kunne ikke åbne %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp-status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Del BetterTube</string>
     <string name="share_app_message">Prøv BetterTube — hurtig, reklamefri mediedownloader: %1$s</string>
     <string name="share_target_copy_link">Kopiér link</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-mail</string>
     <string name="share_target_messages">Beskeder</string>
     <string name="share_target_apk">APK</string>

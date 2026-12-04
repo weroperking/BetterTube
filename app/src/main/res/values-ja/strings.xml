@@ -110,12 +110,9 @@
     <string name="how_to_step_1">1. %1$s を開き、「共有」をタップ</string>
     <string name="how_to_step_2">2. 「その他」をタップ</string>
     <string name="how_to_step_3">3. 「BetterTube」を見つけてタップ</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s のステータスまたは動画を開き、「共有」をタップ</string>
-    <string name="whatsapp_status_later_note">ステータス保存フォルダの直接閲覧は今後のアップデートで追加予定です。下の共有方法をご利用ください。</string>
     <string name="open_platform_button">%1$s を開く</string>
     <string name="open_platform_failed">%1$s を開けませんでした</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp ステータス</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -268,7 +265,6 @@
     <string name="share_app_heading">BetterTube を共有</string>
     <string name="share_app_message">広告なしで高速なメディアダウンローダー BetterTube をチェック: %1$s</string>
     <string name="share_target_copy_link">リンクをコピー</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">メール</string>
     <string name="share_target_messages">メッセージ</string>
     <string name="share_target_apk">APK</string>

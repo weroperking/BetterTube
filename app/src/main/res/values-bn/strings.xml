@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s খুলুন, \"শেয়ার\" ট্যাপ করুন</string>
     <string name="how_to_step_2">2. \"আরও\" ট্যাপ করুন</string>
     <string name="how_to_step_3">3. \"BetterTube\" খুঁজে ট্যাপ করুন</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s স্ট্যাটাস বা ভিডিও খুলুন, \"শেয়ার\" ট্যাপ করুন</string>
-    <string name="whatsapp_status_later_note">ভবিষ্যতের আপডেটে সরাসরি স্ট্যাটাস সেভার ফোল্ডার ব্রাউজিং যুক্ত হবে। এখন নিচের শেয়ার পদ্ধতি ব্যবহার করুন।</string>
     <string name="open_platform_button">%1$s খুলুন</string>
     <string name="open_platform_failed">%1$s খোলা যায়নি</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp স্ট্যাটাস</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube শেয়ার করুন</string>
     <string name="share_app_message">BetterTube ব্যবহার করে দেখুন — দ্রুত, বিজ্ঞাপন-মুক্ত মিডিয়া ডাউনলোডার: %1$s</string>
     <string name="share_target_copy_link">লিঙ্ক কপি করুন</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">ইমেইল</string>
     <string name="share_target_messages">বার্তা</string>
     <string name="share_target_apk">APK</string>

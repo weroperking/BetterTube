@@ -110,12 +110,9 @@
     <string name="how_to_step_1">1. เปิด %1$s แล้วแตะ \"แชร์\"</string>
     <string name="how_to_step_2">2. แตะ \"เพิ่มเติม\"</string>
     <string name="how_to_step_3">3. ค้นหาและแตะ \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. เปิดสถานะหรือวิดีโอ %1$s แล้วแตะ \"แชร์\"</string>
-    <string name="whatsapp_status_later_note">การเรียกดูโฟลเดอร์สถานะโดยตรงจะเพิ่มเข้ามาในอนาคต โปรดใช้วิธีแชร์ด้านล่างไปก่อน</string>
     <string name="open_platform_button">เปิด %1$s</string>
     <string name="open_platform_failed">ไม่สามารถเปิด %1$s ได้</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">สถานะ WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -268,7 +265,6 @@
     <string name="share_app_heading">แชร์ BetterTube</string>
     <string name="share_app_message">ลองใช้ BetterTube — ตัวดาวน์โหลดสื่อที่รวดเร็วและไม่มีโฆษณา: %1$s</string>
     <string name="share_target_copy_link">คัดลอกลิงก์</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">อีเมล</string>
     <string name="share_target_messages">ข้อความ</string>
     <string name="share_target_apk">APK</string>

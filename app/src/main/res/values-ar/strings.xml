@@ -134,13 +134,10 @@
     <string name="how_to_step_1">1. افتح %1$s واضغط على \"مشاركة\"</string>
     <string name="how_to_step_2">2. اضغط على \"المزيد\"</string>
     <string name="how_to_step_3">3. ابحث عن \"BetterTube\" واضغط عليه</string>
-    <string name="how_to_step_1_whatsapp">1. افتح حالة أو فيديو في %1$s واضغط على \"مشاركة\"</string>
-    <string name="whatsapp_status_later_note">ستُضاف إمكانية تصفح مجلد حالات واتساب مباشرة في تحديث قادم. استخدم خيار المشاركة أدناه للوسائط المشتركة.</string>
     <string name="open_platform_button">فتح %1$s</string>
     <string name="open_platform_failed">تعذر فتح %1$s</string>
 
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">حالة WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -316,7 +313,6 @@
     <string name="share_app_heading">مشاركة BetterTube</string>
     <string name="share_app_message">جرب BetterTube — أداة تنزيل وسائط سريعة وخالية من الإعلانات: %1$s</string>
     <string name="share_target_copy_link">نسخ الرابط</string>
-    <string name="share_target_whatsapp">واتساب</string>
     <string name="share_target_email">البريد</string>
     <string name="share_target_messages">الرسائل</string>
     <string name="share_target_apk">APK</string>

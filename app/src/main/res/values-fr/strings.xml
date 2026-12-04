@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Ouvrez %1$s et appuyez sur \"Partager\"</string>
     <string name="how_to_step_2">2. Appuyez sur \"Plus\"</string>
     <string name="how_to_step_3">3. Cherchez et appuyez sur \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Ouvrez un statut ou une vidéo %1$s et appuyez sur \"Partager\"</string>
-    <string name="whatsapp_status_later_note">La navigation directe des statuts WhatsApp sera ajoutée prochainement. Utilisez le partage ci-dessous.</string>
     <string name="open_platform_button">Ouvrir %1$s</string>
     <string name="open_platform_failed">Impossible d\'ouvrir %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Statut WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Partager BetterTube</string>
     <string name="share_app_message">Découvrez BetterTube — téléchargeur rapide et sans publicité : %1$s</string>
     <string name="share_target_copy_link">Copier le lien</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">E-mail</string>
     <string name="share_target_messages">Messages</string>
     <string name="share_target_apk">APK</string>

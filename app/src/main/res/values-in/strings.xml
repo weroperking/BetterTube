@@ -110,12 +110,9 @@
     <string name="how_to_step_1">1. Buka %1$s, ketuk \"Bagikan\"</string>
     <string name="how_to_step_2">2. Ketuk \"Lainnya\"</string>
     <string name="how_to_step_3">3. Cari lalu ketuk \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Buka status atau video %1$s, ketuk \"Bagikan\"</string>
-    <string name="whatsapp_status_later_note">Penjelajah folder Status langsung akan ditambahkan di pembaruan mendatang. Gunakan menu bagikan di bawah.</string>
     <string name="open_platform_button">Buka %1$s</string>
     <string name="open_platform_failed">Tidak dapat membuka %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">Status WhatsApp</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -268,7 +265,6 @@
     <string name="share_app_heading">Bagikan BetterTube</string>
     <string name="share_app_message">Coba BetterTube — pengunduh media cepat &amp; bebas iklan: %1$s</string>
     <string name="share_target_copy_link">Salin tautan</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Email</string>
     <string name="share_target_messages">Pesan</string>
     <string name="share_target_apk">APK</string>

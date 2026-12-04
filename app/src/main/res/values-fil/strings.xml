@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. Buksan ang %1$s, i-tap ang \"Ibahagi\"</string>
     <string name="how_to_step_2">2. I-tap ang \"Higit pa\"</string>
     <string name="how_to_step_3">3. Hanapin at i-tap ang \"BetterTube\"</string>
-    <string name="how_to_step_1_whatsapp">1. Buksan ang status o video ng %1$s, i-tap ang \"Ibahagi\"</string>
-    <string name="whatsapp_status_later_note">Ang direktang pag-browse ng folder ng Status Saver ay idadagdag sa susunod na update. Gamitin ang pagbabahagi sa ibaba.</string>
     <string name="open_platform_button">Buksan ang %1$s</string>
     <string name="open_platform_failed">Hindi mabuksan ang %1$s</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp Status</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">Ibahagi ang BetterTube</string>
     <string name="share_app_message">Subukan ang BetterTube — mabilis at walang ads na media downloader: %1$s</string>
     <string name="share_target_copy_link">Kopyahin ang link</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">Email</string>
     <string name="share_target_messages">Mga Mensahe</string>
     <string name="share_target_apk">APK</string>

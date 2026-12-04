@@ -111,12 +111,9 @@
     <string name="how_to_step_1">1. %1$s खोलें, \"साझा करें\" टैप करें</string>
     <string name="how_to_step_2">2. \"अधिक\" टैप करें</string>
     <string name="how_to_step_3">3. \"BetterTube\" खोजें और टैप करें</string>
-    <string name="how_to_step_1_whatsapp">1. %1$s स्टेटस या वीडियो खोलें, \"साझा करें\" टैप करें</string>
-    <string name="whatsapp_status_later_note">सीधा स्टेटस सेवर फ़ोल्डर ब्राउज़िंग भविष्य के अपडेट में जोड़ा जाएगा। साझा किए गए मीडिया के लिए नीचे दिए गए शेयर फ़्लो का उपयोग करें।</string>
     <string name="open_platform_button">%1$s खोलें</string>
     <string name="open_platform_failed">%1$s नहीं खोला जा सका</string>
     <string name="platform_youtube">YouTube</string>
-    <string name="platform_whatsapp_status">WhatsApp स्टेटस</string>
     <string name="platform_instagram">Instagram</string>
     <string name="platform_tiktok">TikTok</string>
     <string name="platform_facebook">Facebook</string>
@@ -269,7 +266,6 @@
     <string name="share_app_heading">BetterTube साझा करें</string>
     <string name="share_app_message">BetterTube देखें — तेज़, विज्ञापन-मुक्त मीडिया डाउनलोडर: %1$s</string>
     <string name="share_target_copy_link">लिंक कॉपी करें</string>
-    <string name="share_target_whatsapp">WhatsApp</string>
     <string name="share_target_email">ईमेल</string>
     <string name="share_target_messages">संदेश</string>
     <string name="share_target_apk">APK</string>
