@@ -69,6 +69,14 @@ android {
     resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     jniLibs.useLegacyPackaging = true
   }
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("armeabi-v7a", "arm64-v8a")
+      isUniversalApk = true
+    }
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
