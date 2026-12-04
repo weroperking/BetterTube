@@ -2,7 +2,10 @@ name: Build & Release BetterTube
 
 on:
   push:
+    branches: ["main", "master"]
     tags: ["v*"]
+  pull_request:
+    branches: ["main", "master"]
   workflow_dispatch:
     inputs:
       version:
@@ -11,6 +14,10 @@ on:
         default: ""
   release:
     types: [published]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   APP_MODULE: app
@@ -40,15 +47,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK & NDK
+      - name: Setup Android SDK
         id: android
         uses: android-actions/setup-android@v4
         with:
-          sdk-path: /opt/android-sdk
-          build-tools: 36.0.0
-          compile-sdk: 36
-          ndk: 26.1.10909125
-          accept-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
 
       - name: Gradle cache
         uses: actions/cache@v4
@@ -84,14 +90,14 @@ jobs:
               -dname "CN=BetterTube CI" \
               -storepass "$STORE_PASSWORD" \
               -keypass "$KEY_PASSWORD"
-            echo "Using a temporary keystore. For real distribution, add KEYSTORE_B64/STORE_PASSWORD/KEY_PASSWORD secrets."
           fi
-          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> $GITHUB_ENV
-          echo "STORE_PASSWORD=$STORE_PASSWORD" >> $GITHUB_ENV
-          echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
-          echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
-          echo "keystore_path=$KEYSTORE_PATH" >> $GITHUB_OUTPUT
-          echo "key_alias=$KEY_ALIAS" >> $GITHUB_OUTPUT
+          : "${KEY_ALIAS:=upload}"
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+          echo "key_alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
 
       - name: Prepare env file (Secrets Gradle Plugin)
         env:
@@ -120,16 +126,17 @@ jobs:
             VERSION="${INPUT_VERSION#v}"
             GIT_TAG="v$VERSION"
           else
-            # Auto-bump the patch version of the latest tag.
+            # Auto-bump the patch version of the latest tag (start at 1.0.1 above 1.0.0 baseline).
             LATEST=$(git tag --sort=-version:refname --list 'v*' | head -n1 || true)
             if [ -z "$LATEST" ]; then
-              VERSION="1.0.0"
+              VERSION="1.0.1"
             else
               BASE="${LATEST#v}"
-              MAJOR="${BASE%%.*}"
-              REST="${BASE#*.}"
-              MINOR="${REST%%.*}"
-              PATCH="${REST#*.}"
+              BASE="${BASE%%-*}"
+              IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE"
+              MAJOR=${MAJOR:-1}
+              MINOR=${MINOR:-0}
+              PATCH=${PATCH:-0}
               PATCH=$((PATCH + 1))
               VERSION="$MAJOR.$MINOR.$PATCH"
             fi
@@ -143,22 +150,10 @@ jobs:
           V_PAT=${V_PAT:-0}
           VERSION_CODE=$((V_MAJ * 10000 + V_MIN * 100 + V_PAT))
 
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
-          echo "tag=$GIT_TAG" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$GIT_TAG" >> "$GITHUB_OUTPUT"
           echo "Release version: $VERSION (code: $VERSION_CODE, tag: $GIT_TAG)"
-
-      - name: Create tag for manual dispatches
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GIT_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if ! git rev-parse --verify --quiet "$GIT_TAG" >/dev/null 2>&1; then
-            git config user.name "GitHub Actions"
-            git config user.email "actions@github.com"
-            git tag -a "$GIT_TAG" -m "Release $GIT_TAG"
-            git push origin "$GIT_TAG"
-          fi
 
       - name: Build release APKs (armv7, armv8, universal)
         env:
@@ -166,7 +161,8 @@ jobs:
           KEY_PASSWORD: ${{ env.KEY_PASSWORD }}
           KEY_ALIAS: ${{ env.KEY_ALIAS }}
         run: |
-          ./gradlew :app:assembleRelease \
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon \
             -PRELEASE_VERSION_NAME="${{ steps.version.outputs.version }}" \
             -PRELEASE_VERSION_CODE="${{ steps.version.outputs.version_code }}"
 
@@ -180,12 +176,12 @@ jobs:
           KEY_ALIAS: ${{ env.KEY_ALIAS }}
         run: |
           set -euo pipefail
-          VERSION="${VERSION}"
           APK_DIR="app/build/outputs/apk/release"
           mkdir -p dist
 
-          ZIPALIGN=$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -n1)
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ZIPALIGN=$(ls "$SDK_ROOT"/build-tools/*/zipalign | sort -V | tail -n1)
+          APKSIGNER=$(ls "$SDK_ROOT"/build-tools/*/apksigner | sort -V | tail -n1)
 
           copy_apk() {
             local src="$1" final="$2"
@@ -196,24 +192,32 @@ jobs:
               --ks-pass "pass:$STORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" "$src"
             "$APKSIGNER" verify --verbose "$src"
             cp "$src" "dist/$final"
-            echo "✓ dist/$final"
+            echo "Prepared dist/$final"
           }
 
-          # Per-architecture APKs + universal APK
-          case "$(basename "$APK_DIR"/app-armeabi-v7a-release.apk)" in
-            *.apk) copy_apk "$APK_DIR/app-armeabi-v7a-release.apk" "BetterTube-armv7-${VERSION}.apk" ;;
-          esac
-          case "$(basename "$APK_DIR"/app-arm64-v8a-release.apk)" in
-            *.apk) copy_apk "$APK_DIR/app-arm64-v8a-release.apk" "BetterTube-armv8-${VERSION}.apk" ;;
-          esac
-          case "$(basename "$APK_DIR"/app-universal-release.apk)" in
-            *.apk) copy_apk "$APK_DIR/app-universal-release.apk" "BetterTube-universal-${VERSION}.apk" ;;
-          esac
+          process_abi() {
+            local abi="$1" target="$2"
+            local signed="$APK_DIR/app-${abi}-release.apk"
+            local unsigned="$APK_DIR/app-${abi}-release-unsigned.apk"
+            if [ -f "$signed" ]; then
+              copy_apk "$signed" "$target"
+            elif [ -f "$unsigned" ]; then
+              copy_apk "$unsigned" "$target"
+            else
+              echo "Missing expected APK for $abi in $APK_DIR"
+              ls -la "$APK_DIR"
+              exit 1
+            fi
+          }
+
+          process_abi "armeabi-v7a" "BetterTube-armv7-${VERSION}.apk"
+          process_abi "arm64-v8a" "BetterTube-armv8-${VERSION}.apk"
+          process_abi "universal" "BetterTube-universal-${VERSION}.apk"
 
           ls -lh dist/
-          echo "artifacts_dir=dist" >> $GITHUB_OUTPUT
+          echo "artifacts_dir=dist" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK artifacts
+      - name: Upload APK artifacts (armv7)
         uses: actions/upload-artifact@v4
         with:
           name: apk-armv7
@@ -235,8 +239,9 @@ jobs:
           retention-days: 30
 
   release:
-    name: Create GitHub Release & announce
+    name: Create GitHub Release
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -264,21 +269,18 @@ jobs:
           path: dist/universal
 
       - name: List downloaded artifacts
-        run: |
-          ls -R dist
+        run: ls -R dist
 
       - name: Create or update GitHub Release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
-          GIT_TAG: v${{ needs.build.outputs.version }}
+          GIT_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
-          VERSION="${VERSION}"
-          GIT_TAG="${GIT_TAG}"
 
-          # Make sure the tag exists on remote (covers manual dispatches).
+          # Ensure tag points to current commit if triggered by branch push or workflow_dispatch.
           if ! git ls-remote --tags origin | grep -q "refs/tags/${GIT_TAG}$"; then
             git config user.name "GitHub Actions"
             git config user.email "actions@github.com"
@@ -286,7 +288,6 @@ jobs:
             git push origin "$GIT_TAG"
           fi
 
-          # Changelog since the previous tag.
           PREV_TAG=$(git tag --sort=-version:refname --list 'v*' | grep -v "^${GIT_TAG}$" | head -n1 || true)
           if [ -n "$PREV_TAG" ]; then
             CHANGELOG=$(git log "${PREV_TAG}..HEAD" --pretty=format:"- %s" --reverse 2>/dev/null || true)
@@ -298,23 +299,22 @@ jobs:
           printf '%s\n' \
             "# BetterTube ${VERSION}" \
             "" \
-            "## 📦 Downloads" \
+            "## Downloads" \
             "" \
             "| Target | Artifact |" \
             "|--------|----------|" \
-            "| ARM V7 (32-bit) | BetterTube-armv7-${VERSION}.apk |" \
-            "| ARM V8 / arm64 (64-bit) | BetterTube-armv8-${VERSION}.apk |" \
-            "| Universal (all architectures) | BetterTube-universal-${VERSION}.apk |" \
+            "| ARMv8 / arm64 (most modern phones) | BetterTube-armv8-${VERSION}.apk |" \
+            "| ARMv7 (older 32-bit phones) | BetterTube-armv7-${VERSION}.apk |" \
+            "| Universal (works on every device) | BetterTube-universal-${VERSION}.apk |" \
             "" \
-            "All files are attached to this release. The APKs are signed, zipaligned, and verified." \
+            "All APKs are signed, zipaligned, and verified." \
             "" \
-            "## 📲 Installation" \
+            "## Installation" \
             "" \
-            "1. Download the file you need from the **Assets** section below." \
-            "2. **APK**: transfer to your Android device, enable \"Install from unknown apps\" for your browser/file manager, then open the APK." \
-            "4. Pick **armv7** for older 32-bit devices, **armv8** for modern 64-bit devices, or **universal** if you want a single APK for every device." \
+            "1. Download the matching APK from the **Assets** section below (pick **universal** if unsure)." \
+            "2. Enable **Install unknown apps** if prompted, then open the APK to install or update." \
             "" \
-            "## 📝 Changelog" \
+            "## What's Changed" \
             "" \
             "${CHANGELOG:-_No commit messages found._}" \
             "" \
@@ -343,18 +343,5 @@ jobs:
             "${APK7}" "${APK8}" "${APKU}" \
             --clobber
 
-          echo "release_tag=${GIT_TAG}" >> $GITHUB_OUTPUT
-          echo "release_version=${VERSION}" >> $GITHUB_OUTPUT
-
-      - name: Announce in GitHub Discussions
-        if: ${{ success() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CATEGORY: ${{ secrets.GITHUB_DISCUSSION_CATEGORY }}
-        run: |
-          if [ -n "${CATEGORY}" ]; then
-            gh discussion create \
-              --title "🚀 BetterTube ${{ needs.build.outputs.version }} released" \
-              --body-file release-notes.md \
-              --category "${CATEGORY}" || true
-          fi
+          echo "release_tag=${GIT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "release_version=${VERSION}" >> "$GITHUB_OUTPUT"

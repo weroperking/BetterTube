@@ -1,138 +1,110 @@
 # BetterTube
 
-BetterTube is a native Android app (Kotlin + Jetpack Compose) for downloading and playing media from YouTube and other platforms, built with `youtubedl-android`, ffmpeg, and aria2c.
+A fast, dark-mode Android app for searching, streaming, and saving videos and music from YouTube and 16+ social platforms — with offline playback, a PIN-protected private vault, and automatic in-app updates.
 
-[![Build & Release](https://github.com/weroperking/BetterTube/actions/workflows/release.yml/badge.svg)](https://github.com/weroperking/BetterTube/actions/workflows/release.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Platform: Android](https://img.shields.io/badge/platform-Android-brightgreen.svg)](https://developer.android.com)
+[![Build & Release](https://github.com/weroperking/BetterTube-sync/actions/workflows/release.yml/badge.svg)](https://github.com/weroperking/BetterTube-sync/actions/workflows/release.yml)
+[![Platform: Android](https://img.shields.io/badge/platform-Android%207.0%2B-brightgreen.svg)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/language-Kotlin-blue.svg)](https://kotlinlang.org)
-
-## Table of contents
-
-1. [What gets released](#what-gets-released)
-2. [Supported architectures](#supported-architectures)
-3. [Download & install](#download--install)
-4. [CI/CD overview](#cicd-overview)
-5. [Required secrets](#required-secrets)
-6. [Build locally](#build-locally)
-7. [Releasing & announcements](#releasing--announcements)
-8. [Contributing](#contributing)
-9. [License](#license)
-
-## What gets released
-
-Every tagged release publishes **three optimized artifacts** to the GitHub Release page:
-
-| Artifact | File name pattern | Purpose |
-|----------|-------------------|---------|
-| **ARMv7 APK** | `BetterTube-armv7-<version>.apk` | Standalone APK for 32-bit ARM devices (`armeabi-v7a`). |
-| **ARMv8 APK** | `BetterTube-armv8-<version>.apk` | Standalone APK for 64-bit ARM devices (`arm64-v8a`). |
-| **Universal APK** | `BetterTube-universal-<version>.apk` | Single APK containing all native architectures. |
-
-All APKs are **signed with the release keystore**, **zipaligned**, and **verified** with `apksigner`.
-
-## Supported architectures
-
-- `armeabi-v7a` (ARM V7, 32-bit)
-- `arm64-v8a` (ARM V8 / arm64, 64-bit)
-- Universal (all of the above in one APK)
-
-## Download & install
-
-1. Go to the **[Releases](https://github.com/weroperking/BetterTube/releases)** page.
-2. Pick the latest release.
-3. Download the file you want:
-   - Sideloading on one phone → use the matching `.apk` (armv7 or armv8).
-   - One APK for every device → use `BetterTube-universal-<version>.apk`.
-4. On your Android device, enable **"Install from unknown apps"** for your browser/file manager, then open the downloaded APK.
-
-> **Note:** Because this app uses foreground services, downloads, and biometrics, it requests the permissions declared in `AndroidManifest.xml` at runtime.
-
-## CI/CD overview
-
-The workflow lives at `.github/workflows/release.yml` and runs on:
-
-- **Git tags** matching `v*` (e.g. `v1.0.1`) — creates a real GitHub Release.
-- **Release published** events — re-builds and re-attaches assets.
-- **`workflow_dispatch`** — manual trigger with an optional version input.
-
-Each run:
-
-1. Sets up JDK 17, Android SDK, and NDK.
-2. Restores Gradle caches.
-3. Prepares the release keystore (from `KEYSTORE_B64`, or generates a temporary CI keystore).
-4. Prepares the `.env` file for the Secrets Gradle Plugin (from `ENV_FILE_B64`, if provided).
-5. Builds `assembleRelease` (APKs for all architectures).
-6. Signs, zipaligns, and verifies every APK.
-7. Uploads the three APK artifacts to the GitHub Release.
-8. Announces the release via release notes (and optionally a GitHub Discussion).
-
-## Required secrets
-
-Add these in **Settings → Secrets and variables → Actions**:
-
-| Secret | Description | Required |
-|--------|-------------|----------|
-| `KEYSTORE_B64` | Base64-encoded release keystore (`.jks`/`.keystore`) | Optional* |
-| `STORE_PASSWORD` | Keystore store password | Optional* |
-| `KEY_PASSWORD` | Key password | Optional* |
-| `KEY_ALIAS` | Key alias (default: `upload`) | Optional |
-| `ENV_FILE_B64` | Base64-encoded `.env` file for build-time secrets | Optional |
-| `GITHUB_DISCUSSION_CATEGORY` | GitHub Discussions category for announcements | Optional |
-
-\* If `KEYSTORE_B64` is not set, the workflow generates a temporary self-signed upload keystore so the release build still works — but **for real distribution you must provide your own signing keystore** so users can update the app. Keep your keystore and passwords safe; never commit them to the repo.
-
-## Build locally
-
-```bash
-# Clone
-git clone https://github.com/weroperking/BetterTube.git
-cd BetterTube
-
-# Debug build (debug keystore, no secrets needed)
-./gradlew :app:assembleDebug
-
-# Release build (requires KEYSTORE_PATH / STORE_PASSWORD / KEY_PASSWORD env vars,
-# or it falls back to the default ${rootDir}/upload-keystore.jks)
-export KEYSTORE_PATH="$PWD/upload-keystore.jks"
-export STORE_PASSWORD=<your-store-password>
-export KEY_PASSWORD=<your-key-password>
-./gradlew :app:assembleRelease
-
-# Outputs
-ls app/build/outputs/apk/release/        # universal .apk
-```
-
-## Releasing & announcements
-
-1. Bump `versionCode` / `versionName` in `app/build.gradle.kts` if desired.
-2. Commit and push.
-3. Create and push an annotated tag:
-
-```bash
-git tag -a v1.0.1 -m "Release 1.0.1"
-git push origin v1.0.1
-```
-
-The GitHub Action builds everything and publishes a release with the three APKs. Release notes are auto-generated (and can be edited after the release is created), which notifies repository watchers — that is the primary announcement.
-
-Optional extra announcement channels (commented steps in the workflow):
-
-- **GitHub Discussion** — uncomment the "Announce in GitHub Discussions" step to post in the Announcements category.
-- **GitHub Discussion** — set `GITHUB_DISCUSSION_CATEGORY` and the workflow will post in that category.
-
-## Contributing
-
-1. Fork the repo and create a feature branch from `main`.
-2. Make your changes, then run `./gradlew :app:assembleDebug` to verify it compiles.
-3. Open a Pull Request against `main`.
-
-Please keep per-architecture native-library behavior in mind when touching dependencies that ship `.so` files (ffmpeg, aria2c, youtubedl).
-
-## License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ---
 
-<sub>Links and badge above use `weroperking/BetterTube`.</sub>
+## What You Can Do with BetterTube
+
+- **Search & Save Anything:** Search YouTube directly or paste a link from Instagram, TikTok, Facebook, X, Reddit, SoundCloud, and more.
+- **Pick Your Exact Quality:** Choose 4K/1080p/720p video, MP3/M4A audio, playlists, or subtitles in a single tap.
+- **Built-in Browser Capture:** Open any login-protected page inside BetterTube's browser and grab playing video or audio streams directly.
+- **Personalized YouTube & Music Feeds:** Link your YouTube account to access your subscriptions, playlists, and personalized music mixes.
+- **Offline Library & Private Vault:** Play saved videos and music anytime without internet, or lock private files behind a PIN and fingerprint/face unlock.
+- **Seamless In-App Updates:** When a new version drops, BetterTube downloads and installs the update right inside the app.
+
+---
+
+## Screenshots
+
+| Home, Search & Platforms | Download Manager & Quality Picker | Private Vault (PIN & Biometrics) |
+|:---:|:---:|:---:|
+| ![Home and Search](docs/screenshots/home-search.jpg) | ![Quality Picker and Downloads](docs/screenshots/quality-downloads.jpg) | ![Private Vault](docs/screenshots/private-vault.jpg) |
+
+---
+
+## Supported Platforms
+
+YouTube · YouTube Music · Instagram · TikTok · Facebook · X (Twitter) · Pinterest · Reddit · SoundCloud · Vimeo · Twitch · Dailymotion · Threads · Snapchat · Bluesky · OK.ru · Kwai
+
+---
+
+## Download & Install
+
+1. Open the **[Releases](https://github.com/weroperking/BetterTube-sync/releases)** page and select the latest version.
+2. Expand **Assets** and download the APK for your phone:
+   - **`BetterTube-armv8-<version>.apk`** — Best for most modern Android phones (64-bit ARM).
+   - **`BetterTube-armv7-<version>.apk`** — For older 32-bit Android devices.
+   - **`BetterTube-universal-<version>.apk`** — Works on every Android phone if you are unsure which to pick.
+3. Open the downloaded `.apk` file on your phone. If Android asks, enable **Install unknown apps** for your browser or file manager.
+4. Once installed, BetterTube will automatically notify and update you inside the app whenever new releases are published.
+
+---
+
+## Developer Guide
+
+The sections below cover project architecture, local builds, automated CI/CD releases, and contributions.
+
+### Tech Stack
+
+- **Language & UI:** Kotlin, Jetpack Compose, Material Design 3
+- **Architecture:** MVVM with `StateFlow` and Koin dependency injection
+- **Media Engine:** `youtubedl-android` (`yt-dlp`), FFmpeg, aria2c
+- **Storage & Networking:** Room, MMKV, OkHttp, Coil, Kotlin Serialization
+
+### Build Locally
+
+```bash
+# Clone the repository
+git clone https://github.com/weroperking/BetterTube-sync.git
+cd BetterTube-sync
+
+# Build a debug APK
+./gradlew :app:assembleDebug
+```
+
+To build a release APK locally:
+
+```bash
+export KEYSTORE_PATH="$PWD/upload-keystore.jks"
+export STORE_PASSWORD="<your-store-password>"
+export KEY_PASSWORD="<your-key-password>"
+./gradlew :app:assembleRelease
+```
+
+Compiled APKs are output to `app/build/outputs/apk/release/`.
+
+### CI/CD & Releases
+
+Automated builds live in [`.github/workflows/release.yml`](.github/workflows/release.yml) and run automatically on:
+
+- **Pushes or merges to `main`** — auto-increments the patch version, compiles `armv7`, `armv8`, and `universal` APKs, signs and zipaligns them, tags the commit, and publishes a GitHub Release.
+- **Version tags (`v*`)** — builds and publishes a release matching the pushed tag (for example `v1.2.0`).
+- **Pull requests to `main`** — builds and verifies release artifacts without creating a release.
+- **Manual workflow dispatch** — run from the **Actions** tab with an optional custom version input.
+
+To trigger a specific version release manually via Git:
+
+```bash
+git tag -a v1.2.0 -m "Release 1.2.0"
+git push origin v1.2.0
+```
+
+Release notes are generated automatically from commit history between tags.
+
+### Contributing
+
+1. Fork the repository and create a feature branch from `main`.
+2. Make your changes and run `./gradlew :app:assembleDebug` to verify the build passes.
+3. Open a Pull Request against `main`.
+
+> Please keep per-architecture native `.so` packaging in mind when updating `youtubedl-android`, FFmpeg, or aria2c dependencies.
+
+### License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
