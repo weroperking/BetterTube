@@ -375,13 +375,17 @@ fun BetterTubeAppShell(
         onToggleSubtitle = downloadTabViewModel::toggleSubtitleLanguage,
         onClearSubtitles = downloadTabViewModel::clearSelectedSubtitles,
         onDownloadSelected = downloadTabViewModel::startSelectedDownload,
-        onRetryFetchMetadata = downloadTabViewModel::fetchAndOpenQualitySheet,
+        onRetryFetchMetadata = downloadTabViewModel::retryFetchQualitySheet,
         onDismissQualitySheet = downloadTabViewModel::dismissQualitySheet,
         onDismissDownloadStartedDialog = downloadTabViewModel::dismissDownloadStartedDialog,
         onClosePlaylist = downloadTabViewModel::closePlaylistScreen,
         onTogglePlaylistSelectAll = downloadTabViewModel::togglePlaylistSelectAll,
         onTogglePlaylistItem = downloadTabViewModel::togglePlaylistItem,
         onOpenPlaylistQualitySheet = downloadTabViewModel::openPlaylistQualitySheet,
+        onToggleGalleryItem = downloadTabViewModel::toggleGalleryItem,
+        onToggleGallerySelectAll = downloadTabViewModel::toggleGallerySelectAll,
+        onToggleGalleryConvertToGif = downloadTabViewModel::toggleGalleryConvertToGif,
+        onToggleGalleryIncludeAudio = downloadTabViewModel::toggleGalleryIncludeAudio,
     )
 }
 
@@ -439,6 +443,10 @@ private fun BetterTubeShellContent(
     onTogglePlaylistSelectAll: () -> Unit,
     onTogglePlaylistItem: (Int) -> Unit,
     onOpenPlaylistQualitySheet: () -> Unit,
+    onToggleGalleryItem: (String) -> Unit = {},
+    onToggleGallerySelectAll: () -> Unit = {},
+    onToggleGalleryConvertToGif: () -> Unit = {},
+    onToggleGalleryIncludeAudio: () -> Unit = {},
     modifier: Modifier = Modifier,
     requestedTab: BottomTab? = null,
     onRequestedTabConsumed: () -> Unit = {},
@@ -613,6 +621,10 @@ private fun BetterTubeShellContent(
             onDismissQualitySheet()
             activeBrowserUrl = rawUrl
         },
+        onToggleGalleryItem = onToggleGalleryItem,
+        onToggleGallerySelectAll = onToggleGallerySelectAll,
+        onToggleGalleryConvertToGif = onToggleGalleryConvertToGif,
+        onToggleGalleryIncludeAudio = onToggleGalleryIncludeAudio,
         onDismiss = onDismissQualitySheet,
     )
 

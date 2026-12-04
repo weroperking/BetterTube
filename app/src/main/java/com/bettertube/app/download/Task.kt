@@ -15,6 +15,7 @@ private val Task.TypeInfo.id: String
         when (this) {
             is Task.TypeInfo.CustomCommand -> "${template.id}_${template.name}"
             is Task.TypeInfo.Playlist -> "$index"
+            is Task.TypeInfo.DirectMedia -> "${mediaUrl.hashCode()}_${if (convertMp4ToGif) "gif" else fileExtension}"
             Task.TypeInfo.URL -> ""
         }
 
@@ -41,6 +42,21 @@ data class Task(
         @Serializable data class Playlist(val index: Int = 0) : TypeInfo
 
         @Serializable data class CustomCommand(val template: CommandTemplate) : TypeInfo
+
+        @Serializable
+        data class DirectMedia(
+            val mediaUrl: String,
+            val title: String,
+            val author: String = "",
+            val extractorKey: String = "",
+            val thumbnailUrl: String = "",
+            val fileExtension: String = "jpg",
+            val isImageOrGif: Boolean = true,
+            val convertMp4ToGif: Boolean = false,
+            val refererUrl: String = "",
+            val cookieHeader: String = "",
+            val userAgent: String = "",
+        ) : TypeInfo
 
         @Serializable data object URL : TypeInfo
     }

@@ -1,21 +1,22 @@
 # BetterTube
 
-A fast, dark-mode Android app for searching, streaming, and saving videos and music from YouTube and 16+ social platforms — with offline playback, a PIN-protected private vault, and automatic in-app updates.
+A fast, dark-mode Android app for searching, streaming, and saving videos, music, photos, GIFs, and image carousels from YouTube and 16+ social platforms — with offline playback, a PIN-protected private vault, and automatic in-app updates.
 
-[![Build & Release](https://github.com/weroperking/BetterTube-sync/actions/workflows/release.yml/badge.svg)](https://github.com/weroperking/BetterTube-sync/actions/workflows/release.yml)
+[![Build & Release](https://github.com/weroperking/BetterTube/actions/workflows/release.yml/badge.svg)](https://github.com/weroperking/BetterTube/actions/workflows/release.yml)
 [![Platform: Android](https://img.shields.io/badge/platform-Android%207.0%2B-brightgreen.svg)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/language-Kotlin-blue.svg)](https://kotlinlang.org)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
 ---
 
 ## What You Can Do with BetterTube
 
-- **Search & Save Anything:** Search YouTube directly or paste a link from Instagram, TikTok, Facebook, X, Reddit, SoundCloud, and more.
-- **Pick Your Exact Quality:** Choose 4K/1080p/720p video, MP3/M4A audio, playlists, or subtitles in a single tap.
+- **Search & Save Anything:** Search YouTube directly or paste/share a link from Instagram, TikTok, Pinterest, X, Bluesky, Facebook, Reddit, SoundCloud, and more.
+- **Videos, Audio, Photos & GIFs:** Choose 4K/1080p/720p video, MP3/M4A audio, playlists, subtitles, or save photos, animated GIFs (with optional MP4-to-GIF conversion), and multi-image carousels from TikTok Photo Mode, Instagram, Pinterest, Bluesky, and X via a fast horizontal picker sheet.
+- **Fast Hybrid Extraction:** Native HTTP/JSON extractors and metadata caching open image/carousel posts and direct media links in a fraction of a second, seamlessly backed by `yt-dlp`.
 - **Built-in Browser Capture:** Open any login-protected page inside BetterTube's browser and grab playing video or audio streams directly.
 - **Personalized YouTube & Music Feeds:** Link your YouTube account to access your subscriptions, playlists, and personalized music mixes.
-- **Offline Library & Private Vault:** Play saved videos and music anytime without internet, or lock private files behind a PIN and fingerprint/face unlock.
+- **Offline Library & Private Vault:** Play saved videos, music, and photos anytime without internet, recover deleted files within 30 days, or lock private files behind a PIN and fingerprint/face unlock.
 - **Seamless In-App Updates:** When a new version drops, BetterTube downloads and installs the update right inside the app.
 
 ---
@@ -36,7 +37,7 @@ YouTube · YouTube Music · Instagram · TikTok · Facebook · X (Twitter) · Pi
 
 ## Download & Install
 
-1. Open the **[Releases](https://github.com/weroperking/BetterTube-sync/releases)** page and select the latest version.
+1. Open the **[Releases](https://github.com/weroperking/BetterTube/releases)** page and select the latest version.
 2. Expand **Assets** and download the APK for your phone:
    - **`BetterTube-armv8-<version>.apk`** — Best for most modern Android phones (64-bit ARM).
    - **`BetterTube-armv7-<version>.apk`** — For older 32-bit Android devices.
@@ -54,15 +55,15 @@ The sections below cover project architecture, local builds, automated CI/CD rel
 
 - **Language & UI:** Kotlin, Jetpack Compose, Material Design 3
 - **Architecture:** MVVM with `StateFlow` and Koin dependency injection
-- **Media Engine:** `youtubedl-android` (`yt-dlp`), FFmpeg, aria2c
+- **Media Engine:** `youtubedl-android` (`yt-dlp`), FFmpeg, aria2c, plus fast OkHttp native extractors for images, GIFs, and carousels
 - **Storage & Networking:** Room, MMKV, OkHttp, Coil, Kotlin Serialization
 
 ### Build Locally
 
 ```bash
 # Clone the repository
-git clone https://github.com/weroperking/BetterTube-sync.git
-cd BetterTube-sync
+git clone https://github.com/weroperking/BetterTube.git
+cd BetterTube
 
 # Build a debug APK
 ./gradlew :app:assembleDebug
@@ -107,4 +108,4 @@ Release notes are generated automatically from commit history between tags.
 
 ### License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+This project is licensed under the GNU General Public License v3.0 (GPLv3). See [LICENSE](LICENSE) for details.

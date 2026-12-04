@@ -117,23 +117,33 @@ class App : Application() {
         applicationScope.launch(Dispatchers.IO) {
             try {
                 YoutubeDL.init(this@App)
-                FFmpeg.init(this@App)
-                Aria2c.init(this@App)
-                YoutubeDL.getInstance().version(this@App)?.let { version ->
-                    UpdateUtil.syncStoredYtDlpVersion(version)
-                }
                 if (COOKIES.getBoolean(false) && !getCookiesFile().exists()) {
                     DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
                         FileUtil.writeContentToFile(it, getCookiesFile())
                     }
                 }
-                UpdateUtil.deleteOutdatedApk()
-                MediaLibraryActions.purgeExpiredTrash(this@App)
+            } catch (th: Throwable) {
+                withContext(Dispatchers.Main) { startCrashReportActivity(th) }
+            } finally {
+                ytDlpReady.complete(Unit)
+            }
+
+            try {
+                FFmpeg.init(this@App)
+                Aria2c.init(this@App)
             } catch (th: Throwable) {
                 withContext(Dispatchers.Main) { startCrashReportActivity(th) }
             } finally {
                 engineReady.complete(Unit)
             }
+
+            runCatching {
+                YoutubeDL.getInstance().version(this@App)?.let { version ->
+                    UpdateUtil.syncStoredYtDlpVersion(version)
+                }
+            }
+            runCatching { UpdateUtil.deleteOutdatedApk() }
+            runCatching { MediaLibraryActions.purgeExpiredTrash(this@App) }
             UpdateUtil.maybeAutoUpdateYtDlp(this@App)
             UpdateUtil.maybeNotifyNewTools(this@App)
         }
@@ -315,7 +325,12 @@ class App : Application() {
 
         fun isDebugBuild(): Boolean = BuildConfig.DEBUG
 
+        private val ytDlpReady = CompletableDeferred<Unit>()
         private val engineReady = CompletableDeferred<Unit>()
+
+        suspend fun awaitYtDlpReady() {
+            ytDlpReady.await()
+        }
 
         suspend fun awaitEngineReady() {
             engineReady.await()

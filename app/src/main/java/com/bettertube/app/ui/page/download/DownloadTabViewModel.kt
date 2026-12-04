@@ -14,6 +14,7 @@ import com.bettertube.app.data.SubscriptionFeedContent
 import com.bettertube.app.download.DownloaderV2
 import com.bettertube.app.util.AccountAuthManager
 import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.MediaGalleryResult
 import com.bettertube.app.util.NotificationUtil
 import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.VideoInfo
@@ -63,6 +64,22 @@ sealed interface QualitySheetState {
         val result: PlaylistResult,
         val selectedCount: Int = result.entries?.size ?: 0,
     ) : QualitySheetState
+
+    data class ImageGallery(
+        val url: String,
+        val gallery: MediaGalleryResult,
+        val selectedIds: Set<String>,
+        val convertMotionToGif: Boolean = false,
+        val includeAudio: Boolean = false,
+    ) : QualitySheetState {
+        val selectedCount: Int
+            get() =
+                selectedIds.size +
+                    if (includeAudio && !gallery.optionalAudioUrl.isNullOrBlank()) 1 else 0
+
+        val allSelected: Boolean
+            get() = gallery.items.isNotEmpty() && selectedIds.size == gallery.items.size
+    }
 
     data class Error(
         val url: String,
@@ -332,6 +349,10 @@ class DownloadTabViewModel(
         qualityCoordinator.fetchAndOpen(url, preferAudio = false)
     }
 
+    fun retryFetchQualitySheet(url: String) {
+        qualityCoordinator.fetchAndOpen(url, preferAudio = false, forceRefresh = true)
+    }
+
     fun fetchAndOpenFromBrowser(
         url: String,
         preferAudio: Boolean,
@@ -390,6 +411,14 @@ class DownloadTabViewModel(
     fun openPlaylistQualitySheet() = qualityCoordinator.openPlaylistQualitySheet()
 
     fun closePlaylistScreen() = qualityCoordinator.closePlaylistScreen()
+
+    fun toggleGalleryItem(itemId: String) = qualityCoordinator.toggleGalleryItem(itemId)
+
+    fun toggleGallerySelectAll() = qualityCoordinator.toggleGallerySelectAll()
+
+    fun toggleGalleryConvertToGif() = qualityCoordinator.toggleGalleryConvertToGif()
+
+    fun toggleGalleryIncludeAudio() = qualityCoordinator.toggleGalleryIncludeAudio()
 
     private fun extractSupportedUrl(input: String): String? =
         extractUrlFromSharedText(input)

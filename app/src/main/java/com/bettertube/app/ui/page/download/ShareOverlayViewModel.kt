@@ -41,7 +41,11 @@ class ShareOverlayViewModel(
         if (!forceRefresh && previousUrl == url && hasActiveSheet) {
             return
         }
-        coordinator.fetchAndOpen(url = url, preferAudio = false)
+        coordinator.fetchAndOpen(
+            url = url,
+            preferAudio = false,
+            forceRefresh = forceRefresh,
+        )
     }
 
     fun selectFormatOption(option: DownloadFormatOption) {
@@ -71,4 +75,12 @@ class ShareOverlayViewModel(
     fun openPlaylistQualitySheet() = coordinator.openPlaylistQualitySheet()
 
     fun closePlaylistScreen() = coordinator.closePlaylistScreen()
+
+    fun toggleGalleryItem(itemId: String) = coordinator.toggleGalleryItem(itemId)
+
+    fun toggleGallerySelectAll() = coordinator.toggleGallerySelectAll()
+
+    fun toggleGalleryConvertToGif() = coordinator.toggleGalleryConvertToGif()
+
+    fun toggleGalleryIncludeAudio() = coordinator.toggleGalleryIncludeAudio()
 }

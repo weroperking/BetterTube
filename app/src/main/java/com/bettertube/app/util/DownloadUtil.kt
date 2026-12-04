@@ -3,7 +3,9 @@ package com.bettertube.app.util
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabase.OPEN_READONLY
 import android.media.MediaCodecList
+import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
 import android.util.Log
 import android.webkit.CookieManager
 import androidx.annotation.CheckResult
@@ -21,6 +23,7 @@ import com.bettertube.app.Downloader.toNotificationId
 import com.bettertube.app.R
 import com.bettertube.app.database.objects.CommandTemplate
 import com.bettertube.app.database.objects.DownloadedVideoInfo
+import com.bettertube.app.download.Task
 import com.bettertube.app.util.FileUtil.getArchiveFile
 import com.bettertube.app.util.FileUtil.getConfigFile
 import com.bettertube.app.util.FileUtil.getCookiesFile
@@ -39,12 +42,17 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Request
 
 object DownloadUtil {
 
@@ -92,10 +100,17 @@ object DownloadUtil {
         onWarningDetected: ((String) -> Unit)? = null,
     ): Result<YoutubeDLInfo> =
         YoutubeDL.runCatching {
-            ToastUtil.makeToastSuspend(context.getString(R.string.fetching_playlist_info))
+            val isPlaylistCandidate = FastMediaExtractor.isLikelyPlaylistOrFeedUrl(playlistURL)
             val request = YoutubeDLRequest(playlistURL)
             with(request) {
-                addOption("--flat-playlist")
+                if (isPlaylistCandidate) {
+                    addOption("--flat-playlist")
+                } else {
+                    addOption("--no-playlist")
+                }
+                if (FastMediaExtractor.isLikelyYouTubeUrl(playlistURL)) {
+                    addOption("--extractor-args", "youtube:player_skip=webpage")
+                }
                 addOption("--dump-single-json")
                 addOption("-o", BASENAME)
                 addOption("-R", "1")
@@ -1164,5 +1179,233 @@ object DownloadUtil {
             AV1_HARDWARE_ACCELERATED.updateBoolean(res)
             return res
         }
+    }
+
+    suspend fun downloadDirectMedia(
+        spec: Task.TypeInfo.DirectMedia,
+        sourceUrl: String,
+        downloadPreferences: DownloadPreferences,
+        progressCallback: ((Float, Long, String) -> Unit)?,
+    ): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val targetDir = resolveDirectMediaDirectory(spec, downloadPreferences)
+                val sanitizedTitle = sanitizeDirectFileName(spec.title)
+                val initialExt = spec.fileExtension.ifBlank { if (spec.isImageOrGif) "jpg" else "mp3" }.lowercase(Locale.US)
+                val needsGifConversion = spec.convertMp4ToGif && initialExt == "mp4"
+
+                val rawDestFile =
+                    if (needsGifConversion) {
+                        File.createTempFile("bt_gif_src_", ".mp4", context.cacheDir)
+                    } else {
+                        uniqueDirectFile(targetDir, sanitizedTitle, initialExt)
+                    }
+
+                val reqBuilder = Request.Builder().url(spec.mediaUrl).get()
+                if (spec.userAgent.isNotBlank()) {
+                    reqBuilder.header("User-Agent", spec.userAgent)
+                } else {
+                    reqBuilder.header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                    )
+                }
+                val referer = spec.refererUrl.ifBlank { downloadPreferences.refererUrl }
+                if (referer.isNotBlank()) reqBuilder.header("Referer", referer)
+                val cookie = spec.cookieHeader.ifBlank { downloadPreferences.cookieHeader }
+                if (cookie.isNotBlank()) reqBuilder.header("Cookie", cookie)
+
+                progressCallback?.invoke(5f, 0L, "")
+                FastMediaExtractor.httpClient.newCall(reqBuilder.build()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("HTTP ${response.code}")
+                    }
+                    val body = response.body ?: throw IllegalStateException("Empty response body")
+                    val totalBytes = body.contentLength()
+                    var downloaded = 0L
+                    val buffer = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(rawDestFile).use { output ->
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                val pct =
+                                    if (totalBytes > 0L) {
+                                        ((downloaded.toDouble() / totalBytes.toDouble()) * (if (needsGifConversion) 80.0 else 95.0))
+                                            .toFloat()
+                                            .coerceIn(5f, 95f)
+                                    } else {
+                                        50f
+                                    }
+                                progressCallback?.invoke(pct, 0L, "")
+                            }
+                        }
+                    }
+                }
+
+                val finalFile =
+                    if (needsGifConversion) {
+                        val gifDest = uniqueDirectFile(targetDir, sanitizedTitle, "gif")
+                        val converted = convertMp4ToGifWithFfmpeg(rawDestFile, gifDest)
+                        if (converted && gifDest.exists() && gifDest.length() > 0L) {
+                            rawDestFile.delete()
+                            gifDest
+                        } else {
+                            gifDest.delete()
+                            val mp4Dest = uniqueDirectFile(targetDir, sanitizedTitle, "mp4")
+                            rawDestFile.copyTo(mp4Dest, overwrite = true)
+                            rawDestFile.delete()
+                            mp4Dest
+                        }
+                    } else {
+                        rawDestFile
+                    }
+
+                progressCallback?.invoke(100f, 0L, "")
+
+                val finalPath =
+                    if (downloadPreferences.sdcard && downloadPreferences.sdcardUri.isNotBlank()) {
+                        val tempHolder = context.getSdcardTempDir(spec.mediaUrl.hashCode().toUInt().toString(16))
+                        tempHolder.mkdirs()
+                        val movedSrc = File(tempHolder, finalFile.name)
+                        finalFile.copyTo(movedSrc, overwrite = true)
+                        finalFile.delete()
+                        moveFilesToSdcard(
+                                tempPath = tempHolder,
+                                sdcardUri = downloadPreferences.sdcardUri,
+                            )
+                            .getOrNull()
+                            ?.firstOrNull()
+                            ?: movedSrc.absolutePath
+                    } else {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(finalFile.absolutePath),
+                            null,
+                            null,
+                        )
+                        finalFile.absolutePath
+                    }
+
+                if (!downloadPreferences.privateMode) {
+                    val actualExt = finalFile.extension.lowercase(Locale.US).ifBlank { initialExt }
+                    val tag =
+                        when {
+                            actualExt == "gif" -> "GIF"
+                            spec.isImageOrGif -> actualExt.uppercase(Locale.US)
+                            else -> actualExt.uppercase(Locale.US)
+                        }
+                    DatabaseUtil.insertInfo(
+                        DownloadedVideoInfo(
+                            id = 0,
+                            videoTitle = spec.title.ifBlank { finalFile.nameWithoutExtension },
+                            videoAuthor = spec.author.ifBlank { spec.extractorKey.ifBlank { "Web" } },
+                            videoUrl = sourceUrl,
+                            thumbnailUrl =
+                                if (spec.isImageOrGif && !finalPath.startsWith("content://")) {
+                                    finalPath
+                                } else {
+                                    spec.thumbnailUrl.ifBlank { spec.mediaUrl }
+                                },
+                            videoPath = finalPath,
+                            extractor = spec.extractorKey.ifBlank { "Direct" },
+                            durationSeconds = 0,
+                            fileSizeBytes = finalFile.length(),
+                            qualityTag = tag,
+                            hasSubtitles = false,
+                        )
+                    )
+                }
+
+                listOf(finalPath)
+            }
+        }
+
+    private suspend fun convertMp4ToGifWithFfmpeg(inputMp4: File, outputGif: File): Boolean {
+        return runCatching {
+            App.awaitEngineReady()
+            val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+            if (!ffmpegBin.exists()) return false
+            val usrLibDir =
+                File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+            val ldLibraryPath =
+                listOf(usrLibDir.absolutePath, context.applicationInfo.nativeLibraryDir)
+                    .joinToString(":")
+
+            val cmd =
+                listOf(
+                    ffmpegBin.absolutePath,
+                    "-y",
+                    "-i",
+                    inputMp4.absolutePath,
+                    "-vf",
+                    "fps=15,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+                    "-loop",
+                    "0",
+                    outputGif.absolutePath,
+                )
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+            val process = pb.start()
+            val finished = process.waitFor(25, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return false
+            }
+            process.exitValue() == 0
+        }.getOrDefault(false)
+    }
+
+    private fun resolveDirectMediaDirectory(
+        spec: Task.TypeInfo.DirectMedia,
+        preferences: DownloadPreferences,
+    ): File {
+        if (preferences.privateDirectory) {
+            return File(App.privateDownloadDir).apply { mkdirs() }
+        }
+        if (!spec.isImageOrGif) {
+            val isAudio =
+                spec.fileExtension.lowercase(Locale.US) in
+                    setOf("mp3", "m4a", "opus", "aac", "flac", "wav", "ogg")
+            if (isAudio) {
+                val audioDir = File(audioDownloadDir)
+                if (audioDir.exists() || audioDir.mkdirs()) return audioDir
+            }
+            return File(videoDownloadDir).apply { mkdirs() }
+        }
+        val picturesDir =
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "BetterTube",
+            )
+        if ((picturesDir.exists() || picturesDir.mkdirs()) && picturesDir.canWrite()) {
+            return picturesDir
+        }
+        return File(videoDownloadDir).apply { mkdirs() }
+    }
+
+    private fun uniqueDirectFile(dir: File, baseName: String, ext: String): File {
+        val cleanBase = baseName.ifBlank { "media" }
+        val cleanExt = ext.trimStart('.').ifBlank { "jpg" }
+        var candidate = File(dir, "$cleanBase.$cleanExt")
+        var counter = 1
+        while (candidate.exists()) {
+            candidate = File(dir, "${cleanBase}_$counter.$cleanExt")
+            counter++
+        }
+        return candidate
+    }
+
+    private fun sanitizeDirectFileName(raw: String): String {
+        val cleaned =
+            raw.trim()
+                .replace(Regex("""[/\\:*?"<>|\n\r\t]"""), "_")
+                .replace(Regex("""_+"""), "_")
+                .trim('_', ' ', '.')
+                .take(80)
+        return cleaned.ifBlank { "BetterTube_${System.currentTimeMillis()}" }
     }
 }

@@ -7,10 +7,15 @@ import com.bettertube.app.download.Task
 import com.bettertube.app.download.TaskFactory
 import com.bettertube.app.util.BrokenSiteReportUtil
 import com.bettertube.app.util.DownloadUtil
+import com.bettertube.app.util.FastExtractResult
+import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.Format
+import com.bettertube.app.util.MediaGalleryResult
+import com.bettertube.app.util.MediaMetadataCache
 import com.bettertube.app.util.PlaylistEntry
 import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.YoutubeDLInfo
 import com.bettertube.app.util.toDurationText
 import com.bettertube.app.util.toHttpsUrl
 import kotlin.math.roundToInt
@@ -90,6 +95,7 @@ class QualityPickerCoordinator(
         url: String,
         preferAudio: Boolean = false,
         headers: BrowserHeaderOverrides = BrowserHeaderOverrides(),
+        forceRefresh: Boolean = false,
     ) {
         metadataJob?.cancel()
         lastPreferAudio = preferAudio
@@ -98,15 +104,91 @@ class QualityPickerCoordinator(
         _qualitySheetStep.value = QualitySheetStep.Quick
         _selectedSubtitleCodes.value = emptySet()
         _selectedFormat.value = FormatCatalog.defaultOptionFromSettings(null, preferAudio)
+
+        if (!forceRefresh) {
+            when (val cached = MediaMetadataCache.get(url)) {
+                is MediaMetadataCache.CachedEntry.Gallery -> {
+                    openImageGalleryState(url, cached.gallery)
+                    return
+                }
+                is MediaMetadataCache.CachedEntry.YtDlp -> {
+                    when (val info = cached.info) {
+                        is VideoInfo -> {
+                            _selectedFormat.value =
+                                FormatCatalog.defaultOptionFromSettings(info, preferAudio)
+                            _qualitySheetState.value =
+                                QualitySheetState.Ready(
+                                    url = url,
+                                    info = info,
+                                    hasPartialFormatWarning = false,
+                                )
+                        }
+                        is PlaylistResult -> {
+                            val mappedItems = mapPlaylistEntries(url, info)
+                            val initialSelected =
+                                mappedItems.mapTo(HashSet(mappedItems.size)) { it.playlistIndex }
+                            _playlistSelectionState.value =
+                                PlaylistSelectionState(
+                                    playlistUrl = url,
+                                    playlistTitle = info.title.orEmpty(),
+                                    playlistChannel = info.uploader ?: info.channel.orEmpty(),
+                                    rawResult = info,
+                                    items = mappedItems,
+                                    selectedIndexes = initialSelected,
+                                    showQualitySheet = false,
+                                )
+                            _qualitySheetState.value = QualitySheetState.Hidden
+                        }
+                    }
+                    return
+                }
+                null -> Unit
+            }
+        } else {
+            MediaMetadataCache.invalidate(url)
+        }
+
         _qualitySheetState.value = QualitySheetState.Loading(url)
 
         metadataJob =
             scope.launch(Dispatchers.IO) {
-                App.awaitEngineReady()
+                // Step 1: Fast native HTTP/JSON path (0ms Python/yt-dlp startup)
+                when (
+                    val fastResult =
+                        FastMediaExtractor.tryFastExtractBeforeYtDlp(
+                            url = url,
+                            cookieOverride = headers.cookieHeader,
+                            userAgentOverride = headers.userAgent,
+                            refererOverride = headers.refererUrl,
+                        )
+                ) {
+                    is FastExtractResult.Gallery -> {
+                        MediaMetadataCache.putGallery(url, fastResult.gallery)
+                        openImageGalleryState(url, fastResult.gallery)
+                        return@launch
+                    }
+                    is FastExtractResult.SingleInfo -> {
+                        MediaMetadataCache.putYtDlp(url, fastResult.info)
+                        _selectedFormat.value =
+                            FormatCatalog.defaultOptionFromSettings(fastResult.info, preferAudio)
+                        _qualitySheetState.value =
+                            QualitySheetState.Ready(
+                                url = url,
+                                info = fastResult.info,
+                                hasPartialFormatWarning = false,
+                            )
+                        return@launch
+                    }
+                    FastExtractResult.None -> Unit
+                }
+
+                // Step 2: yt-dlp path (only waits for YoutubeDL.init, not FFmpeg/Aria2c)
+                App.awaitYtDlpReady()
                 val basePrefs = DownloadUtil.DownloadPreferences.createFromPreferences()
                 val fetchPrefs = applyBrowserHeaders(basePrefs, headers)
                 var hasPartialFormatWarning = false
-                DownloadUtil.getPlaylistOrVideoInfo(
+                val ytResult =
+                    DownloadUtil.getPlaylistOrVideoInfo(
                         playlistURL = url,
                         downloadPreferences = fetchPrefs,
                         onWarningDetected = { warningLine ->
@@ -115,41 +197,43 @@ class QualityPickerCoordinator(
                             }
                         },
                     )
+
+                ytResult
                     .onSuccess { info ->
-                        when (info) {
-                            is VideoInfo -> {
+                        MediaMetadataCache.putYtDlp(url, info)
+                        handleYtDlpSuccess(url, info, preferAudio, hasPartialFormatWarning)
+                    }
+                    .onFailure { th ->
+                        // Step 3: Universal fallback for image/GIF/carousel pages when yt-dlp fails
+                        when (
+                            val fallback =
+                                FastMediaExtractor.extractFallbackAfterYtDlpFailure(
+                                    url = url,
+                                    cookieOverride = headers.cookieHeader,
+                                    userAgentOverride = headers.userAgent,
+                                    refererOverride = headers.refererUrl,
+                                )
+                        ) {
+                            is FastExtractResult.Gallery -> {
+                                MediaMetadataCache.putGallery(url, fallback.gallery)
+                                openImageGalleryState(url, fallback.gallery)
+                                return@launch
+                            }
+                            is FastExtractResult.SingleInfo -> {
+                                MediaMetadataCache.putYtDlp(url, fallback.info)
                                 _selectedFormat.value =
-                                    FormatCatalog.defaultOptionFromSettings(info, preferAudio)
+                                    FormatCatalog.defaultOptionFromSettings(fallback.info, preferAudio)
                                 _qualitySheetState.value =
                                     QualitySheetState.Ready(
                                         url = url,
-                                        info = info,
-                                        hasPartialFormatWarning = hasPartialFormatWarning,
+                                        info = fallback.info,
+                                        hasPartialFormatWarning = false,
                                     )
+                                return@launch
                             }
-                            is PlaylistResult -> {
-                                val mappedItems =
-                                    withContext(Dispatchers.Default) {
-                                        mapPlaylistEntries(url, info)
-                                    }
-                                val initialSelected =
-                                    mappedItems.mapTo(HashSet(mappedItems.size)) { it.playlistIndex }
-                                _playlistSelectionState.value =
-                                    PlaylistSelectionState(
-                                        playlistUrl = url,
-                                        playlistTitle = info.title.orEmpty(),
-                                        playlistChannel =
-                                            info.uploader ?: info.channel.orEmpty(),
-                                        rawResult = info,
-                                        items = mappedItems,
-                                        selectedIndexes = initialSelected,
-                                        showQualitySheet = false,
-                                    )
-                                _qualitySheetState.value = QualitySheetState.Hidden
-                            }
+                            FastExtractResult.None -> Unit
                         }
-                    }
-                    .onFailure { th ->
+
                         val rawError = th.message.orEmpty()
                         val friendlyMessage =
                             BrokenSiteReportUtil.formatUserFriendlyError(
@@ -165,6 +249,91 @@ class QualityPickerCoordinator(
                             )
                     }
             }
+    }
+
+    private suspend fun handleYtDlpSuccess(
+        url: String,
+        info: YoutubeDLInfo,
+        preferAudio: Boolean,
+        hasPartialFormatWarning: Boolean,
+    ) {
+        when (info) {
+            is VideoInfo -> {
+                _selectedFormat.value =
+                    FormatCatalog.defaultOptionFromSettings(info, preferAudio)
+                _qualitySheetState.value =
+                    QualitySheetState.Ready(
+                        url = url,
+                        info = info,
+                        hasPartialFormatWarning = hasPartialFormatWarning,
+                    )
+            }
+            is PlaylistResult -> {
+                val mappedItems =
+                    withContext(Dispatchers.Default) {
+                        mapPlaylistEntries(url, info)
+                    }
+                val initialSelected =
+                    mappedItems.mapTo(HashSet(mappedItems.size)) { it.playlistIndex }
+                _playlistSelectionState.value =
+                    PlaylistSelectionState(
+                        playlistUrl = url,
+                        playlistTitle = info.title.orEmpty(),
+                        playlistChannel = info.uploader ?: info.channel.orEmpty(),
+                        rawResult = info,
+                        items = mappedItems,
+                        selectedIndexes = initialSelected,
+                        showQualitySheet = false,
+                    )
+                _qualitySheetState.value = QualitySheetState.Hidden
+            }
+        }
+    }
+
+    private fun openImageGalleryState(url: String, gallery: MediaGalleryResult) {
+        val allIds = gallery.items.mapTo(HashSet(gallery.items.size)) { it.id }
+        _qualitySheetState.value =
+            QualitySheetState.ImageGallery(
+                url = url,
+                gallery = gallery,
+                selectedIds = allIds,
+                convertMotionToGif = false,
+                includeAudio = false,
+            )
+    }
+
+    fun toggleGalleryItem(itemId: String) {
+        _qualitySheetState.update { state ->
+            if (state !is QualitySheetState.ImageGallery) return@update state
+            val next =
+                if (itemId in state.selectedIds) state.selectedIds - itemId
+                else state.selectedIds + itemId
+            state.copy(selectedIds = next)
+        }
+    }
+
+    fun toggleGallerySelectAll() {
+        _qualitySheetState.update { state ->
+            if (state !is QualitySheetState.ImageGallery) return@update state
+            val next =
+                if (state.allSelected) emptySet()
+                else state.gallery.items.mapTo(HashSet(state.gallery.items.size)) { it.id }
+            state.copy(selectedIds = next)
+        }
+    }
+
+    fun toggleGalleryConvertToGif() {
+        _qualitySheetState.update { state ->
+            if (state !is QualitySheetState.ImageGallery) return@update state
+            state.copy(convertMotionToGif = !state.convertMotionToGif)
+        }
+    }
+
+    fun toggleGalleryIncludeAudio() {
+        _qualitySheetState.update { state ->
+            if (state !is QualitySheetState.ImageGallery) return@update state
+            state.copy(includeAudio = !state.includeAudio)
+        }
     }
 
     fun togglePlaylistSelectAll() {
@@ -331,6 +500,105 @@ class QualityPickerCoordinator(
                 scope.launch(Dispatchers.Default) {
                     downloader.enqueueBatch(batchTasks)
                 }
+            }
+
+            is QualitySheetState.ImageGallery -> {
+                val gallery = currentState.gallery
+                val selectedItems =
+                    gallery.items.filter { it.id in currentState.selectedIds }
+                val wantsAudio =
+                    currentState.includeAudio && !gallery.optionalAudioUrl.isNullOrBlank()
+                if (selectedItems.isEmpty() && !wantsAudio) return
+
+                val batch = ArrayList<TaskFactory.TaskWithState>(selectedItems.size + 1)
+                val configuredPrefs = applyBrowserHeaders(basePrefs, activeHeaders)
+                val multiCount = selectedItems.size
+
+                selectedItems.forEachIndexed { idx, item ->
+                    val suffix = if (multiCount > 1) "_${idx + 1}" else ""
+                    val itemTitle = "${gallery.title.ifBlank { gallery.extractorKey }}$suffix"
+                    val spec =
+                        Task.TypeInfo.DirectMedia(
+                            mediaUrl = item.mediaUrl,
+                            title = itemTitle,
+                            author = gallery.author,
+                            extractorKey = gallery.extractorKey,
+                            thumbnailUrl = item.thumbnailUrl,
+                            fileExtension = item.fileExtension,
+                            isImageOrGif = !item.isVideo,
+                            convertMp4ToGif = item.isMotionGif && currentState.convertMotionToGif,
+                            refererUrl = item.refererUrl,
+                            cookieHeader = item.cookieHeader,
+                            userAgent = item.userAgent,
+                        )
+                    val task = Task(url = currentState.url, type = spec, preferences = configuredPrefs)
+                    val viewState =
+                        Task.ViewState(
+                            url = currentState.url,
+                            title = itemTitle,
+                            uploader = gallery.author,
+                            extractorKey = gallery.extractorKey,
+                            thumbnailUrl = item.thumbnailUrl,
+                        )
+                    batch.add(
+                        TaskFactory.TaskWithState(
+                            task = task,
+                            state =
+                                Task.State(
+                                    downloadState = Task.DownloadState.ReadyWithInfo,
+                                    videoInfo = null,
+                                    viewState = viewState,
+                                ),
+                        )
+                    )
+                }
+
+                if (wantsAudio) {
+                    val audioUrl = gallery.optionalAudioUrl!!
+                    val audioTitle = gallery.optionalAudioTitle ?: "${gallery.title}_audio"
+                    val audioSpec =
+                        Task.TypeInfo.DirectMedia(
+                            mediaUrl = audioUrl,
+                            title = audioTitle,
+                            author = gallery.author,
+                            extractorKey = gallery.extractorKey,
+                            thumbnailUrl = gallery.items.firstOrNull()?.thumbnailUrl.orEmpty(),
+                            fileExtension = "mp3",
+                            isImageOrGif = false,
+                            convertMp4ToGif = false,
+                            refererUrl = gallery.sourceUrl,
+                        )
+                    val task =
+                        Task(
+                            url = currentState.url,
+                            type = audioSpec,
+                            preferences = configuredPrefs,
+                        )
+                    val viewState =
+                        Task.ViewState(
+                            url = currentState.url,
+                            title = audioTitle,
+                            uploader = gallery.author,
+                            extractorKey = gallery.extractorKey,
+                            thumbnailUrl = gallery.items.firstOrNull()?.thumbnailUrl,
+                        )
+                    batch.add(
+                        TaskFactory.TaskWithState(
+                            task = task,
+                            state =
+                                Task.State(
+                                    downloadState = Task.DownloadState.ReadyWithInfo,
+                                    videoInfo = null,
+                                    viewState = viewState,
+                                ),
+                        )
+                    )
+                }
+
+                _showDownloadStartedDialog.value = true
+                _qualitySheetState.value = QualitySheetState.Hidden
+                _qualitySheetStep.value = QualitySheetStep.Quick
+                downloader.enqueueBatch(batch)
             }
 
             else -> Unit

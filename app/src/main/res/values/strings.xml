@@ -158,7 +158,7 @@
     <string name="quality_video_fast">Fast (360p)</string>
     <string name="quality_video_hd">High quality (720p)</string>
     <string name="quality_video_fhd">Full HD (1080p)</string>
-    <string name="quality_fetching_metadata">Fetching video info…</string>
+    <string name="quality_fetching_metadata">Fetching media info…</string>
     <string name="quality_playlist_detected">Playlist detected (%1$d items)</string>
     <string name="download_started_title">Download started!</string>
     <string name="download_started_message">Your download is running in the background.</string>
@@ -587,4 +587,17 @@
     <string name="ota_allow_and_install_button">Allow &amp; install</string>
     <string name="ota_install_update_button">Install update</string>
     <string name="ota_retry_download_button">Retry download</string>
+
+    <!-- Image, GIF & carousel gallery picker -->
+    <string name="gallery_sheet_title">Download media</string>
+    <string name="gallery_selected_count">%1$d / %2$d selected</string>
+    <string name="gallery_select_all">Select all</string>
+    <string name="gallery_deselect_all">Deselect all</string>
+    <string name="gallery_download_count">Download (%1$d)</string>
+    <string name="gallery_badge_gif">GIF</string>
+    <string name="gallery_badge_video">VIDEO</string>
+    <string name="gallery_convert_gif_toggle">Save GIFs as animated .gif</string>
+    <string name="gallery_convert_gif_desc">Convert silent motion clips to shareable GIF files</string>
+    <string name="gallery_include_audio_toggle">Also download background audio</string>
+    <string name="gallery_slide_cd">Media item %1$d</string>
 </resources>

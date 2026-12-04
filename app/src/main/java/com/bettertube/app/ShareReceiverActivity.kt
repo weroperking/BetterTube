@@ -124,6 +124,10 @@ class ShareReceiverActivity : AppCompatActivity() {
                             onRetryFetch = { url ->
                                 shareViewModel.loadSharedUrl(url, forceRefresh = true)
                             },
+                            onToggleGalleryItem = shareViewModel::toggleGalleryItem,
+                            onToggleGallerySelectAll = shareViewModel::toggleGallerySelectAll,
+                            onToggleGalleryConvertToGif = shareViewModel::toggleGalleryConvertToGif,
+                            onToggleGalleryIncludeAudio = shareViewModel::toggleGalleryIncludeAudio,
                             onDismiss = {
                                 val hasPlaylist = playlistSelectionState != null
                                 shareViewModel.dismissQualitySheet()

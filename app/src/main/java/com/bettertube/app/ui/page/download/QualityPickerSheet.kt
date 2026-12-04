@@ -8,12 +8,17 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,11 +26,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.GifBox
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Public
@@ -38,12 +49,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.components.BetterDialog
@@ -63,6 +80,7 @@ import com.bettertube.app.ui.components.RadioRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.GalleryMediaItem
 import com.bettertube.app.util.NetworkUtil
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.toFileSizeText
@@ -82,6 +100,10 @@ fun QualityPickerSheet(
     onDownloadClick: () -> Unit,
     onRetryFetch: (String) -> Unit,
     onOpenInBrowser: ((String) -> Unit)? = null,
+    onToggleGalleryItem: (String) -> Unit = {},
+    onToggleGallerySelectAll: () -> Unit = {},
+    onToggleGalleryConvertToGif: () -> Unit = {},
+    onToggleGalleryIncludeAudio: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     if (state is QualitySheetState.Hidden) return
@@ -262,7 +284,310 @@ fun QualityPickerSheet(
                 }
             }
 
+            is QualitySheetState.ImageGallery -> {
+                ImageGallerySheetContent(
+                    state = state,
+                    onToggleItem = onToggleGalleryItem,
+                    onToggleSelectAll = onToggleGallerySelectAll,
+                    onToggleConvertToGif = onToggleGalleryConvertToGif,
+                    onToggleIncludeAudio = onToggleGalleryIncludeAudio,
+                    onDownloadClick = startDownloadWithPermissionCheck,
+                )
+            }
+
             QualitySheetState.Hidden -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ImageGallerySheetContent(
+    state: QualitySheetState.ImageGallery,
+    onToggleItem: (String) -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onToggleConvertToGif: () -> Unit,
+    onToggleIncludeAudio: () -> Unit,
+    onDownloadClick: () -> Unit,
+) {
+    val gallery = state.gallery
+    val hasMotionGifs = remember(gallery.items) { gallery.items.any { it.isMotionGif } }
+    val hasOptionalAudio = !gallery.optionalAudioUrl.isNullOrBlank()
+
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
+                .testTag("image_gallery_sheet")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.gallery_sheet_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = gallery.title.ifBlank { gallery.sourceUrl },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text =
+                        stringResource(
+                            R.string.gallery_selected_count,
+                            state.selectedIds.size,
+                            gallery.items.size,
+                        ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.betterTubeColors.accent,
+                )
+            }
+
+            if (gallery.items.size > 1) {
+                TextButton(
+                    onClick = onToggleSelectAll,
+                    modifier =
+                        Modifier.heightIn(min = 48.dp)
+                            .testTag("gallery_select_all_button"),
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                if (state.allSelected) R.string.gallery_deselect_all
+                                else R.string.gallery_select_all
+                            ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.betterTubeColors.accent,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().testTag("gallery_horizontal_strip"),
+        ) {
+            itemsIndexed(
+                items = gallery.items,
+                key = { _, item -> item.id },
+            ) { index, item ->
+                val isSelected = item.id in state.selectedIds
+                GalleryThumbnailCard(
+                    index = index,
+                    totalCount = gallery.items.size,
+                    item = item,
+                    selected = isSelected,
+                    onClick = { onToggleItem(item.id) },
+                )
+            }
+        }
+
+        if (hasMotionGifs || hasOptionalAudio) {
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.betterTubeColors.divider, thickness = 0.5.dp)
+        }
+
+        if (hasMotionGifs) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Switch, onClick = onToggleConvertToGif)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .testTag("gallery_convert_gif_row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.GifBox,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.gallery_convert_gif_toggle),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.gallery_convert_gif_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = state.convertMotionToGif,
+                    onCheckedChange = { onToggleConvertToGif() },
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.betterTubeColors.onAccent,
+                            checkedTrackColor = MaterialTheme.betterTubeColors.accent,
+                        ),
+                )
+            }
+        }
+
+        if (hasOptionalAudio) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clickable(role = Role.Switch, onClick = onToggleIncludeAudio)
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .testTag("gallery_include_audio_row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.gallery_include_audio_toggle),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = state.includeAudio,
+                    onCheckedChange = { onToggleIncludeAudio() },
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.betterTubeColors.onAccent,
+                            checkedTrackColor = MaterialTheme.betterTubeColors.accent,
+                        ),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        PrimaryButton(
+            text =
+                if (gallery.items.size == 1 && !hasOptionalAudio) {
+                    stringResource(R.string.download)
+                } else {
+                    stringResource(R.string.gallery_download_count, state.selectedCount)
+                },
+            enabled = state.selectedCount > 0,
+            leadingIcon = Icons.Filled.Download,
+            onClick = onDownloadClick,
+            modifier = Modifier.padding(horizontal = 20.dp),
+            testTag = "gallery_download_button",
+        )
+    }
+}
+
+@Composable
+private fun GalleryThumbnailCard(
+    index: Int,
+    totalCount: Int,
+    item: GalleryMediaItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val imageModel =
+        remember(item.thumbnailUrl, item.refererUrl, item.cookieHeader, item.userAgent) {
+            ImageRequest.Builder(context)
+                .data(item.thumbnailUrl)
+                .apply {
+                    if (item.refererUrl.isNotBlank()) addHeader("Referer", item.refererUrl)
+                    if (item.cookieHeader.isNotBlank()) addHeader("Cookie", item.cookieHeader)
+                    if (item.userAgent.isNotBlank()) addHeader("User-Agent", item.userAgent)
+                }
+                .crossfade(true)
+                .build()
+        }
+
+    val shape = MaterialTheme.shapes.medium
+    val borderStroke =
+        if (selected) {
+            BorderStroke(2.dp, MaterialTheme.betterTubeColors.accent)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        }
+
+    Box(
+        modifier =
+            Modifier.width(124.dp)
+                .height(168.dp)
+                .clip(shape)
+                .border(borderStroke, shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(role = Role.Checkbox, onClick = onClick)
+                .testTag("gallery_card_$index")
+    ) {
+        AsyncImage(
+            model = imageModel,
+            contentDescription = stringResource(R.string.gallery_slide_cd, index + 1),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        val badgeLabel =
+            when {
+                item.isGif -> stringResource(R.string.gallery_badge_gif)
+                item.isVideo -> stringResource(R.string.gallery_badge_video)
+                totalCount > 1 -> "${index + 1}/$totalCount"
+                else -> item.fileExtension.uppercase()
+            }
+
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.betterTubeColors.badgeOverlay,
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+        ) {
+            Text(
+                text = badgeLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.betterTubeColors.badgeContent,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+
+        Box(
+            modifier =
+                Modifier.align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.betterTubeColors.accent
+                        else MaterialTheme.betterTubeColors.badgeOverlay
+                    )
+                    .border(
+                        width = if (selected) 0.dp else 1.5.dp,
+                        color =
+                            if (selected) MaterialTheme.betterTubeColors.accent
+                            else MaterialTheme.betterTubeColors.badgeContent,
+                        shape = CircleShape,
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = stringResource(R.string.cd_selected),
+                    tint = MaterialTheme.betterTubeColors.onAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
