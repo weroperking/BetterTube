@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Checkout repository
@@ -135,9 +136,17 @@ jobs:
             GIT_TAG="v$VERSION"
           fi
 
+          BASE_VER="${VERSION%%-*}"
+          IFS='.' read -r V_MAJ V_MIN V_PAT <<< "$BASE_VER"
+          V_MAJ=${V_MAJ:-1}
+          V_MIN=${V_MIN:-0}
+          V_PAT=${V_PAT:-0}
+          VERSION_CODE=$((V_MAJ * 10000 + V_MIN * 100 + V_PAT))
+
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
           echo "tag=$GIT_TAG" >> $GITHUB_OUTPUT
-          echo "Release version: $VERSION (tag: $GIT_TAG)"
+          echo "Release version: $VERSION (code: $VERSION_CODE, tag: $GIT_TAG)"
 
       - name: Create tag for manual dispatches
         if: github.event_name == 'workflow_dispatch'
@@ -157,7 +166,9 @@ jobs:
           KEY_PASSWORD: ${{ env.KEY_PASSWORD }}
           KEY_ALIAS: ${{ env.KEY_ALIAS }}
         run: |
-          ./gradlew :app:assembleRelease
+          ./gradlew :app:assembleRelease \
+            -PRELEASE_VERSION_NAME="${{ steps.version.outputs.version }}" \
+            -PRELEASE_VERSION_CODE="${{ steps.version.outputs.version_code }}"
 
       - name: Post-process, align & rename artifacts
         id: artifacts

@@ -39,7 +39,6 @@ import com.bettertube.app.ui.page.account.YouTubeLibraryListScreen
 import com.bettertube.app.ui.page.account.YouTubeLibraryType
 import com.bettertube.app.ui.page.tools.RecoverDeletedScreen
 import com.bettertube.app.ui.page.tools.VaultRouteScreen
-import com.bettertube.app.ui.page.tools.WhatsAppStatusScreen
 import com.bettertube.app.util.PreferenceUtil
 import org.koin.androidx.compose.koinViewModel
 
@@ -57,7 +56,6 @@ enum class SettingsRoute {
     Vault,
     Account,
     YouTubeLibrary,
-    WhatsAppStatus,
 }
 
 fun SettingsRoute.hidesBottomNav(): Boolean =
@@ -68,8 +66,7 @@ fun SettingsRoute.hidesBottomNav(): Boolean =
         SettingsRoute.Policies,
         SettingsRoute.RecoverDeleted,
         SettingsRoute.Vault,
-        SettingsRoute.YouTubeLibrary,
-        SettingsRoute.WhatsAppStatus -> true
+        SettingsRoute.YouTubeLibrary -> true
         SettingsRoute.Main,
         SettingsRoute.DownloadSettings,
         SettingsRoute.NotificationSettings,
@@ -251,13 +248,6 @@ fun SettingsTabRoot(
 
         SettingsRoute.Vault -> {
             VaultRouteScreen(
-                onNavigateBack = { currentRoute = SettingsRoute.Main },
-                modifier = modifier,
-            )
-        }
-
-        SettingsRoute.WhatsAppStatus -> {
-            WhatsAppStatusScreen(
                 onNavigateBack = { currentRoute = SettingsRoute.Main },
                 modifier = modifier,
             )

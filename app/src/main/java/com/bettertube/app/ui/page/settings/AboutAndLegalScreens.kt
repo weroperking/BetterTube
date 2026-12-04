@@ -366,7 +366,7 @@ fun AboutScreen(
                 Button(
                     onClick = {
                         showUpdateDialog = false
-                        uriHandler.openUri(release.htmlUrl ?: UpdateUtil.PROJECT_RELEASES_URL)
+                        UpdateUtil.startMandatoryApkDownload(context)
                     },
                     colors =
                         ButtonDefaults.buttonColors(
@@ -374,7 +374,7 @@ fun AboutScreen(
                             contentColor = MaterialTheme.betterTubeColors.onAccent,
                         ),
                 ) {
-                    Text(text = stringResource(R.string.about_open_release))
+                    Text(text = stringResource(R.string.ota_update_now_button))
                 }
             },
         )

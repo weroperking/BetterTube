@@ -568,4 +568,23 @@
     <string name="welcome_feature_3_title">Offline library &amp; Vault</string>
     <string name="welcome_feature_3_desc">Play saved audio and videos anytime, or lock private files inside your PIN-protected Vault.</string>
     <string name="welcome_get_started">Get started</string>
+
+    <!-- Mandatory OTA updates -->
+    <string name="ota_no_apk_asset_error">No compatible APK file was found for this release.</string>
+    <string name="ota_download_http_error">Download failed (server returned HTTP %1$d). Please try again.</string>
+    <string name="ota_download_generic_error">Could not download the update. Check your internet connection and try again.</string>
+    <string name="ota_update_required_title">Update required</string>
+    <string name="ota_update_required_subtitle">A new mandatory version of BetterTube is available. Update now to continue using the app.</string>
+    <string name="ota_version_transition">v%1$s → v%2$s</string>
+    <string name="ota_whats_new_label">What\'s new</string>
+    <string name="ota_default_release_notes">Includes the latest fixes, extraction updates, and improvements.</string>
+    <string name="ota_update_now_button">Update now</string>
+    <string name="ota_downloading_button">Downloading update…</string>
+    <string name="ota_downloading_progress_bytes">%1$d%% (%2$s / %3$s)</string>
+    <string name="ota_downloading_progress_indeterminate">Downloading (%1$s)…</string>
+    <string name="ota_ready_to_install_hint">Update downloaded and ready to install.</string>
+    <string name="ota_install_permission_hint">Allow \"Install unknown apps\" for BetterTube in Settings, then return to complete the update.</string>
+    <string name="ota_allow_and_install_button">Allow &amp; install</string>
+    <string name="ota_install_update_button">Install update</string>
+    <string name="ota_retry_download_button">Retry download</string>
 </resources>

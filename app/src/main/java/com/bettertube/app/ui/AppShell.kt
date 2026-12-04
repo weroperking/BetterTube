@@ -116,12 +116,14 @@ import com.bettertube.app.ui.page.download.YouTubeFeedTab
 import com.bettertube.app.ui.page.play.PlayTabScreen
 import com.bettertube.app.ui.page.settings.SettingsTabRoot
 import com.bettertube.app.ui.components.BetterTubeBadge
+import com.bettertube.app.ui.components.OtaUpdateDialog
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.NetworkUtil
 import com.bettertube.app.util.PreferenceUtil.getInt
 import com.bettertube.app.util.PreferenceUtil.updateInt
+import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.WELCOME_DIALOG
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -176,19 +178,29 @@ fun BetterTubeAppShell(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val windowInfo = LocalWindowInfo.current
+    val shellScope = rememberCoroutineScope()
     var showYouTubeSignIn by rememberSaveable { mutableStateOf(false) }
     var signInClearExisting by rememberSaveable { mutableStateOf(false) }
     var showWelcomeDialog by rememberSaveable { mutableStateOf(WELCOME_DIALOG.getInt(1) == 1) }
 
+    val mandatoryUpdateState by UpdateUtil.mandatoryUpdateState.collectAsStateWithLifecycle()
+    val isMandatoryUpdateBlocking =
+        mandatoryUpdateState is UpdateUtil.MandatoryUpdateUiState.Available
     val qualitySheetState by downloadTabViewModel.qualitySheetState.collectAsStateWithLifecycle()
     val playlistSelectionState by
         downloadTabViewModel.playlistSelectionState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(requestedUrl) {
-        val target = requestedUrl?.trim().orEmpty()
-        if (target.isNotEmpty()) {
-            downloadTabViewModel.fetchAndOpenQualitySheet(target)
-            onRequestedUrlConsumed()
+    LaunchedEffect(Unit) {
+        UpdateUtil.checkMandatoryUpdateIfNeeded(context)
+    }
+
+    LaunchedEffect(requestedUrl, isMandatoryUpdateBlocking) {
+        if (!isMandatoryUpdateBlocking) {
+            val target = requestedUrl?.trim().orEmpty()
+            if (target.isNotEmpty()) {
+                downloadTabViewModel.fetchAndOpenQualitySheet(target)
+                onRequestedUrlConsumed()
+            }
         }
     }
 
@@ -196,11 +208,13 @@ fun BetterTubeAppShell(
         windowInfo.isWindowFocused,
         showWelcomeDialog,
         showYouTubeSignIn,
+        isMandatoryUpdateBlocking,
         qualitySheetState,
         playlistSelectionState,
     ) {
         if (
             windowInfo.isWindowFocused &&
+                !isMandatoryUpdateBlocking &&
                 !showWelcomeDialog &&
                 !showYouTubeSignIn &&
                 qualitySheetState is QualitySheetState.Hidden &&
@@ -215,13 +229,27 @@ fun BetterTubeAppShell(
         }
     }
 
-    DisposableEffect(lifecycleOwner, downloadTabViewModel, showWelcomeDialog, showYouTubeSignIn) {
+    DisposableEffect(
+        lifecycleOwner,
+        downloadTabViewModel,
+        showWelcomeDialog,
+        showYouTubeSignIn,
+        isMandatoryUpdateBlocking,
+    ) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                UpdateUtil.onResumeCheckInstallPermission(context)
+                shellScope.launch { UpdateUtil.checkMandatoryUpdateIfNeeded(context) }
+
                 val clipboard =
                     context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val blocking =
+                    isMandatoryUpdateBlocking ||
+                        (UpdateUtil.mandatoryUpdateState.value is
+                            UpdateUtil.MandatoryUpdateUiState.Available)
                 val canAutoPrompt =
-                    !showWelcomeDialog &&
+                    !blocking &&
+                        !showWelcomeDialog &&
                         !showYouTubeSignIn &&
                         downloadTabViewModel.qualitySheetState.value is QualitySheetState.Hidden &&
                         downloadTabViewModel.playlistSelectionState.value == null
@@ -281,6 +309,14 @@ fun BetterTubeAppShell(
         onDismissWelcomeDialog = {
             WELCOME_DIALOG.updateInt(0)
             showWelcomeDialog = false
+        },
+        mandatoryUpdateState = mandatoryUpdateState,
+        onStartMandatoryUpdate = { UpdateUtil.startMandatoryApkDownload(context) },
+        onInstallMandatoryUpdate = {
+            val apkFile =
+                (mandatoryUpdateState as? UpdateUtil.MandatoryUpdateUiState.Available)
+                    ?.readyApkFile
+            UpdateUtil.triggerInstallOrRequestPermission(context, apkFile)
         },
         searchQuery = searchQuery,
         clipboardBannerUrl = clipboardBannerUrl,
@@ -408,6 +444,10 @@ private fun BetterTubeShellContent(
     onRequestedTabConsumed: () -> Unit = {},
     showWelcomeDialog: Boolean = false,
     onDismissWelcomeDialog: () -> Unit = {},
+    mandatoryUpdateState: UpdateUtil.MandatoryUpdateUiState =
+        UpdateUtil.MandatoryUpdateUiState.Hidden,
+    onStartMandatoryUpdate: () -> Unit = {},
+    onInstallMandatoryUpdate: () -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BottomTab.Download) }
     var activeHowToPlatformName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -576,11 +616,14 @@ private fun BetterTubeShellContent(
         onDismiss = onDismissQualitySheet,
     )
 
-    if (showWelcomeDialog) {
+    val isMandatoryUpdateBlocking =
+        mandatoryUpdateState is UpdateUtil.MandatoryUpdateUiState.Available
+
+    if (showWelcomeDialog && !isMandatoryUpdateBlocking) {
         FirstLaunchWelcomeDialog(onGetStarted = onDismissWelcomeDialog)
     }
 
-    if (showDownloadStartedDialog) {
+    if (showDownloadStartedDialog && !isMandatoryUpdateBlocking) {
         DownloadStartedDialog(
             onViewDownloads = {
                 onDismissDownloadStartedDialog()
@@ -588,6 +631,14 @@ private fun BetterTubeShellContent(
                 selectedTab = BottomTab.Play
             },
             onDismiss = onDismissDownloadStartedDialog,
+        )
+    }
+
+    if (mandatoryUpdateState is UpdateUtil.MandatoryUpdateUiState.Available) {
+        OtaUpdateDialog(
+            state = mandatoryUpdateState,
+            onStartUpdate = onStartMandatoryUpdate,
+            onInstallOrGrantPermission = onInstallMandatoryUpdate,
         )
     }
 }

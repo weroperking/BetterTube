@@ -3,10 +3,13 @@ package com.bettertube.app.util
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.bettertube.app.App
+import com.bettertube.app.App.Companion.applicationScope
 import com.bettertube.app.App.Companion.context
 import com.bettertube.app.R
 import com.bettertube.app.util.FileUtil.getFileProvider
@@ -19,14 +22,15 @@ import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import java.util.regex.Pattern
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -38,7 +42,8 @@ import okhttp3.ResponseBody
 object UpdateUtil {
 
     private const val OWNER = "weroperking"
-    private const val REPO = "BetterTube"
+    private const val REPO = "BetterTube-sync"
+    private val RELEASE_REPOS = listOf("BetterTube-sync", "BetterTube")
     private const val TAG = "UpdateUtil"
     const val PROJECT_REPO_URL = "https://github.com/$OWNER/$REPO"
     const val PROJECT_RELEASES_URL = "$PROJECT_REPO_URL/releases"
@@ -47,15 +52,38 @@ object UpdateUtil {
 
     private val client = OkHttpClient()
 
-    private val requestForReleases =
-        Request.Builder().url("https://api.github.com/repos/${OWNER}/${REPO}/releases").build()
-
     private val jsonFormat = Json { ignoreUnknownKeys = true }
 
     private const val YT_DLP_AUTO_UPDATE_INTERVAL_MS = 86_400_000L
+    private const val MANDATORY_CHECK_THROTTLE_MS = 300_000L
 
     private val mutableYtDlpVersionFlow = MutableStateFlow(YT_DLP_VERSION.getString())
     val ytDlpVersionFlow: StateFlow<String> = mutableYtDlpVersionFlow.asStateFlow()
+
+    sealed interface MandatoryUpdateUiState {
+        data object Hidden : MandatoryUpdateUiState
+
+        data class Available(
+            val release: Release,
+            val currentVersion: String,
+            val latestVersion: String,
+            val isDownloading: Boolean = false,
+            val progressPercent: Int = 0,
+            val downloadedBytes: Long = 0L,
+            val totalBytes: Long = -1L,
+            val readyApkFile: File? = null,
+            val needsInstallPermission: Boolean = false,
+            val errorMessage: String? = null,
+        ) : MandatoryUpdateUiState
+    }
+
+    private val mutableMandatoryUpdateState =
+        MutableStateFlow<MandatoryUpdateUiState>(MandatoryUpdateUiState.Hidden)
+    val mandatoryUpdateState: StateFlow<MandatoryUpdateUiState> =
+        mutableMandatoryUpdateState.asStateFlow()
+
+    @Volatile private var lastMandatoryCheckAt: Long = 0L
+    private var otaDownloadJob: Job? = null
 
     fun syncStoredYtDlpVersion(version: String) {
         if (version.isNotBlank()) {
@@ -108,14 +136,51 @@ object UpdateUtil {
                 }
         }
 
-    private fun getLatestRelease(): Release =
-        client.newCall(requestForReleases).execute().body.use { body ->
-            val releaseList = jsonFormat.decodeFromString<List<Release>>(body?.string().orEmpty())
-            val stable = UPDATE_CHANNEL.getInt() == STABLE
-            releaseList
-                .filter { if (stable) it.name.toVersion() is Version.Stable else true }
-                .maxByOrNull { it.name.toVersion() } ?: throw Exception("null response")
+    private fun fetchLatestReleaseAcrossRepos(): Release? {
+        val stableOnly = UPDATE_CHANNEL.getInt() == STABLE
+        val candidates = mutableListOf<Release>()
+        var lastError: Throwable? = null
+        var anySuccess = false
+
+        for (repoName in RELEASE_REPOS) {
+            val request =
+                Request.Builder()
+                    .url("https://api.github.com/repos/$OWNER/$repoName/releases")
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "BetterTube-Android")
+                    .build()
+            runCatching {
+                    client.newCall(request).execute().use { response ->
+                        if (response.code == 404) return@use
+                        if (!response.isSuccessful) {
+                            throw IllegalStateException("HTTP ${response.code}")
+                        }
+                        anySuccess = true
+                        val bodyStr = response.body?.string().orEmpty()
+                        val parsed = jsonFormat.decodeFromString<List<Release>>(bodyStr)
+                        parsed
+                            .filter { it.draft != true }
+                            .filter {
+                                if (stableOnly) {
+                                    it.preRelease != true &&
+                                        it.effectiveVersion() is Version.Stable
+                                } else true
+                            }
+                            .maxByOrNull { it.effectiveVersion() }
+                            ?.let { candidates += it }
+                    }
+                }
+                .onFailure { lastError = it }
         }
+
+        if (candidates.isEmpty() && !anySuccess && lastError != null) {
+            throw lastError!!
+        }
+        return candidates.maxByOrNull { it.effectiveVersion() }
+    }
+
+    private fun getLatestRelease(): Release =
+        fetchLatestReleaseAcrossRepos() ?: throw Exception("No releases found")
 
     sealed interface UpdateCheckResult {
         data object Idle : UpdateCheckResult
@@ -128,49 +193,223 @@ object UpdateUtil {
     suspend fun checkForAppUpdate(context: Context = App.context): UpdateCheckResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                client.newCall(requestForReleases).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("HTTP ${response.code}")
+                val latestRelease = fetchLatestReleaseAcrossRepos()
+                val currentVersion = context.getCurrentVersion()
+                val latestVersion = latestRelease?.effectiveVersion()
+                if (
+                    latestRelease != null &&
+                        latestVersion != null &&
+                        latestVersion > EMPTY_VERSION &&
+                        currentVersion < latestVersion
+                ) {
+                    val releaseLabel =
+                        latestVersion.toVersionName().ifBlank {
+                            latestRelease.name ?: latestRelease.tagName.orEmpty()
+                        }
+                    publishMandatoryUpdate(
+                        release = latestRelease,
+                        currentVersion = currentVersion.toVersionName(),
+                        latestVersion = releaseLabel,
+                    )
+                    NotificationUtil.notifyToolUpdate(
+                        title =
+                            context.getString(
+                                R.string.notification_tool_update_title,
+                                releaseLabel,
+                            ),
+                        text = context.getString(R.string.notification_tool_update_body),
+                        isEngineUpdate = false,
+                    )
+                    UpdateCheckResult.UpdateAvailable(latestRelease)
+                } else {
+                    if (mutableMandatoryUpdateState.value !is MandatoryUpdateUiState.Hidden) {
+                        mutableMandatoryUpdateState.value = MandatoryUpdateUiState.Hidden
                     }
-                    val bodyStr = response.body?.string().orEmpty()
-                    val releaseList = jsonFormat.decodeFromString<List<Release>>(bodyStr)
-                    val stable = UPDATE_CHANNEL.getInt() == STABLE
-                    val latestRelease =
-                        releaseList
-                            .filter { if (stable) it.name.toVersion() is Version.Stable else true }
-                            .maxByOrNull { it.name.toVersion() }
-                    val currentVersion = context.getCurrentVersion()
-                    if (latestRelease != null && currentVersion < latestRelease.name.toVersion()) {
-                        val releaseLabel = latestRelease.name ?: latestRelease.tagName.orEmpty()
-                        NotificationUtil.notifyToolUpdate(
-                            title =
-                                context.getString(
-                                    R.string.notification_tool_update_title,
-                                    releaseLabel,
-                                ),
-                            text = context.getString(R.string.notification_tool_update_body),
-                            isEngineUpdate = false,
-                        )
-                        UpdateCheckResult.UpdateAvailable(latestRelease)
-                    } else {
-                        UpdateCheckResult.UpToDate(currentVersion.toVersionName())
-                    }
+                    UpdateCheckResult.UpToDate(currentVersion.toVersionName())
                 }
             }.getOrElse { th ->
                 UpdateCheckResult.Error(th.message ?: "Unable to check for updates")
             }
         }
 
-    suspend fun maybeNotifyNewTools(appContext: Context = App.context) {
-        if (!NOTIFICATION_TOOLS.getBoolean(true)) return
+    private fun publishMandatoryUpdate(
+        release: Release,
+        currentVersion: String,
+        latestVersion: String,
+    ) {
+        val currentState = mutableMandatoryUpdateState.value
+        if (
+            currentState is MandatoryUpdateUiState.Available &&
+                currentState.latestVersion == latestVersion
+        ) {
+            return
+        }
+        val cachedApk =
+            runCatching {
+                    val file = context.getLatestApk()
+                    if (file.exists() && isApkAtLeastVersion(context, file, release.effectiveVersion())) {
+                        file
+                    } else null
+                }
+                .getOrNull()
+
+        mutableMandatoryUpdateState.value =
+            MandatoryUpdateUiState.Available(
+                release = release,
+                currentVersion = currentVersion,
+                latestVersion = latestVersion,
+                readyApkFile = cachedApk,
+                needsInstallPermission = cachedApk != null && !canInstallPackages(context),
+            )
+    }
+
+    suspend fun checkMandatoryUpdateIfNeeded(
+        appContext: Context = App.context,
+        force: Boolean = false,
+    ) {
+        if (mutableMandatoryUpdateState.value is MandatoryUpdateUiState.Available) return
         if (!NetworkUtil.isOnline(appContext)) return
-        runCatching { checkForAppUpdate(appContext) }
+        val now = System.currentTimeMillis()
+        if (!force && lastMandatoryCheckAt > 0L && now - lastMandatoryCheckAt < MANDATORY_CHECK_THROTTLE_MS) {
+            return
+        }
+        lastMandatoryCheckAt = now
+        checkForAppUpdate(appContext)
+    }
+
+    suspend fun maybeNotifyNewTools(appContext: Context = App.context) {
+        checkMandatoryUpdateIfNeeded(appContext = appContext, force = true)
+    }
+
+    fun startMandatoryApkDownload(appContext: Context = App.context) {
+        val current = mutableMandatoryUpdateState.value as? MandatoryUpdateUiState.Available ?: return
+        if (current.isDownloading) return
+
+        val readyFile = current.readyApkFile
+        if (readyFile != null && readyFile.exists()) {
+            triggerInstallOrRequestPermission(appContext, readyFile)
+            return
+        }
+
+        otaDownloadJob?.cancel()
+        otaDownloadJob =
+            applicationScope.launch(Dispatchers.IO) {
+                mutableMandatoryUpdateState.update { state ->
+                    (state as? MandatoryUpdateUiState.Available)?.copy(
+                        isDownloading = true,
+                        progressPercent = 0,
+                        downloadedBytes = 0L,
+                        totalBytes = -1L,
+                        errorMessage = null,
+                        needsInstallPermission = false,
+                    ) ?: state
+                }
+
+                downloadApk(appContext, current.release).collect { status ->
+                    when (status) {
+                        DownloadStatus.NotYet -> Unit
+                        is DownloadStatus.Progress -> {
+                            mutableMandatoryUpdateState.update { state ->
+                                (state as? MandatoryUpdateUiState.Available)?.copy(
+                                    isDownloading = true,
+                                    progressPercent = status.percent,
+                                    downloadedBytes = status.downloadedBytes,
+                                    totalBytes = status.totalBytes,
+                                    errorMessage = null,
+                                ) ?: state
+                            }
+                        }
+
+                        is DownloadStatus.Finished -> {
+                            withContext(Dispatchers.Main) {
+                                triggerInstallOrRequestPermission(appContext, status.file)
+                            }
+                        }
+
+                        is DownloadStatus.Error -> {
+                            mutableMandatoryUpdateState.update { state ->
+                                (state as? MandatoryUpdateUiState.Available)?.copy(
+                                    isDownloading = false,
+                                    errorMessage = status.message,
+                                ) ?: state
+                            }
+                        }
+                    }
+                }
+            }
+    }
+
+    fun onResumeCheckInstallPermission(appContext: Context = App.context) {
+        val current = mutableMandatoryUpdateState.value as? MandatoryUpdateUiState.Available ?: return
+        val file = current.readyApkFile ?: return
+        if (current.needsInstallPermission && canInstallPackages(appContext) && file.exists()) {
+            mutableMandatoryUpdateState.update { state ->
+                (state as? MandatoryUpdateUiState.Available)?.copy(
+                    needsInstallPermission = false,
+                    errorMessage = null,
+                ) ?: state
+            }
+            installLatestApk(appContext)
+        }
+    }
+
+    fun triggerInstallOrRequestPermission(
+        appContext: Context = App.context,
+        apkFile: File? = null,
+    ) {
+        val file = apkFile ?: appContext.getLatestApk()
+        if (!file.exists()) {
+            startMandatoryApkDownload(appContext)
+            return
+        }
+        if (!canInstallPackages(appContext)) {
+            mutableMandatoryUpdateState.update { state ->
+                (state as? MandatoryUpdateUiState.Available)?.copy(
+                    isDownloading = false,
+                    readyApkFile = file,
+                    needsInstallPermission = true,
+                    errorMessage = null,
+                ) ?: state
+            }
+            openUnknownAppSourcesSettings(appContext)
+        } else {
+            mutableMandatoryUpdateState.update { state ->
+                (state as? MandatoryUpdateUiState.Available)?.copy(
+                    isDownloading = false,
+                    progressPercent = 100,
+                    readyApkFile = file,
+                    needsInstallPermission = false,
+                    errorMessage = null,
+                ) ?: state
+            }
+            installLatestApk(appContext)
+        }
+    }
+
+    fun canInstallPackages(appContext: Context = App.context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            appContext.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openUnknownAppSourcesSettings(appContext: Context = App.context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val intent =
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${appContext.packageName}"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        runCatching { appContext.startActivity(intent) }
     }
 
     fun checkForUpdate(context: Context = App.context): Release? {
         val currentVersion = context.getCurrentVersion()
         val latestRelease = getLatestRelease()
-        val latestVersion = latestRelease.name.toVersion()
+        val latestVersion = latestRelease.effectiveVersion()
         return if (currentVersion < latestVersion) latestRelease else null
     }
 
@@ -181,10 +420,34 @@ object UpdateUtil {
                 .versionName
                 .toVersion()
         } else {
+            @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, 0).versionName.toVersion()
         }
 
-    private fun Context.getLatestApk() = File(getExternalFilesDir("apk"), "latest.apk")
+    private fun isApkAtLeastVersion(
+        context: Context,
+        apkFile: File,
+        targetVersion: Version,
+    ): Boolean {
+        if (!apkFile.exists() || targetVersion <= EMPTY_VERSION) return false
+        val archiveInfo =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+        val apkVersion = archiveInfo?.versionName.toVersion()
+        return apkVersion > EMPTY_VERSION && apkVersion >= targetVersion
+    }
+
+    private fun Context.getLatestApk(): File {
+        val dir = getExternalFilesDir("apk")?.apply { mkdirs() } ?: File(filesDir, "apk").apply { mkdirs() }
+        return File(dir, "latest.apk")
+    }
 
     fun installLatestApk(context: Context = App.context) =
         context.run {
@@ -210,100 +473,201 @@ object UpdateUtil {
         context.runCatching {
             val apkFile = getLatestApk()
             if (apkFile.exists()) {
-                val apkVersion =
-                    context.packageManager
-                        .getPackageArchiveInfo(apkFile.absolutePath, 0)
-                        ?.versionName
-                        .toVersion()
-                if (apkVersion <= context.getCurrentVersion()) {
+                val currentVer = context.getCurrentVersion()
+                val archiveInfo =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        context.packageManager.getPackageArchiveInfo(
+                            apkFile.absolutePath,
+                            PackageManager.PackageInfoFlags.of(0),
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+                    }
+                val apkVersion = archiveInfo?.versionName.toVersion()
+                if (apkVersion <= currentVer) {
                     apkFile.delete()
                 }
             }
         }
+
+    private fun findBestApkAsset(release: Release): AssetsItem? {
+        val apkAssets =
+            release.assets.orEmpty().filter {
+                !it.browserDownloadUrl.isNullOrBlank() &&
+                    it.name?.endsWith(".apk", ignoreCase = true) == true
+            }
+        if (apkAssets.isEmpty()) return null
+
+        for (abi in Build.SUPPORTED_ABIS) {
+            val tokens =
+                when (abi.lowercase()) {
+                    "arm64-v8a" -> listOf("arm64-v8a", "armv8", "arm64")
+                    "armeabi-v7a",
+                    "armeabi" -> listOf("armeabi-v7a", "armv7")
+                    "x86_64" -> listOf("x86_64")
+                    "x86" -> listOf("x86")
+                    else -> listOf(abi.lowercase())
+                }
+            val match =
+                apkAssets.firstOrNull { asset ->
+                    val name = asset.name.orEmpty().lowercase()
+                    tokens.any { token -> name.contains(token) }
+                }
+            if (match != null) return match
+        }
+
+        return apkAssets.firstOrNull {
+            it.name.orEmpty().contains("universal", ignoreCase = true)
+        } ?: apkAssets.firstOrNull()
+    }
 
     suspend fun downloadApk(
         context: Context = App.context,
         release: Release,
     ): Flow<DownloadStatus> =
         withContext(Dispatchers.IO) {
-            val apkVersion =
-                context.packageManager
-                    .getPackageArchiveInfo(context.getLatestApk().absolutePath, 0)
-                    ?.versionName
-                    .toVersion()
-
-            Log.d(TAG, apkVersion.toString())
-
-            if (apkVersion >= release.name.toVersion()) {
-                return@withContext flow<DownloadStatus> {
-                    emit(DownloadStatus.Finished(context.getLatestApk()))
+            val targetFile = context.getLatestApk()
+            if (isApkAtLeastVersion(context, targetFile, release.effectiveVersion())) {
+                return@withContext flow {
+                    emit(DownloadStatus.Finished(targetFile))
                 }
             }
 
-            val abiList = Build.SUPPORTED_ABIS
-            val preferredArch = abiList.firstOrNull() ?: return@withContext emptyFlow()
+            val asset = findBestApkAsset(release)
+            val targetUrl = asset?.browserDownloadUrl
+            if (targetUrl.isNullOrBlank()) {
+                return@withContext flow {
+                    emit(DownloadStatus.Error(context.getString(R.string.ota_no_apk_asset_error)))
+                }
+            }
 
-            val targetUrl =
-                release.assets
-                    ?.find { it.name?.contains(preferredArch) ?: false }
-                    ?.browserDownloadUrl ?: return@withContext emptyFlow()
-            val request = Request.Builder().url(targetUrl).build()
+            val request =
+                Request.Builder()
+                    .url(targetUrl)
+                    .header("User-Agent", "BetterTube-Android")
+                    .build()
             try {
                 val response = client.newCall(request).execute()
-                val responseBody = response.body ?: return@withContext emptyFlow()
-                return@withContext responseBody.downloadFileWithProgress(context.getLatestApk())
+                if (!response.isSuccessful) {
+                    val code = response.code
+                    response.close()
+                    return@withContext flow {
+                        emit(
+                            DownloadStatus.Error(
+                                context.getString(R.string.ota_download_http_error, code)
+                            )
+                        )
+                    }
+                }
+                val responseBody = response.body
+                if (responseBody == null) {
+                    response.close()
+                    return@withContext flow {
+                        emit(DownloadStatus.Error(context.getString(R.string.ota_download_generic_error)))
+                    }
+                }
+                val declaredSize = asset.size?.toLong() ?: -1L
+                return@withContext responseBody.downloadFileWithProgress(
+                    saveFile = targetFile,
+                    fallbackTotalBytes = declaredSize,
+                )
             } catch (e: Exception) {
                 e.printStackTrace()
+                return@withContext flow {
+                    emit(
+                        DownloadStatus.Error(
+                            context.getString(R.string.ota_download_generic_error)
+                        )
+                    )
+                }
             }
-            emptyFlow()
         }
 
-    private fun ResponseBody.downloadFileWithProgress(saveFile: File): Flow<DownloadStatus> =
+    private fun ResponseBody.downloadFileWithProgress(
+        saveFile: File,
+        fallbackTotalBytes: Long = -1L,
+    ): Flow<DownloadStatus> =
         flow {
-                emit(DownloadStatus.Progress(0))
+                val totalBytes =
+                    contentLength().takeIf { it > 0L }
+                        ?: fallbackTotalBytes.takeIf { it > 0L }
+                        ?: -1L
+                emit(DownloadStatus.Progress(percent = 0, downloadedBytes = 0L, totalBytes = totalBytes))
 
-                var deleteFile = true
+                val tempFile = File(saveFile.parentFile, "${saveFile.name}.tmp")
+                var success = false
 
                 try {
                     byteStream().use { inputStream ->
-                        saveFile.outputStream().use { outputStream ->
-                            val totalBytes = contentLength()
-                            val data = ByteArray(8_192)
+                        tempFile.outputStream().use { outputStream ->
+                            val data = ByteArray(16_384)
                             var progressBytes = 0L
+                            var lastEmittedPercent = -1
+                            var lastEmittedBytes = 0L
 
                             while (true) {
                                 val bytes = inputStream.read(data)
                                 if (bytes == -1) break
                                 outputStream.write(data, 0, bytes)
                                 progressBytes += bytes
-                                emit(
-                                    DownloadStatus.Progress(
-                                        percent =
-                                            if (totalBytes > 0) ((progressBytes * 100) / totalBytes).toInt()
-                                            else 0
+                                val percent =
+                                    if (totalBytes > 0) {
+                                        ((progressBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                    } else {
+                                        0
+                                    }
+                                if (
+                                    percent != lastEmittedPercent ||
+                                        progressBytes - lastEmittedBytes >= 131_072L
+                                ) {
+                                    lastEmittedPercent = percent
+                                    lastEmittedBytes = progressBytes
+                                    emit(
+                                        DownloadStatus.Progress(
+                                            percent = percent,
+                                            downloadedBytes = progressBytes,
+                                            totalBytes = totalBytes,
+                                        )
                                     )
-                                )
+                                }
                             }
+                            outputStream.flush()
 
+                            val contentLen = contentLength()
                             when {
-                                totalBytes > 0 && progressBytes < totalBytes ->
-                                    throw Exception("missing bytes")
-                                totalBytes > 0 && progressBytes > totalBytes ->
-                                    throw Exception("too many bytes")
-                                else -> deleteFile = false
+                                contentLen > 0 && progressBytes < contentLen ->
+                                    throw IllegalStateException("Incomplete download")
+                                contentLen > 0 && progressBytes > contentLen ->
+                                    throw IllegalStateException("Unexpected download size")
                             }
                         }
                     }
 
-                    emit(DownloadStatus.Finished(saveFile))
-                } finally {
-                    if (deleteFile) {
+                    if (saveFile.exists()) {
                         saveFile.delete()
+                    }
+                    if (!tempFile.renameTo(saveFile)) {
+                        tempFile.copyTo(saveFile, overwrite = true)
+                        tempFile.delete()
+                    }
+                    success = true
+                    emit(DownloadStatus.Finished(saveFile))
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    emit(
+                        DownloadStatus.Error(
+                            context.getString(R.string.ota_download_generic_error)
+                        )
+                    )
+                } finally {
+                    close()
+                    if (!success && tempFile.exists()) {
+                        tempFile.delete()
                     }
                 }
             }
             .flowOn(Dispatchers.IO)
-            .distinctUntilChanged()
 
     @Serializable
     data class Release(
@@ -316,7 +680,13 @@ object UpdateUtil {
         @SerialName("published_at") val publishedAt: String? = null,
         val assets: List<AssetsItem>? = null,
         val body: String? = null,
-    )
+    ) {
+        fun effectiveVersion(): Version {
+            val fromName = name.toVersion()
+            val fromTag = tagName.toVersion()
+            return if (fromTag > fromName) fromTag else fromName
+        }
+    }
 
     @Serializable
     data class AssetsItem(
@@ -332,9 +702,15 @@ object UpdateUtil {
     sealed class DownloadStatus {
         object NotYet : DownloadStatus()
 
-        data class Progress(val percent: Int) : DownloadStatus()
+        data class Progress(
+            val percent: Int,
+            val downloadedBytes: Long = 0L,
+            val totalBytes: Long = -1L,
+        ) : DownloadStatus()
 
         data class Finished(val file: File) : DownloadStatus()
+
+        data class Error(val message: String) : DownloadStatus()
     }
 
     private val pattern = Pattern.compile("""v?(\d+)\.(\d+)\.(\d+)(-(\w+)\.(\d+))?""")
