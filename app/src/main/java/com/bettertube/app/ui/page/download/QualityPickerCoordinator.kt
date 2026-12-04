@@ -1,0 +1,509 @@
+package com.bettertube.app.ui.page.download
+
+import androidx.compose.runtime.Immutable
+import com.bettertube.app.App
+import com.bettertube.app.download.DownloaderV2
+import com.bettertube.app.download.Task
+import com.bettertube.app.download.TaskFactory
+import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.DownloadUtil
+import com.bettertube.app.util.Format
+import com.bettertube.app.util.PlaylistEntry
+import com.bettertube.app.util.PlaylistResult
+import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.toDurationText
+import com.bettertube.app.util.toHttpsUrl
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Immutable
+data class BrowserHeaderOverrides(
+    val refererUrl: String = "",
+    val cookieHeader: String = "",
+    val userAgent: String = "",
+)
+
+@Immutable
+data class PlaylistEntryUiItem(
+    val playlistIndex: Int,
+    val displayNumber: Int,
+    val title: String,
+    val durationText: String,
+    val durationSeconds: Int,
+    val thumbnailUrl: String?,
+    val watchUrl: String?,
+    val uploader: String,
+)
+
+@Immutable
+data class PlaylistSelectionState(
+    val playlistUrl: String,
+    val playlistTitle: String,
+    val playlistChannel: String,
+    val rawResult: PlaylistResult,
+    val items: List<PlaylistEntryUiItem>,
+    val selectedIndexes: Set<Int>,
+    val showQualitySheet: Boolean = false,
+) {
+    val selectedCount: Int
+        get() = selectedIndexes.size
+
+    val allSelected: Boolean
+        get() = items.isNotEmpty() && selectedIndexes.size == items.size
+}
+
+class QualityPickerCoordinator(
+    private val scope: CoroutineScope,
+    private val downloader: DownloaderV2,
+) {
+    private val _qualitySheetState = MutableStateFlow<QualitySheetState>(QualitySheetState.Hidden)
+    val qualitySheetState = _qualitySheetState.asStateFlow()
+
+    private val _playlistSelectionState = MutableStateFlow<PlaylistSelectionState?>(null)
+    val playlistSelectionState = _playlistSelectionState.asStateFlow()
+
+    private val _qualitySheetStep = MutableStateFlow(QualitySheetStep.Quick)
+    val qualitySheetStep = _qualitySheetStep.asStateFlow()
+
+    private val _selectedFormat =
+        MutableStateFlow<DownloadFormatOption>(FormatCatalog.defaultOptionFromSettings(null))
+    val selectedFormat = _selectedFormat.asStateFlow()
+
+    private val _selectedSubtitleCodes = MutableStateFlow<Set<String>>(emptySet())
+    val selectedSubtitleCodes = _selectedSubtitleCodes.asStateFlow()
+
+    private val _showDownloadStartedDialog = MutableStateFlow(false)
+    val showDownloadStartedDialog = _showDownloadStartedDialog.asStateFlow()
+
+    private var metadataJob: Job? = null
+    private var lastPreferAudio: Boolean = false
+    private var activeHeaders: BrowserHeaderOverrides = BrowserHeaderOverrides()
+
+    fun fetchAndOpen(
+        url: String,
+        preferAudio: Boolean = false,
+        headers: BrowserHeaderOverrides = BrowserHeaderOverrides(),
+    ) {
+        metadataJob?.cancel()
+        lastPreferAudio = preferAudio
+        activeHeaders = headers
+        _playlistSelectionState.value = null
+        _qualitySheetStep.value = QualitySheetStep.Quick
+        _selectedSubtitleCodes.value = emptySet()
+        _selectedFormat.value = FormatCatalog.defaultOptionFromSettings(null, preferAudio)
+        _qualitySheetState.value = QualitySheetState.Loading(url)
+
+        metadataJob =
+            scope.launch(Dispatchers.IO) {
+                App.awaitEngineReady()
+                val basePrefs = DownloadUtil.DownloadPreferences.createFromPreferences()
+                val fetchPrefs = applyBrowserHeaders(basePrefs, headers)
+                var hasPartialFormatWarning = false
+                DownloadUtil.getPlaylistOrVideoInfo(
+                        playlistURL = url,
+                        downloadPreferences = fetchPrefs,
+                        onWarningDetected = { warningLine ->
+                            if (BrokenSiteReportUtil.isPartialYouTubeFormatWarning(warningLine)) {
+                                hasPartialFormatWarning = true
+                            }
+                        },
+                    )
+                    .onSuccess { info ->
+                        when (info) {
+                            is VideoInfo -> {
+                                _selectedFormat.value =
+                                    FormatCatalog.defaultOptionFromSettings(info, preferAudio)
+                                _qualitySheetState.value =
+                                    QualitySheetState.Ready(
+                                        url = url,
+                                        info = info,
+                                        hasPartialFormatWarning = hasPartialFormatWarning,
+                                    )
+                            }
+                            is PlaylistResult -> {
+                                val mappedItems =
+                                    withContext(Dispatchers.Default) {
+                                        mapPlaylistEntries(url, info)
+                                    }
+                                val initialSelected =
+                                    mappedItems.mapTo(HashSet(mappedItems.size)) { it.playlistIndex }
+                                _playlistSelectionState.value =
+                                    PlaylistSelectionState(
+                                        playlistUrl = url,
+                                        playlistTitle = info.title.orEmpty(),
+                                        playlistChannel =
+                                            info.uploader ?: info.channel.orEmpty(),
+                                        rawResult = info,
+                                        items = mappedItems,
+                                        selectedIndexes = initialSelected,
+                                        showQualitySheet = false,
+                                    )
+                                _qualitySheetState.value = QualitySheetState.Hidden
+                            }
+                        }
+                    }
+                    .onFailure { th ->
+                        val rawError = th.message.orEmpty()
+                        val friendlyMessage =
+                            BrokenSiteReportUtil.formatUserFriendlyError(
+                                context = App.context,
+                                rawMessage = rawError,
+                                isDownload = false,
+                            )
+                        _qualitySheetState.value =
+                            QualitySheetState.Error(
+                                url = url,
+                                message = friendlyMessage,
+                                rawError = rawError,
+                            )
+                    }
+            }
+    }
+
+    fun togglePlaylistSelectAll() {
+        _playlistSelectionState.update { state ->
+            if (state == null) return@update null
+            val nextSelected =
+                if (state.allSelected) {
+                    emptySet()
+                } else {
+                    state.items.mapTo(HashSet(state.items.size)) { it.playlistIndex }
+                }
+            state.copy(selectedIndexes = nextSelected)
+        }
+    }
+
+    fun togglePlaylistItem(playlistIndex: Int) {
+        _playlistSelectionState.update { state ->
+            if (state == null) return@update null
+            val nextSelected =
+                if (playlistIndex in state.selectedIndexes) {
+                    state.selectedIndexes - playlistIndex
+                } else {
+                    state.selectedIndexes + playlistIndex
+                }
+            state.copy(selectedIndexes = nextSelected)
+        }
+    }
+
+    fun openPlaylistQualitySheet() {
+        val state = _playlistSelectionState.value ?: return
+        if (state.selectedIndexes.isEmpty()) return
+        _qualitySheetStep.value = QualitySheetStep.Quick
+        _selectedSubtitleCodes.value = emptySet()
+        _selectedFormat.value = FormatCatalog.defaultOptionFromSettings(null, lastPreferAudio)
+        _playlistSelectionState.value = state.copy(showQualitySheet = true)
+        _qualitySheetState.value =
+            QualitySheetState.Playlist(
+                url = state.playlistUrl,
+                result = state.rawResult,
+                selectedCount = state.selectedCount,
+            )
+    }
+
+    fun closePlaylistScreen() {
+        metadataJob?.cancel()
+        _qualitySheetState.value = QualitySheetState.Hidden
+        _qualitySheetStep.value = QualitySheetStep.Quick
+        _playlistSelectionState.value = null
+    }
+
+    fun selectFormatOption(option: DownloadFormatOption) {
+        _selectedFormat.value = option
+    }
+
+    fun openMoreFormats() {
+        _qualitySheetStep.value = QualitySheetStep.MoreFormats
+    }
+
+    fun openSubtitles() {
+        _qualitySheetStep.value = QualitySheetStep.Subtitles
+    }
+
+    fun navigateBackInSheet(): Boolean {
+        return when (_qualitySheetStep.value) {
+            QualitySheetStep.Subtitles -> {
+                _qualitySheetStep.value = QualitySheetStep.MoreFormats
+                true
+            }
+            QualitySheetStep.MoreFormats -> {
+                _qualitySheetStep.value = QualitySheetStep.Quick
+                true
+            }
+            QualitySheetStep.Quick -> false
+        }
+    }
+
+    fun toggleSubtitleLanguage(code: String) {
+        _selectedSubtitleCodes.update { current ->
+            if (code in current) current - code else current + code
+        }
+    }
+
+    fun clearSelectedSubtitles() {
+        _selectedSubtitleCodes.value = emptySet()
+    }
+
+    fun dismissQualitySheet() {
+        metadataJob?.cancel()
+        _qualitySheetState.value = QualitySheetState.Hidden
+        _qualitySheetStep.value = QualitySheetStep.Quick
+        _playlistSelectionState.update { it?.copy(showQualitySheet = false) }
+    }
+
+    fun startSelectedDownload() {
+        val currentState = _qualitySheetState.value
+        val option = _selectedFormat.value
+        val subtitleCodes = _selectedSubtitleCodes.value
+        val basePrefs = DownloadUtil.DownloadPreferences.createFromPreferences()
+
+        when (currentState) {
+            is QualitySheetState.Ready -> {
+                val info = currentState.info
+                val targetUrl = info.originalUrl ?: info.webpageUrl ?: currentState.url
+                val configuredPrefs =
+                    applyBrowserHeaders(
+                        FormatCatalog.applyFormatAndSubtitlesToPreferences(
+                            basePreferences = basePrefs,
+                            option = option,
+                            selectedSubtitleCodes = subtitleCodes,
+                            isPlaylist = false,
+                            info = info,
+                        ),
+                        activeHeaders,
+                    )
+                val task = Task(url = targetUrl, preferences = configuredPrefs)
+                val initialState =
+                    Task.State(
+                        downloadState = Task.DownloadState.ReadyWithInfo,
+                        videoInfo = info,
+                        viewState = Task.ViewState.fromVideoInfo(info),
+                    )
+                _showDownloadStartedDialog.value = true
+                _qualitySheetState.value = QualitySheetState.Hidden
+                _qualitySheetStep.value = QualitySheetStep.Quick
+                downloader.enqueue(task, initialState)
+            }
+
+            is QualitySheetState.Playlist -> {
+                val playlistState = _playlistSelectionState.value ?: return
+                val selectedSet = playlistState.selectedIndexes
+                if (selectedSet.isEmpty()) return
+
+                val configuredPrefs =
+                    FormatCatalog.applyFormatAndSubtitlesToPreferences(
+                        basePreferences = basePrefs,
+                        option = option,
+                        selectedSubtitleCodes = subtitleCodes,
+                        isPlaylist = false,
+                    )
+                val selectedItems =
+                    playlistState.items
+                        .filter { it.playlistIndex in selectedSet }
+                        .map { item ->
+                            TaskFactory.PlaylistTaskItem(
+                                playlistIndex = item.playlistIndex,
+                                title = item.title,
+                                durationSeconds = item.durationSeconds,
+                                uploader = item.uploader,
+                                thumbnailUrl = item.thumbnailUrl,
+                                watchUrl = item.watchUrl,
+                            )
+                        }
+                val batchTasks =
+                    TaskFactory.createForPlaylistItems(
+                        playlistUrl = playlistState.playlistUrl,
+                        items = selectedItems,
+                        preferences = configuredPrefs,
+                    )
+
+                _showDownloadStartedDialog.value = true
+                _qualitySheetState.value = QualitySheetState.Hidden
+                _qualitySheetStep.value = QualitySheetStep.Quick
+                _playlistSelectionState.value = null
+                scope.launch(Dispatchers.Default) {
+                    downloader.enqueueBatch(batchTasks)
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    fun startDirectBrowserDownload(
+        mediaUrl: String,
+        title: String,
+        extension: String,
+        isAudioOnly: Boolean,
+        sizeBytes: Long?,
+        headers: BrowserHeaderOverrides,
+    ) {
+        val cleanExt = extension.ifBlank { if (isAudioOnly) "mp3" else "mp4" }
+        val basePrefs = DownloadUtil.DownloadPreferences.createFromPreferences()
+        val withHeaders = applyBrowserHeaders(basePrefs, headers)
+        val configuredPrefs =
+            if (isAudioOnly) {
+                withHeaders.copy(
+                    extractAudio = true,
+                    convertAudio = cleanExt == "mp3" || cleanExt == "m4a",
+                    formatIdString = "",
+                )
+            } else {
+                withHeaders.copy(
+                    extractAudio = false,
+                    convertAudio = false,
+                    formatIdString = "",
+                )
+            }
+
+        val host = BrokenSiteReportUtil.extractHostOnly(headers.refererUrl.ifBlank { mediaUrl })
+        val resolvedTitle = title.ifBlank { "Media from $host" }
+        val syntheticInfo =
+            VideoInfo(
+                id = (mediaUrl.hashCode().toUInt()).toString(16),
+                title = resolvedTitle,
+                originalUrl = mediaUrl,
+                webpageUrl = headers.refererUrl.ifBlank { mediaUrl },
+                extractorKey = host,
+                ext = cleanExt,
+                fileSize = sizeBytes?.toDouble(),
+                vcodec = if (isAudioOnly) "none" else "avc1",
+                acodec = "mp4a",
+                formats =
+                    listOf(
+                        Format(
+                            formatId = "direct",
+                            ext = cleanExt,
+                            url = mediaUrl,
+                            fileSize = sizeBytes?.toDouble(),
+                            vcodec = if (isAudioOnly) "none" else "avc1",
+                            acodec = "mp4a",
+                        )
+                    ),
+            )
+
+        val task = Task(url = mediaUrl, preferences = configuredPrefs)
+        val initialState =
+            Task.State(
+                downloadState = Task.DownloadState.ReadyWithInfo,
+                videoInfo = syntheticInfo,
+                viewState = Task.ViewState.fromVideoInfo(syntheticInfo),
+            )
+        _showDownloadStartedDialog.value = true
+        downloader.enqueue(task, initialState)
+    }
+
+    fun dismissDownloadStartedDialog() {
+        _showDownloadStartedDialog.value = false
+    }
+
+    private fun applyBrowserHeaders(
+        preferences: DownloadUtil.DownloadPreferences,
+        headers: BrowserHeaderOverrides,
+    ): DownloadUtil.DownloadPreferences {
+        if (
+            headers.refererUrl.isBlank() &&
+                headers.cookieHeader.isBlank() &&
+                headers.userAgent.isBlank()
+        ) {
+            return preferences
+        }
+        return preferences.copy(
+            refererUrl = headers.refererUrl.ifBlank { preferences.refererUrl },
+            cookieHeader = headers.cookieHeader.ifBlank { preferences.cookieHeader },
+            userAgentString = headers.userAgent.ifBlank { preferences.userAgentString },
+        )
+    }
+
+    private fun mapPlaylistEntries(
+        playlistUrl: String,
+        result: PlaylistResult,
+    ): List<PlaylistEntryUiItem> {
+        val rawEntries = result.entries.orEmpty()
+        if (rawEntries.isEmpty()) return emptyList()
+
+        val fallbackUploader = result.uploader ?: result.channel.orEmpty()
+        val isYouTubePlaylist =
+            result.extractorKey?.contains("Youtube", ignoreCase = true) == true ||
+                playlistUrl.contains("youtu.be", ignoreCase = true) ||
+                playlistUrl.contains("youtube.com", ignoreCase = true)
+
+        val mapped = ArrayList<PlaylistEntryUiItem>(rawEntries.size)
+        rawEntries.forEachIndexed { zeroBasedIndex, entry ->
+            val rawTitle = entry.title?.trim().orEmpty()
+            val isUnavailablePlaceholder =
+                (rawTitle.equals("[Private video]", ignoreCase = true) ||
+                    rawTitle.equals("[Deleted video]", ignoreCase = true)) &&
+                    (entry.duration == null || entry.duration <= 0.0) &&
+                    entry.thumbnails.isNullOrEmpty()
+            if (isUnavailablePlaceholder) return@forEachIndexed
+
+            val oneBasedPlaylistIndex = zeroBasedIndex + 1
+            val durationSec = entry.duration?.roundToInt()?.coerceAtLeast(0) ?: 0
+            val durationLabel =
+                if (durationSec > 0) {
+                    durationSec.toDurationText()
+                } else {
+                    entry.durationString?.takeIf { it.isNotBlank() }.orEmpty()
+                }
+            val watchUrl = resolveEntryWatchUrl(entry, isYouTubePlaylist)
+            val thumbUrl = resolveEntryThumbnailUrl(entry, isYouTubePlaylist)
+            val resolvedTitle =
+                rawTitle.ifBlank {
+                    "${result.title.orEmpty().ifBlank { "Video" }} #$oneBasedPlaylistIndex"
+                }
+
+            mapped.add(
+                PlaylistEntryUiItem(
+                    playlistIndex = oneBasedPlaylistIndex,
+                    displayNumber = mapped.size + 1,
+                    title = resolvedTitle,
+                    durationText = durationLabel,
+                    durationSeconds = durationSec,
+                    thumbnailUrl = thumbUrl,
+                    watchUrl = watchUrl,
+                    uploader = entry.uploader ?: entry.channel ?: fallbackUploader,
+                )
+            )
+        }
+        return mapped
+    }
+
+    private fun resolveEntryWatchUrl(entry: PlaylistEntry, isYouTubePlaylist: Boolean): String? {
+        val raw = entry.url?.trim()?.takeIf { it.isNotEmpty() }
+        if (raw != null && (raw.startsWith("http://") || raw.startsWith("https://"))) {
+            return raw
+        }
+        val entryId = entry.id?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val isYouTubeEntry =
+            entry.ieKey?.contains("Youtube", ignoreCase = true) == true || isYouTubePlaylist
+        return if (isYouTubeEntry) {
+            "https://www.youtube.com/watch?v=$entryId"
+        } else {
+            null
+        }
+    }
+
+    private fun resolveEntryThumbnailUrl(entry: PlaylistEntry, isYouTubePlaylist: Boolean): String? {
+        val fromList =
+            entry.thumbnails?.lastOrNull()?.url?.toHttpsUrl()?.takeIf { it.isNotBlank() }
+        if (fromList != null) return fromList
+        val directThumb = entry.thumbnail?.toHttpsUrl()?.takeIf { it.isNotBlank() }
+        if (directThumb != null) return directThumb
+        val entryId = entry.id?.trim()?.takeIf { it.length == 11 } ?: return null
+        val isYouTubeEntry =
+            entry.ieKey?.contains("Youtube", ignoreCase = true) == true || isYouTubePlaylist
+        return if (isYouTubeEntry) {
+            "https://i.ytimg.com/vi/$entryId/mqdefault.jpg"
+        } else {
+            null
+        }
+    }
+}

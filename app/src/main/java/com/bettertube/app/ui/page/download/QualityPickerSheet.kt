@@ -1,0 +1,553 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.bettertube.app.ui.page.download
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.bettertube.app.R
+import com.bettertube.app.ui.components.BetterBottomSheet
+import com.bettertube.app.ui.components.BetterDialog
+import com.bettertube.app.ui.components.OfflineState
+import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.RadioRow
+import com.bettertube.app.ui.theme.BetterTubeTheme
+import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.NetworkUtil
+import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.toFileSizeText
+
+@Composable
+fun QualityPickerSheet(
+    state: QualitySheetState,
+    currentStep: QualitySheetStep,
+    selectedOption: DownloadFormatOption,
+    selectedSubtitleCodes: Set<String>,
+    onSelectOption: (DownloadFormatOption) -> Unit,
+    onOpenMoreFormats: () -> Unit,
+    onOpenSubtitles: () -> Unit,
+    onNavigateBackInSheet: () -> Boolean,
+    onToggleSubtitle: (String) -> Unit,
+    onClearSubtitles: () -> Unit,
+    onDownloadClick: () -> Unit,
+    onRetryFetch: (String) -> Unit,
+    onOpenInBrowser: ((String) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    if (state is QualitySheetState.Hidden) return
+
+    val context = LocalContext.current
+    val notificationLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            onDownloadClick()
+        }
+    val startDownloadWithPermissionCheck = {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onDownloadClick()
+        }
+    }
+
+    BetterBottomSheet(
+        onDismissRequest = {
+            if (!onNavigateBackInSheet()) {
+                onDismiss()
+            }
+        }
+    ) {
+        BackHandler(enabled = currentStep != QualitySheetStep.Quick) {
+            onNavigateBackInSheet()
+        }
+
+        when (state) {
+            is QualitySheetState.Loading -> {
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.betterTubeColors.accent)
+                    Text(
+                        text = stringResource(R.string.quality_fetching_metadata),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = state.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("quality_cancel_loading"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            color = MaterialTheme.betterTubeColors.warningOrange,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            is QualitySheetState.Error -> {
+                val isOnline = remember(state.url, state.message) { NetworkUtil.isOnline(context) }
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(bottom = 16.dp)
+                ) {
+                    if (!isOnline) {
+                        OfflineState(onRetry = { onRetryFetch(state.url) })
+                    } else {
+                        val browserUrl =
+                            remember(state.url, state.rawError) {
+                                BrokenSiteReportUtil.suggestedBrowserUrl(state.url, state.rawError)
+                            }
+                        val offerBrowser =
+                            remember(state.rawError) {
+                                onOpenInBrowser != null &&
+                                    (BrokenSiteReportUtil.shouldOfferBrowserFallback(state.rawError) ||
+                                        state.rawError.isBlank())
+                            }
+                        ExtractionErrorSheetContent(
+                            failedUrl = state.url,
+                            friendlyMessage = state.message,
+                            onRetry = { onRetryFetch(state.url) },
+                            onOpenInBrowser =
+                                if (offerBrowser && onOpenInBrowser != null) {
+                                    {
+                                        onDismiss()
+                                        onOpenInBrowser(browserUrl)
+                                    }
+                                } else null,
+                            onReportBrokenSite = {
+                                BrokenSiteReportUtil.openBrokenSiteIssue(
+                                    context = context,
+                                    failedUrl = state.url,
+                                    errorMessage = state.rawError,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            is QualitySheetState.Ready -> {
+                val info = state.info
+                val subtitleCatalog = remember(info) { FormatCatalog.extractSubtitleCatalog(info) }
+                when (currentStep) {
+                    QualitySheetStep.Quick ->
+                        QuickQualitySheetContent(
+                            title = info.title.ifBlank { state.url },
+                            subtitle = info.uploader ?: info.channel,
+                            info = info,
+                            hasPartialFormatWarning = state.hasPartialFormatWarning,
+                            selectedOption = selectedOption,
+                            onSelectOption = onSelectOption,
+                            onMoreFormatsClick = onOpenMoreFormats,
+                            onDownloadClick = startDownloadWithPermissionCheck,
+                        )
+
+                    QualitySheetStep.MoreFormats ->
+                        MoreFormatsPageContent(
+                            info = info,
+                            selectedOption = selectedOption,
+                            selectedSubtitlesCount = selectedSubtitleCodes.size,
+                            onSelectOption = onSelectOption,
+                            onOpenSubtitles = onOpenSubtitles,
+                            onBack = { onNavigateBackInSheet() },
+                            onDownloadClick = startDownloadWithPermissionCheck,
+                        )
+
+                    QualitySheetStep.Subtitles ->
+                        SubtitlesPickerPageContent(
+                            catalog = subtitleCatalog,
+                            selectedCodes = selectedSubtitleCodes,
+                            onToggleLanguage = onToggleSubtitle,
+                            onClearAll = onClearSubtitles,
+                            onBack = { onNavigateBackInSheet() },
+                        )
+                }
+            }
+
+            is QualitySheetState.Playlist -> {
+                val itemCount = state.selectedCount
+                when (currentStep) {
+                    QualitySheetStep.Quick ->
+                        QuickQualitySheetContent(
+                            title = state.result.title ?: state.url,
+                            subtitle = stringResource(R.string.playlist_selected_subtitle, itemCount),
+                            info = null,
+                            selectedOption = selectedOption,
+                            onSelectOption = onSelectOption,
+                            onMoreFormatsClick = onOpenMoreFormats,
+                            onDownloadClick = startDownloadWithPermissionCheck,
+                        )
+
+                    QualitySheetStep.MoreFormats,
+                    QualitySheetStep.Subtitles ->
+                        MoreFormatsPageContent(
+                            info = null,
+                            selectedOption = selectedOption,
+                            selectedSubtitlesCount = selectedSubtitleCodes.size,
+                            onSelectOption = onSelectOption,
+                            onOpenSubtitles = {},
+                            onBack = { onNavigateBackInSheet() },
+                            onDownloadClick = startDownloadWithPermissionCheck,
+                        )
+                }
+            }
+
+            QualitySheetState.Hidden -> Unit
+        }
+    }
+}
+
+@Composable
+private fun QuickQualitySheetContent(
+    title: String,
+    subtitle: String?,
+    info: VideoInfo?,
+    hasPartialFormatWarning: Boolean = false,
+    selectedOption: DownloadFormatOption,
+    onSelectOption: (DownloadFormatOption) -> Unit,
+    onMoreFormatsClick: () -> Unit,
+    onDownloadClick: () -> Unit,
+) {
+    val quickMusic = FormatCatalog.quickMusicOptions
+    val quickVideo = remember(info) { FormatCatalog.quickVideoOptions(info) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Text(
+                text = stringResource(R.string.quality_sheet_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.betterTubeColors.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (hasPartialFormatWarning) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth().testTag("quality_partial_format_notice"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.betterTubeColors.warningOrange,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.warning_partial_formats_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        QualitySectionHeader(title = stringResource(R.string.quality_section_music))
+
+        quickMusic.forEach { option ->
+            val estimatedSize = FormatCatalog.estimateAudioBytes(info, option)?.toFileSizeText()
+            RadioRow(
+                title = stringResource(option.quickTitleRes ?: option.titleRes),
+                trailingText = estimatedSize,
+                leadingIcon = Icons.Outlined.MusicNote,
+                selected = selectedOption.id == option.id,
+                onClick = { onSelectOption(option) },
+                testTag = "quality_preset_${option.id}",
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        QualitySectionHeader(title = stringResource(R.string.quality_section_video))
+
+        quickVideo.forEach { option ->
+            RadioRow(
+                title = stringResource(option.titleRes),
+                trailingText = option.estimatedBytes?.toFileSizeText(),
+                leadingIcon = Icons.Outlined.SmartDisplay,
+                selected = selectedOption.id == option.id,
+                onClick = { onSelectOption(option) },
+                testTag = "quality_preset_${option.id}",
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(color = MaterialTheme.betterTubeColors.divider, thickness = 0.5.dp)
+
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(role = Role.Button, onClick = onMoreFormatsClick)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .testTag("quality_more_formats_row"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.more_formats),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.more_formats_all),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.cd_chevron_right),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        PrimaryButton(
+            text = stringResource(R.string.download),
+            onClick = onDownloadClick,
+            modifier = Modifier.padding(horizontal = 20.dp),
+            testTag = "quality_download_button",
+        )
+    }
+}
+
+@Composable
+private fun ExtractionErrorSheetContent(
+    failedUrl: String,
+    friendlyMessage: String,
+    onRetry: () -> Unit,
+    onOpenInBrowser: (() -> Unit)?,
+    onReportBrokenSite: () -> Unit,
+) {
+    val host = remember(failedUrl) { BrokenSiteReportUtil.extractHostOnly(failedUrl) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.ErrorOutline,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.extraction_error_title),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.extraction_error_host, host),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.betterTubeColors.accent,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().testTag("quality_error_message_box"),
+        ) {
+            Text(
+                text = friendlyMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(14.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        PrimaryButton(
+            text = stringResource(R.string.retry),
+            onClick = onRetry,
+            leadingIcon = Icons.Outlined.Refresh,
+            testTag = "quality_error_retry_button",
+        )
+        if (onOpenInBrowser != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onOpenInBrowser,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("quality_error_browser_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Public,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.action_open_in_browser),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onReportBrokenSite,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("quality_error_report_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.BugReport,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.report_broken_site),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QualitySectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+fun DownloadStartedDialog(
+    onViewDownloads: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BetterDialog(
+        title = stringResource(R.string.download_started_title),
+        message = stringResource(R.string.download_started_message),
+        icon = Icons.Filled.Download,
+        primaryText = stringResource(R.string.view_action),
+        secondaryText = stringResource(R.string.not_now),
+        onPrimaryClick = onViewDownloads,
+        onSecondaryClick = onDismiss,
+        onDismissRequest = onDismiss,
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun QuickQualitySheetPreview() {
+    BetterTubeTheme(darkTheme = true) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            QuickQualitySheetContent(
+                title = "Big Buck Bunny 60fps 4K",
+                subtitle = "Blender Foundation",
+                info = null,
+                selectedOption = FormatCatalog.quickVideoOptions(null).first(),
+                onSelectOption = {},
+                onMoreFormatsClick = {},
+                onDownloadClick = {},
+            )
+        }
+    }
+}

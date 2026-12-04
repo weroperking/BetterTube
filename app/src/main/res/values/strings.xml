@@ -1,0 +1,571 @@
+<resources>
+    <string name="app_name" translatable="false">BetterTube</string>
+    <string name="crash_report_title">Crash report</string>
+
+    <!-- App Shell Navigation -->
+    <string name="nav_download">Download</string>
+    <string name="nav_play">Play</string>
+    <string name="nav_settings">Settings</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_youtube">YouTube</string>
+    <string name="tab_music">Music</string>
+    <string name="tab_more">More</string>
+    <string name="tab_sub">Sub</string>
+
+    <!-- Offline State -->
+    <string name="offline_title">You are offline</string>
+    <string name="offline_subtitle">Please check your connection and retry.</string>
+    <string name="retry">RETRY</string>
+
+    <!-- Theme & Settings (Part 1) -->
+    <string name="settings">Settings</string>
+    <string name="general_settings">General</string>
+    <string name="theme">Theme</string>
+    <string name="app_theme">App theme</string>
+    <string name="theme_use_system">Use system setting</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="follow_system">Use system setting</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="settings_preview_note">Additional download, notification, and library settings will be added in the upcoming parts.</string>
+
+    <!-- Shell placeholders -->
+    <string name="search_placeholder_hint">Search and URL download workspace ready</string>
+    <string name="more_placeholder_hint">Supported platforms guide ready</string>
+    <string name="play_placeholder_hint">Downloaded library and active queue ready</string>
+    <string name="online_feed_ready">Connected</string>
+    <string name="online_feed_hint">Online feed content will be connected in a later phase.</string>
+
+    <!-- Accessibility / Content Descriptions -->
+    <string name="cd_offline_icon">Offline indicator</string>
+    <string name="cd_download_action">Download</string>
+    <string name="cd_selected">Selected</string>
+    <string name="cd_chevron_right">Open</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_expand_actions">More actions</string>
+    <string name="cd_channel_avatar">Channel avatar</string>
+    <string name="cd_video_thumbnail">Video thumbnail</string>
+    <string name="cd_album_art">Album artwork</string>
+    <string name="cd_dialog_icon">Notice</string>
+
+    <!-- Core Engine Strings (ported from Seal) -->
+    <string name="download">Download</string>
+    <string name="url_empty">The link cannot be empty</string>
+    <string name="fetching_info">Fetching video info…</string>
+    <string name="download_error_msg">Could not download file</string>
+    <string name="fetch_info_error_msg">Could not fetch video info</string>
+    <string name="paste_msg">Paste URL</string>
+    <string name="paste_fail_msg">Could not match the URL in the clipboard</string>
+    <string name="share_fail_msg">Unable to match URL from shared content</string>
+    <string name="custom_command_template">Command template</string>
+    <string name="start_execute">Start executing command</string>
+    <string name="cancel">Cancel</string>
+    <string name="error_copied">Error report copied to clipboard</string>
+    <string name="convert_to">Convert to %1$s</string>
+    <string name="not_convert">Unconverted</string>
+    <string name="best_quality">Best quality</string>
+    <string name="lowest_bitrate">Lowest bitrate</string>
+    <string name="lowest_quality">Lowest quality</string>
+    <string name="not_specified">Not specified (default)</string>
+    <string name="channel_name">Download</string>
+    <string name="channel_description">Notify of downloaded files and progress</string>
+    <string name="download_finish_notification">Download completed, tap to open</string>
+    <string name="execute_command_notification">Running custom commands…</string>
+    <string name="fetching_playlist_info">Fetching playlist info…</string>
+    <string name="service_title">BetterTube is downloading…</string>
+    <string name="status_completed">Finished</string>
+    <string name="copy_error_report">Copy report</string>
+    <string name="app_update_failed">Failed to update to the latest version</string>
+    <string name="file_unavailable">This file is no longer available</string>
+    <string name="filesize_mb">%.2f MB</string>
+    <string name="filesize_gb">%.2f GB</string>
+    <string name="unknown_error_title">Oops! Something went wrong</string>
+    <string name="copy_and_exit">Copy and exit</string>
+    <string name="legacy">Legacy</string>
+    <string name="quality">Quality</string>
+    <string name="disabled">Disabled</string>
+    <string name="prefer_compatibility_desc">Prefer MP4 (H.264) formats for sharing to other apps</string>
+    <string name="prefer_quality_desc">Prefer AV1, VP9 or H.265 formats for watching in compatible apps</string>
+    <string name="unknown">Unknown</string>
+    <string name="download_archive_error">The video has been downloaded. If this is not the expected behavior, please check your download archive.</string>
+    <string name="every_day">Every day</string>
+    <string name="every_week">Every week</string>
+    <string name="every_month">Every month</string>
+    <string name="prefer_placeholder">Prefer %1$s</string>
+    <string name="task_added">Task added to queue</string>
+    <string name="task_canceled">Download task canceled</string>
+    <string name="download_history_imported">Imported %1$s to download history</string>
+    <string name="back">Back</string>
+
+    <plurals name="item_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+
+    <!-- Part 2: Search tab -->
+    <string name="search_hint">Search or paste link</string>
+    <string name="clipboard_banner_title">Download copied link?</string>
+    <string name="clipboard_banner_dismiss">Dismiss</string>
+    <string name="search_empty_results">No videos found for \"%1$s\"</string>
+    <string name="search_clear">Clear search</string>
+    <string name="cd_search_button">Search</string>
+    <string name="cd_brand_wordmark">BetterTube</string>
+
+    <!-- Part 2: Feeds (YouTube, Music, Sub) -->
+    <string name="music_section_mixes">Song mixes</string>
+    <string name="music_section_from_library">From your library</string>
+    <string name="music_section_trending">Trending songs for you</string>
+    <string name="music_liked_songs">Liked music</string>
+    <string name="music_expand_mixes">Show more mixes</string>
+    <string name="music_collapse_mixes">Show fewer mixes</string>
+    <string name="sub_signin_title">Sign in to see your subscriptions</string>
+    <string name="sub_signin_subtitle">Connect your account to browse subscribed channels and their latest uploads.</string>
+    <string name="sub_channel_slot_label">Channel</string>
+    <string name="plays_count_suffix">%1$s plays</string>
+    <string name="feed_empty_title">Nothing to show yet</string>
+    <string name="feed_refresh">Refresh</string>
+
+    <!-- Part 2: More platforms & How-to -->
+    <string name="how_to_start">How to start</string>
+    <string name="how_to_download_title">How to download</string>
+    <string name="how_to_step_1">1. Open %1$s, tap \"Share\"</string>
+    <string name="how_to_step_2">2. Tap \"More\"</string>
+    <string name="how_to_step_3">3. Find and tap \"BetterTube\"</string>
+    <string name="open_platform_button">Open %1$s</string>
+    <string name="open_platform_failed">Unable to open %1$s</string>
+
+    <string name="platform_youtube">YouTube</string>
+    <string name="platform_instagram">Instagram</string>
+    <string name="platform_tiktok">TikTok</string>
+    <string name="platform_facebook">Facebook</string>
+    <string name="platform_pinterest">Pinterest</string>
+    <string name="platform_twitter_x">Twitter/X</string>
+    <string name="platform_kwai">Kwai</string>
+    <string name="platform_threads">Threads</string>
+    <string name="platform_snapchat">SnapChat</string>
+    <string name="platform_dailymotion">DailyMotion</string>
+    <string name="platform_soundcloud">SoundCloud</string>
+    <string name="platform_bluesky">BlueSky</string>
+    <string name="platform_okru">OkRu</string>
+
+    <!-- Part 2: Quality picker sheet bridge -->
+    <string name="quality_sheet_title">Download video as</string>
+    <string name="quality_section_music">Music</string>
+    <string name="quality_section_video">Video</string>
+    <string name="quality_music_fast">Fast (M4A)</string>
+    <string name="quality_music_mp3">Classic MP3</string>
+    <string name="quality_video_fast">Fast (360p)</string>
+    <string name="quality_video_hd">High quality (720p)</string>
+    <string name="quality_video_fhd">Full HD (1080p)</string>
+    <string name="quality_fetching_metadata">Fetching video info…</string>
+    <string name="quality_playlist_detected">Playlist detected (%1$d items)</string>
+    <string name="download_started_title">Download started!</string>
+    <string name="download_started_message">Your download is running in the background.</string>
+    <string name="not_now">Not now</string>
+    <string name="view_action">View</string>
+
+    <!-- Part 2: Illustration labels -->
+    <string name="illust_like">Like</string>
+    <string name="illust_share">Share</string>
+    <string name="illust_follow">Follow</string>
+    <string name="illust_messages">Messages</string>
+    <string name="illust_chat">Chat</string>
+    <string name="illust_mail">Mail</string>
+    <string name="illust_more">More</string>
+    <string name="illust_sharing">Sharing</string>
+    <string name="illust_nearby">Nearby</string>
+    <string name="illust_browser">Browser</string>
+    <string name="illust_copy">Copy</string>
+
+    <!-- Part 3: Quality sheet, More formats & Subtitles/CC -->
+    <string name="quality_music_fast_m4a">Fast (M4A ~128k)</string>
+    <string name="quality_video_fast_240p">Fast (240p)</string>
+    <string name="more_formats">More formats</string>
+    <string name="more_formats_all">All</string>
+    <string name="badge_low">Low</string>
+    <string name="badge_slow">Slow</string>
+
+    <string name="format_m4a_128_title">Fast</string>
+    <string name="format_m4a_128_desc">M4A (128K), best for mobile play</string>
+    <string name="format_mp3_support_desc">Supports Bluetooth speakers, phones, car stereos, smartwatches, etc</string>
+    <string name="format_mp3_70_title">Classic MP3 (70K)</string>
+    <string name="format_mp3_128_title">Classic MP3 (128K)</string>
+    <string name="format_mp3_160_title">Classic MP3 (160K)</string>
+    <string name="format_mp3_320_title">Classic MP3 (320K)</string>
+
+    <string name="format_video_144_title">Fast (144p)</string>
+    <string name="format_video_144_desc">Poor video quality</string>
+    <string name="format_video_240_desc">Low quality for quick play</string>
+    <string name="format_video_360_title">Fast (360p)</string>
+    <string name="format_video_480_title">Fast (480p)</string>
+    <string name="format_video_normal_desc">Normal quality for quick play</string>
+    <string name="format_video_720_desc">Clear view and quick play</string>
+    <string name="format_video_1080_title">High quality (1080p)</string>
+    <string name="format_video_1080_desc">High details for full screen play</string>
+    <string name="format_video_2k_title">High quality (2K)</string>
+    <string name="format_video_4k_title">High quality (4K)</string>
+    <string name="format_video_big_screen_desc">High details for big screen play</string>
+
+    <string name="subtitles_cc">Subtitles/CC</string>
+    <string name="subtitles_auto_generated">%1$s (auto-generated)</string>
+    <string name="subtitles_auto_translate">Auto translate</string>
+    <string name="subtitles_none_available">No subtitles available for this video</string>
+    <string name="subtitles_selected_count">%1$d selected</string>
+    <string name="cd_subtitles_selected">Selected</string>
+    <string name="downloading_progress_format">%1$d%%</string>
+
+    <!-- Part 4: Playlist download -->
+    <string name="playlist_download_title">Playlist download</string>
+    <string name="playlist_select_all">Select all</string>
+    <string name="playlist_download_count">Download (%1$d)</string>
+    <string name="playlist_empty_title">No videos found in this playlist</string>
+    <string name="playlist_empty_subtitle">The playlist may be private, empty, or unavailable.</string>
+    <string name="playlist_selected_subtitle">%1$d videos selected</string>
+
+    <!-- Part 5: Play tab & library -->
+    <string name="play_downloading_header">Downloading (%1$d)</string>
+    <string name="play_downloaded_header">Downloaded</string>
+    <string name="play_select_files_title">Select %1$d files</string>
+    <string name="play_filter_all">All</string>
+    <string name="play_filter_music">Music only</string>
+    <string name="play_filter_video">Video only</string>
+    <string name="play_filter_picture">Picture etc.</string>
+    <string name="play_search_hint">Search downloaded files</string>
+    <string name="play_empty_title">No downloads yet</string>
+    <string name="play_empty_subtitle">Videos and music you download will appear here.</string>
+    <string name="play_search_empty_title">No matching files</string>
+    <string name="play_search_empty_subtitle">Try a different keyword or filter.</string>
+    <string name="play_delete_selected">Delete (%1$d)</string>
+    <string name="play_pause">Pause</string>
+    <string name="play_resume">Resume</string>
+    <string name="play_status_fetching">Fetching info…</string>
+    <string name="play_status_waiting">Queued</string>
+    <string name="play_status_paused">Paused</string>
+    <string name="play_status_failed">Failed</string>
+    <string name="play_cc_badge">CC</string>
+    <string name="play_action_lock_vault">Lock into Vault</string>
+    <string name="play_action_convert_audio">Convert to audio</string>
+    <string name="play_action_converting_audio">Converting to audio…</string>
+    <string name="play_action_share">Share</string>
+    <string name="play_action_delete_file">Delete file</string>
+    <string name="play_rename_title">Rename file</string>
+    <string name="play_rename_hint">File name</string>
+    <string name="play_save">Save</string>
+    <string name="play_moved_to_trash">Moved to trash</string>
+    <string name="play_moved_items_to_trash">Moved %1$d items to trash</string>
+    <string name="play_moved_to_vault">Locked in Vault</string>
+    <string name="play_converted_to_audio">Audio saved to library</string>
+    <string name="play_convert_audio_failed">Could not convert to audio</string>
+    <string name="play_rename_failed">Could not rename file</string>
+    <string name="cd_filter">Filter</string>
+    <string name="cd_trash_mode">Select files to delete</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_rename">Rename</string>
+
+    <!-- Part 6: Settings tree -->
+    <string name="settings_section_download_tools">Download tools</string>
+    <string name="settings_section_info">Info</string>
+    <string name="settings_download_settings">Download settings</string>
+    <string name="settings_notification_settings">Notification settings</string>
+    <string name="settings_recover_deleted">Recover deleted files</string>
+    <string name="settings_vault">Vault</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_feedback">Feedback</string>
+    <string name="settings_share_app">Share BetterTube</string>
+    <string name="settings_about">About</string>
+
+    <!-- Download settings (D3) -->
+    <string name="download_path">Download path</string>
+    <string name="download_path_updated">Download path updated</string>
+    <string name="max_download_tasks">Max download tasks</string>
+    <string name="max_download_tasks_summary">Wi-Fi: %1$d tasks | Mobile data: %2$d tasks</string>
+    <string name="max_tasks_wifi_label">Wi-Fi max tasks</string>
+    <string name="max_tasks_mobile_label">Mobile data max tasks</string>
+    <string name="download_speed_limit">Download speed limit</string>
+    <string name="speed_limit_unlimited">Unlimited</string>
+    <string name="speed_limit_kbps">%1$s KB/s</string>
+    <string name="speed_limit_mbps">%1$s MB/s</string>
+    <string name="download_via_mobile_data">Download via mobile data</string>
+    <string name="download_via_mobile_data_desc">Media will be downloaded using cellular data</string>
+    <string name="dialog_confirm">Apply</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="cd_decrease">Decrease</string>
+    <string name="cd_increase">Increase</string>
+
+    <!-- Notification settings (D4) -->
+    <string name="notifications_title">Notifications</string>
+    <string name="download_notifications">Download notifications</string>
+    <string name="notification_download_progress">Download progress</string>
+    <string name="notification_download_progress_desc">Notify me of download progress</string>
+    <string name="notification_download_completed">Download completed</string>
+    <string name="notification_download_completed_desc">Notify me when download is complete</string>
+    <string name="push_notifications">Push notifications</string>
+    <string name="notification_recommended">Recommended content</string>
+    <string name="notification_recommended_desc">Notify me of videos and music I might like</string>
+    <string name="notification_tools">Tool notifications</string>
+    <string name="notification_tools_desc">Notify me when new tools are released</string>
+    <string name="notification_toolbar">Toolbar</string>
+    <string name="notification_toolbar_desc">Quick access to tools in notification bar</string>
+    <string name="push_channel_name">Updates &amp; recommendations</string>
+    <string name="push_channel_description">Notify when new tools, engine updates, or recommended content are available</string>
+    <string name="toolbar_channel_name">Quick toolbar</string>
+    <string name="toolbar_channel_description">Persistent quick-access bar for BetterTube</string>
+    <string name="notification_completed_title">Download completed</string>
+    <string name="notification_tool_update_title">BetterTube %1$s available</string>
+    <string name="notification_tool_update_body">New tools and compatibility improvements are ready. Tap to update.</string>
+    <string name="notification_engine_updated_title">Download engine updated</string>
+    <string name="notification_engine_updated_body">Extractor tools updated to %1$s for better site compatibility.</string>
+    <string name="notification_recommended_title">Recommended for you</string>
+    <string name="notification_toolbar_title">BetterTube Quick Access</string>
+    <string name="notification_toolbar_body">Tap to search, paste a link, or open downloads</string>
+    <string name="notification_toolbar_action_search">Search</string>
+    <string name="notification_toolbar_action_library">Library</string>
+    <string name="notification_system_disabled_hint">System notifications are currently blocked for BetterTube. Enable them in system settings to see download alerts.</string>
+    <string name="notification_open_system_settings">System settings</string>
+
+    <!-- Language (D6) -->
+    <string name="language_suggested">Suggested languages</string>
+    <string name="language_all">All languages</string>
+
+    <!-- Share app sheet (D7) -->
+    <string name="share_app_heading">Share BetterTube</string>
+    <string name="share_app_project_host" translatable="false">github.com/weroperking/BetterTube</string>
+    <string name="share_app_message">Check out BetterTube — fast, ad-free media downloader: %1$s</string>
+    <string name="share_target_copy_link">Copy link</string>
+    <string name="share_target_email">Email</string>
+    <string name="share_target_messages">Messages</string>
+    <string name="share_target_apk">APK</string>
+    <string name="share_target_more">More</string>
+    <string name="share_link_copied">Project link copied</string>
+    <string name="share_apk_chooser_title">Share BetterTube APK</string>
+    <string name="share_apk_failed">Unable to prepare APK file for sharing</string>
+
+    <!-- Send feedback (D8) -->
+    <string name="send_feedback_title">Send feedback</string>
+    <string name="feedback_details_label">Details</string>
+    <string name="feedback_details_hint">Tell us a bit more about your questions or suggestions.</string>
+    <string name="feedback_char_counter">%1$d/1000</string>
+    <string name="feedback_contact_label">Contact details</string>
+    <string name="feedback_contact_hint">Email or social handle</string>
+    <string name="feedback_media_label">Photos and videos (%1$d/9)</string>
+    <string name="feedback_send">Send</string>
+    <string name="feedback_mail_cd">Send feedback via email</string>
+    <string name="feedback_add_media_cd">Add photo or video</string>
+    <string name="feedback_remove_media_cd">Remove attachment</string>
+    <string name="feedback_email_subject">BetterTube Feedback (v%1$s)</string>
+    <string name="feedback_chooser_title">Send feedback</string>
+    <string name="feedback_opened_github">No email app found — opened GitHub issue form instead</string>
+    <string name="feedback_open_failed">Unable to open email or browser</string>
+    <string name="feedback_or_github">Or submit an issue on GitHub</string>
+
+    <!-- About (D9), Policies, Credits & Tools preview -->
+    <string name="about_title">About</string>
+    <string name="about_version_format">Version %1$s (%2$d)</string>
+    <string name="about_check_for_updates">Check for updates</string>
+    <string name="about_checking_updates">Checking…</string>
+    <string name="about_up_to_date">Up to date</string>
+    <string name="about_update_available">Update available: %1$s</string>
+    <string name="about_update_check_failed">Tap to retry</string>
+    <string name="about_update_dialog_title">New version available</string>
+    <string name="about_open_release">Open release</string>
+    <string name="about_ytdlp_version">yt-dlp version</string>
+    <string name="about_update_ytdlp">Update yt-dlp</string>
+    <string name="about_updating_ytdlp">Updating…</string>
+    <string name="about_ytdlp_updated">yt-dlp updated</string>
+    <string name="about_ytdlp_already_up_to_date">yt-dlp is already up to date</string>
+    <string name="about_ytdlp_update_failed">Could not update yt-dlp</string>
+    <string name="about_policies_and_guidelines">Policies &amp; Guidelines</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_copyright">© 2026 BetterTube • GPLv3</string>
+
+    <string name="policies_license_heading">License (GPLv3)</string>
+    <string name="policies_license_body">BetterTube is free and open-source software licensed under the GNU General Public License v3.0 (GPLv3). You are free to inspect, modify, and redistribute the source code under the terms of GPLv3.</string>
+    <string name="policies_privacy_heading">Privacy Statement</string>
+    <string name="policies_privacy_body">BetterTube contains zero ads, zero trackers, and zero third-party analytics. All download history, settings, cookies, and saved media stay locally on your device unless you explicitly choose to share or export them.</string>
+    <string name="policies_view_license">View GPLv3 project repository</string>
+
+    <string name="credits_intro">BetterTube is built on open-source software and libraries.</string>
+    <string name="credits_seal_desc">Original Material 3 yt-dlp Android client foundation (GPLv3)</string>
+    <string name="credits_ytdlp_desc">Command-line audio and video extractor (The Unlicense)</string>
+    <string name="credits_youtubedl_android_desc">Android yt-dlp wrapper and native binary packaging (GPLv3)</string>
+    <string name="credits_ffmpeg_desc">Audio/video muxing and transcoding toolkit (LGPL / GPL)</string>
+    <string name="credits_aria2_desc">Multi-connection download accelerator (GPLv2)</string>
+    <string name="credits_jetpack_desc">Android Jetpack Compose, Room, Navigation, and Material 3 (Apache 2.0)</string>
+    <string name="credits_networking_desc">OkHttp, Coil, Koin, Kotlinx Serialization, and MMKV (Apache 2.0 / BSD)</string>
+    <string name="about_update_dialog_release_notes">Release notes</string>
+    <string name="about_update_dialog_default_notes">Version %1$s is available on GitHub Releases.</string>
+
+    <!-- Part 7: Vault (E2-E5) -->
+    <string name="vault_title">Vault</string>
+    <string name="vault_enter_password">Enter your password</string>
+    <string name="vault_create_pin">Create a 4-digit PIN</string>
+    <string name="vault_confirm_pin">Confirm your PIN</string>
+    <string name="vault_change_pin_prompt">Enter new 4-digit PIN</string>
+    <string name="vault_confirm_new_pin">Confirm new PIN</string>
+    <string name="vault_pin_mismatch">PINs do not match. Try again.</string>
+    <string name="vault_pin_incorrect">Incorrect PIN. Try again.</string>
+    <string name="vault_pin_saved">Vault PIN set</string>
+    <string name="vault_pin_updated">Vault PIN updated</string>
+    <string name="vault_forgot_pin">Forgot password?</string>
+    <string name="vault_reset_pin_title">Reset Vault password</string>
+    <string name="vault_reset_pin_desc">Enter your security email to reset your Vault PIN.</string>
+    <string name="vault_reset_pin_confirm">Verify</string>
+    <string name="vault_use_biometric">Use biometric</string>
+    <string name="vault_biometric_title">Unlock Vault</string>
+    <string name="vault_biometric_subtitle">Verify your identity to access private files</string>
+    <string name="vault_biometric_negative">Use PIN</string>
+    <string name="vault_cd_lock_now">Lock Vault now</string>
+    <string name="vault_cd_backspace">Backspace</string>
+    <string name="vault_tab_video">Video %1$d</string>
+    <string name="vault_tab_music">Music %1$d</string>
+    <string name="vault_tab_photo">Photo %1$d</string>
+    <string name="vault_empty_title">Keep your private files here</string>
+    <string name="vault_empty_subtitle">Files in Vault won\'t be seen in Play tab</string>
+    <string name="vault_fab_lock">LOCK</string>
+    <string name="vault_pick_video">Video</string>
+    <string name="vault_pick_music">Music</string>
+    <string name="vault_pick_photo">Photo</string>
+    <string name="vault_importing_files">Locking files into Vault…</string>
+    <string name="vault_import_failed">Unable to lock selected files</string>
+    <string name="vault_action_unlock">Unlock</string>
+    <string name="vault_unlock_selected">Unlock (%1$d)</string>
+    <string name="vault_unlocked_single">Unlocked from Vault</string>
+    <string name="vault_security_settings">Security settings</string>
+    <string name="vault_password_title">Vault password</string>
+    <string name="vault_password_subtitle">Set to guard your Vault</string>
+    <string name="vault_change_password">Change password</string>
+    <string name="vault_biometric_toggle">Biometric unlock</string>
+    <string name="vault_biometric_toggle_desc">Unlock Vault with fingerprint or face authentication</string>
+    <string name="vault_biometric_unavailable">No biometric credentials enrolled on this device</string>
+    <string name="vault_security_email">Security email</string>
+    <string name="vault_security_email_unset">Not set</string>
+    <string name="vault_security_email_desc">Optional email used to reset a forgotten Vault PIN.</string>
+    <string name="vault_security_email_hint">you@example.com</string>
+    <string name="vault_security_email_invalid">Enter a valid email address</string>
+    <string name="vault_security_email_saved">Security email saved</string>
+    <string name="vault_security_email_cleared">Security email cleared</string>
+    <string name="vault_security_email_mismatch">Email does not match your saved security email</string>
+    <string name="vault_onboarding_title">Welcome to Vault</string>
+    <string name="vault_onboarding_subtitle">Keep private videos, music, and photos locked in private storage, hidden from your Play library and gallery.</string>
+    <string name="vault_onboarding_step_pin_title">1. Set a 4-digit PIN</string>
+    <string name="vault_onboarding_step_pin_desc">Create a passcode (or enable biometrics) to protect your Vault.</string>
+    <string name="vault_onboarding_step_email_title">2. Add a security email</string>
+    <string name="vault_onboarding_step_email_desc">Set a recovery email so you can reset your PIN if you forget it.</string>
+    <string name="vault_onboarding_get_started">Get started</string>
+    <string name="vault_onboarding_step_1_label">Step 1 of 2</string>
+    <string name="vault_onboarding_step_2_label">Step 2 of 2</string>
+    <string name="vault_onboarding_email_title">Set security email</string>
+    <string name="vault_onboarding_email_subtitle">Add a recovery email address so you can reset your Vault PIN anytime if you forget it.</string>
+    <string name="vault_onboarding_save_continue">Save &amp; continue</string>
+    <string name="vault_onboarding_skip">Skip for now</string>
+
+    <plurals name="vault_locked_items_count">
+        <item quantity="one">Locked %1$d file into Vault</item>
+        <item quantity="other">Locked %1$d files into Vault</item>
+    </plurals>
+    <plurals name="vault_unlocked_items_count">
+        <item quantity="one">Unlocked %1$d file from Vault</item>
+        <item quantity="other">Unlocked %1$d files from Vault</item>
+    </plurals>
+
+    <!-- Part 7: Recover deleted files (E1) -->
+    <string name="recover_tab_all">All</string>
+    <string name="recover_tab_video">Video</string>
+    <string name="recover_tab_audio">Audio</string>
+    <string name="recover_tab_photo">Photo</string>
+    <string name="recover_tab_other">Other</string>
+    <string name="recover_footer_notice">Files will be permanently deleted after 30 days.</string>
+    <string name="recover_action_delete">Delete</string>
+    <string name="recover_action_recover">Recover</string>
+    <string name="recover_empty_title">No deleted files</string>
+    <string name="recover_empty_subtitle">Deleted files stay here for 30 days before they are permanently removed.</string>
+    <string name="recover_confirm_delete_title">Permanently delete?</string>
+    <string name="recover_confirm_delete_body">Selected files will be permanently removed from your device and cannot be recovered.</string>
+
+    <plurals name="recover_days_badge">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="recover_restored_count">
+        <item quantity="one">Recovered %1$d file</item>
+        <item quantity="other">Recovered %1$d files</item>
+    </plurals>
+    <plurals name="recover_deleted_permanently_count">
+        <item quantity="one">Permanently deleted %1$d file</item>
+        <item quantity="other">Permanently deleted %1$d files</item>
+    </plurals>
+
+    <!-- Part 8: Account & YouTube library -->
+    <string name="account_title">Account</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="account_not_signed_in">Not signed in</string>
+    <string name="account_default_display_name">YouTube account</string>
+    <string name="account_signin_prompt">Sign in with your YouTube cookies to access subscriptions, history, playlists, and Watch later.</string>
+    <string name="account_youtube_library">YouTube library</string>
+    <string name="account_library_history">History</string>
+    <string name="account_library_playlists">Playlists</string>
+    <string name="account_library_watch_later">Watch later</string>
+    <string name="account_restricted_mode">Restricted mode</string>
+    <string name="account_restricted_mode_desc">This can help hide videos that may contain mature content. No filter is 100% accurate.</string>
+    <string name="account_switch_account">Switch Account</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="account_sign_out_confirm_title">Sign out?</string>
+    <string name="account_sign_out_confirm_body">Your YouTube session cookies will be cleared from this device.</string>
+    <string name="account_signin_webview_title">Sign in to YouTube</string>
+    <string name="account_signin_cookie_hint">Sign in to export session cookies for yt-dlp</string>
+    <string name="account_signin_ready_hint">YouTube session detected — tap Done</string>
+    <string name="account_signin_done">Done</string>
+    <string name="account_signed_in_toast">Signed in to YouTube</string>
+    <string name="account_signed_out_toast">Signed out</string>
+    <string name="account_signin_failed">Unable to complete sign-in</string>
+    <string name="account_no_cookies_found">No YouTube session cookies found yet. Finish signing in before tapping Done.</string>
+    <string name="account_library_error">Unable to load YouTube library items</string>
+    <string name="account_feed_unavailable_title">Couldn\'t load feed</string>
+    <string name="cd_account_avatar">Account avatar</string>
+
+    <!-- Part 9: In-app browser, media sniffer, share hardening & broken site reporting -->
+    <string name="search_open_browser">Open in browser</string>
+    <string name="how_to_browse_in_app">Browse in BetterTube</string>
+    <string name="browser_address_hint">Enter website address or search</string>
+    <string name="browser_cd_back">Back</string>
+    <string name="browser_cd_forward">Forward</string>
+    <string name="browser_cd_reload">Reload</string>
+    <string name="browser_cd_stop">Stop loading</string>
+    <string name="browser_cd_detected_media">Detected media (%1$d)</string>
+    <string name="browser_media_sheet_title">Detected media</string>
+    <string name="browser_media_sheet_empty">No downloadable media detected on this page yet. Start playing a video or audio stream and tap here again.</string>
+    <string name="browser_media_protected_notice">This media is protected and can\'t be downloaded.</string>
+    <string name="browser_media_protected_badge">DRM protected</string>
+    <string name="browser_media_direct_download">Direct download</string>
+    <string name="browser_media_choose_quality">Quality</string>
+    <string name="browser_media_unknown_size">Unknown size</string>
+    <string name="extraction_error_title">Couldn\'t extract media</string>
+    <string name="extraction_error_host">Site: %1$s</string>
+    <string name="report_broken_site">Report a broken site</string>
+    <string name="report_broken_site_open_failed">No browser found to open GitHub issue</string>
+
+    <!-- User-friendly warning & error messages -->
+    <string name="warning_partial_formats_notice">Some video formats are currently unavailable, but your download will continue with the best available quality.</string>
+    <string name="error_yt_partial_formats">Some video formats are temporarily unavailable for this link. Try again or pick another quality.</string>
+    <string name="error_site_impersonation_blocked">This site blocked automated extraction. Open it in the in-app browser to play and capture the video directly.</string>
+    <string name="error_instagram_login_required">Instagram requires a signed-in session to view this post. Open it in the in-app browser to sign in and download.</string>
+    <string name="error_auth_required">This page requires signing in before it can be downloaded. Open it in the in-app browser to sign in first.</string>
+    <string name="error_media_unavailable">This video or audio is private, removed, or unavailable in your region.</string>
+    <string name="error_unsupported_url">This link isn\'t directly supported yet. Try opening the page in the in-app browser to capture the media stream.</string>
+    <string name="error_network_timeout">Connection timed out. Please check your internet connection and try again.</string>
+    <string name="error_generic_extraction">Unable to load media details from this page. Try opening it in the in-app browser or reporting the site.</string>
+    <string name="error_generic_download">Couldn\'t complete this download right now. Please retry or try another quality.</string>
+    <string name="action_open_in_browser">Open in browser</string>
+
+    <!-- First-time launch welcome flow -->
+    <string name="welcome_title">Welcome to BetterTube</string>
+    <string name="welcome_subtitle">Search, browse, and save videos or music from your favorite platforms in one place.</string>
+    <string name="welcome_feature_1_title">Paste or search any link</string>
+    <string name="welcome_feature_1_desc">Copy a link from YouTube, Instagram, TikTok, and more, or search right from the home bar.</string>
+    <string name="welcome_feature_2_title">Built-in browser capture</string>
+    <string name="welcome_feature_2_desc">Open any site in the built-in browser to play and capture protected or login-gated media.</string>
+    <string name="welcome_feature_3_title">Offline library &amp; Vault</string>
+    <string name="welcome_feature_3_desc">Play saved audio and videos anytime, or lock private files inside your PIN-protected Vault.</string>
+    <string name="welcome_get_started">Get started</string>
+</resources>

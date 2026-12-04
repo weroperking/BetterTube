@@ -1,0 +1,551 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crash_report_title">تقرير العطل</string>
+
+    <!-- App Shell Navigation -->
+    <string name="nav_download">تنزيل</string>
+    <string name="nav_play">تشغيل</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="tab_search">بحث</string>
+    <string name="tab_youtube">يوتيوب</string>
+    <string name="tab_music">موسيقى</string>
+    <string name="tab_more">المزيد</string>
+    <string name="tab_sub">الاشتراكات</string>
+
+    <!-- Offline State -->
+    <string name="offline_title">أنت غير متصل بالإنترنت</string>
+    <string name="offline_subtitle">يرجى التحقق من اتصالك والمحاولة مرة أخرى.</string>
+    <string name="retry">إعادة المحاولة</string>
+
+    <!-- Theme & Settings (Part 1) -->
+    <string name="settings">الإعدادات</string>
+    <string name="general_settings">عام</string>
+    <string name="theme">المظهر</string>
+    <string name="app_theme">مظهر التطبيق</string>
+    <string name="theme_use_system">استخدام إعداد النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="follow_system">استخدام إعداد النظام</string>
+    <string name="on">تشغيل</string>
+    <string name="off">إيقاف</string>
+    <string name="settings_preview_note">ستُضاف إعدادات إضافية للتنزيل والإشعارات والمكتبة في التحديثات القادمة.</string>
+
+    <!-- Shell placeholders -->
+    <string name="search_placeholder_hint">مساحة البحث وتنزيل الروابط جاهزة</string>
+    <string name="more_placeholder_hint">دليل المنصات المدعومة جاهز</string>
+    <string name="play_placeholder_hint">مكتبة التنزيلات وقائمة الانتظار جاهزة</string>
+    <string name="online_feed_ready">متصل</string>
+    <string name="online_feed_hint">سيتم ربط المحتوى المباشر في مرحلة لاحقة.</string>
+
+    <!-- Accessibility / Content Descriptions -->
+    <string name="cd_offline_icon">مؤشر عدم الاتصال</string>
+    <string name="cd_download_action">تنزيل</string>
+    <string name="cd_selected">محدد</string>
+    <string name="cd_chevron_right">فتح</string>
+    <string name="cd_close">إغلاق</string>
+    <string name="cd_expand_actions">المزيد من الإجراءات</string>
+    <string name="cd_channel_avatar">صورة القناة</string>
+    <string name="cd_video_thumbnail">صورة مصغرة للفيديو</string>
+    <string name="cd_album_art">غلاف الألبوم</string>
+    <string name="cd_dialog_icon">تنبيه</string>
+
+    <!-- Core Engine Strings -->
+    <string name="download">تنزيل</string>
+    <string name="url_empty">لا يمكن أن يكون الرابط فارغاً</string>
+    <string name="fetching_info">جارٍ جلب معلومات الفيديو…</string>
+    <string name="download_error_msg">تعذر تنزيل الملف</string>
+    <string name="fetch_info_error_msg">تعذر جلب معلومات الفيديو</string>
+    <string name="paste_msg">لصق الرابط</string>
+    <string name="paste_fail_msg">تعذر العثور على رابط في الحافظة</string>
+    <string name="share_fail_msg">تعذر استخراج رابط من المحتوى المشارك</string>
+    <string name="custom_command_template">قالب الأوامر</string>
+    <string name="start_execute">بدء تنفيذ الأمر</string>
+    <string name="cancel">إلغاء</string>
+    <string name="error_copied">تم نسخ تقرير الخطأ إلى الحافظة</string>
+    <string name="convert_to">تحويل إلى %1$s</string>
+    <string name="not_convert">بدون تحويل</string>
+    <string name="best_quality">أفضل جودة</string>
+    <string name="lowest_bitrate">أقل معدل بت</string>
+    <string name="lowest_quality">أقل جودة</string>
+    <string name="not_specified">غير محدد (افتراضي)</string>
+    <string name="channel_name">التنزيلات</string>
+    <string name="channel_description">إشعارات الملفات المنزلة وتقدم التنزيل</string>
+    <string name="download_finish_notification">اكتمل التنزيل، انقر للفتح</string>
+    <string name="execute_command_notification">جارٍ تشغيل الأوامر المخصصة…</string>
+    <string name="fetching_playlist_info">جارٍ جلب معلومات قائمة التشغيل…</string>
+    <string name="service_title">يقوم BetterTube بالتنزيل…</string>
+    <string name="status_completed">مكتمل</string>
+    <string name="copy_error_report">نسخ التقرير</string>
+    <string name="app_update_failed">فشل التحديث إلى أحدث إصدار</string>
+    <string name="file_unavailable">هذا الملف لم يعد متوفراً</string>
+    <string name="filesize_mb">%.2f م.ب</string>
+    <string name="filesize_gb">%.2f ج.ب</string>
+    <string name="unknown_error_title">عذراً! حدث خطأ ما</string>
+    <string name="copy_and_exit">نسخ وخروج</string>
+    <string name="legacy">متوافق</string>
+    <string name="quality">الجودة</string>
+    <string name="disabled">معطل</string>
+    <string name="prefer_compatibility_desc">تفضيل صيغ MP4 (H.264) للمشاركة مع التطبيقات الأخرى</string>
+    <string name="prefer_quality_desc">تفضيل صيغ AV1 أو VP9 أو H.265 للمشاهدة في التطبيقات المتوافقة</string>
+    <string name="unknown">غير معروف</string>
+    <string name="download_archive_error">تم تنزيل هذا الفيديو مسبقاً. إذا لم يكن ذلك متوقعاً، يرجى التحقق من أرشيف التنزيلات.</string>
+    <string name="every_day">كل يوم</string>
+    <string name="every_week">كل أسبوع</string>
+    <string name="every_month">كل شهر</string>
+    <string name="prefer_placeholder">تفضيل %1$s</string>
+    <string name="task_added">تمت إضافة المهمة إلى القائمة</string>
+    <string name="task_canceled">تم إلغاء مهمة التنزيل</string>
+    <string name="download_history_imported">تم استيراد %1$s إلى سجل التنزيلات</string>
+    <string name="back">رجوع</string>
+
+    <plurals name="item_count">
+        <item quantity="zero">%d عنصر</item>
+        <item quantity="one">عنصر واحد (%d)</item>
+        <item quantity="two">عنصران (%d)</item>
+        <item quantity="few">%d عناصر</item>
+        <item quantity="many">%d عنصراً</item>
+        <item quantity="other">%d عنصر</item>
+    </plurals>
+
+    <!-- Part 2: Search tab -->
+    <string name="search_hint">ابحث أو الصق رابطاً</string>
+    <string name="clipboard_banner_title">هل تريد تنزيل الرابط المنسوخ؟</string>
+    <string name="clipboard_banner_dismiss">تجاهل</string>
+    <string name="search_empty_results">لم يتم العثور على فيديوهات لـ \"%1$s\"</string>
+    <string name="search_clear">مسح البحث</string>
+    <string name="cd_search_button">بحث</string>
+    <string name="cd_brand_wordmark">BetterTube</string>
+
+    <!-- Part 2: Feeds -->
+    <string name="music_section_mixes">قوائم موسيقية</string>
+    <string name="music_section_trending">أغانٍ رائجة لك</string>
+    <string name="music_expand_mixes">عرض المزيد</string>
+    <string name="music_collapse_mixes">عرض أقل</string>
+    <string name="sub_signin_title">سجل الدخول لعرض اشتراكاتك</string>
+    <string name="sub_signin_subtitle">اربط حسابك لتصفح القنوات المشترك بها وأحدث مقاطعها.</string>
+    <string name="sub_channel_slot_label">قناة</string>
+    <string name="plays_count_suffix">%1$s تشغيل</string>
+    <string name="feed_empty_title">لا يوجد شيء لعرضه حالياً</string>
+    <string name="feed_refresh">تحديث</string>
+
+    <!-- Part 2: More platforms & How-to -->
+    <string name="how_to_start">كيف تبدأ</string>
+    <string name="how_to_download_title">طريقة التنزيل</string>
+    <string name="how_to_step_1">1. افتح %1$s واضغط على \"مشاركة\"</string>
+    <string name="how_to_step_2">2. اضغط على \"المزيد\"</string>
+    <string name="how_to_step_3">3. ابحث عن \"BetterTube\" واضغط عليه</string>
+    <string name="how_to_step_1_whatsapp">1. افتح حالة أو فيديو في %1$s واضغط على \"مشاركة\"</string>
+    <string name="whatsapp_status_later_note">ستُضاف إمكانية تصفح مجلد حالات واتساب مباشرة في تحديث قادم. استخدم خيار المشاركة أدناه للوسائط المشتركة.</string>
+    <string name="open_platform_button">فتح %1$s</string>
+    <string name="open_platform_failed">تعذر فتح %1$s</string>
+
+    <string name="platform_youtube">YouTube</string>
+    <string name="platform_whatsapp_status">حالة WhatsApp</string>
+    <string name="platform_instagram">Instagram</string>
+    <string name="platform_tiktok">TikTok</string>
+    <string name="platform_facebook">Facebook</string>
+    <string name="platform_pinterest">Pinterest</string>
+    <string name="platform_twitter_x">Twitter/X</string>
+    <string name="platform_kwai">Kwai</string>
+    <string name="platform_threads">Threads</string>
+    <string name="platform_snapchat">SnapChat</string>
+    <string name="platform_dailymotion">DailyMotion</string>
+    <string name="platform_soundcloud">SoundCloud</string>
+    <string name="platform_bluesky">BlueSky</string>
+    <string name="platform_okru">OkRu</string>
+
+    <!-- Part 2: Quality picker sheet bridge -->
+    <string name="quality_sheet_title">تنزيل الفيديو كـ</string>
+    <string name="quality_section_music">موسيقى</string>
+    <string name="quality_section_video">فيديو</string>
+    <string name="quality_music_fast">سريع (M4A)</string>
+    <string name="quality_music_mp3">MP3 كلاسيكي</string>
+    <string name="quality_video_fast">سريع (360p)</string>
+    <string name="quality_video_hd">جودة عالية (720p)</string>
+    <string name="quality_video_fhd">جودة فائقة (1080p)</string>
+    <string name="quality_fetching_metadata">جارٍ جلب معلومات الفيديو…</string>
+    <string name="quality_playlist_detected">تم اكتشاف قائمة تشغيل (%1$d عنصر)</string>
+    <string name="download_started_title">بدأ التنزيل!</string>
+    <string name="download_started_message">يعمل التنزيل الآن في الخلفية.</string>
+    <string name="not_now">ليس الآن</string>
+    <string name="view_action">عرض</string>
+
+    <!-- Part 2: Illustration labels -->
+    <string name="illust_like">إعجاب</string>
+    <string name="illust_share">مشاركة</string>
+    <string name="illust_follow">متابعة</string>
+    <string name="illust_messages">الرسائل</string>
+    <string name="illust_chat">محادثة</string>
+    <string name="illust_mail">البريد</string>
+    <string name="illust_more">المزيد</string>
+    <string name="illust_sharing">مشاركة</string>
+    <string name="illust_nearby">بالقرب</string>
+    <string name="illust_browser">المتصفح</string>
+    <string name="illust_copy">نسخ</string>
+
+    <!-- Part 3: Quality sheet, More formats & Subtitles/CC -->
+    <string name="quality_music_fast_m4a">سريع (M4A ~128k)</string>
+    <string name="quality_video_fast_240p">سريع (240p)</string>
+    <string name="more_formats">المزيد من الصيغ</string>
+    <string name="more_formats_all">الكل</string>
+    <string name="badge_low">منخفضة</string>
+    <string name="badge_slow">بطيء</string>
+
+    <string name="format_m4a_128_title">سريع</string>
+    <string name="format_m4a_128_desc">M4A (128K)، الأفضل للتشغيل على الهاتف</string>
+    <string name="format_mp3_support_desc">يدعم سماعات البلوتوث والهواتف ومسجلات السيارات والساعات الذكية وغيرها</string>
+    <string name="format_mp3_70_title">MP3 كلاسيكي (70K)</string>
+    <string name="format_mp3_128_title">MP3 كلاسيكي (128K)</string>
+    <string name="format_mp3_160_title">MP3 كلاسيكي (160K)</string>
+    <string name="format_mp3_320_title">MP3 كلاسيكي (320K)</string>
+
+    <string name="format_video_144_title">سريع (144p)</string>
+    <string name="format_video_144_desc">جودة فيديو ضعيفة</string>
+    <string name="format_video_240_desc">جودة منخفضة للتشغيل السريع</string>
+    <string name="format_video_360_title">سريع (360p)</string>
+    <string name="format_video_480_title">سريع (480p)</string>
+    <string name="format_video_normal_desc">جودة عادية للتشغيل السريع</string>
+    <string name="format_video_720_desc">رؤية واضحة وتشغيل سريع</string>
+    <string name="format_video_1080_title">جودة عالية (1080p)</string>
+    <string name="format_video_1080_desc">تفاصيل عالية لملء الشاشة</string>
+    <string name="format_video_2k_title">جودة عالية (2K)</string>
+    <string name="format_video_4k_title">جودة عالية (4K)</string>
+    <string name="format_video_big_screen_desc">تفاصيل عالية للشاشات الكبيرة</string>
+
+    <string name="subtitles_cc">الترجمة / CC</string>
+    <string name="subtitles_auto_generated">%1$s (تلقائية)</string>
+    <string name="subtitles_auto_translate">ترجمة تلقائية</string>
+    <string name="subtitles_none_available">لا توجد ترجمات متاحة لهذا الفيديو</string>
+    <string name="subtitles_selected_count">تم تحديد %1$d</string>
+    <string name="cd_subtitles_selected">محدد</string>
+    <string name="downloading_progress_format">%1$d%%</string>
+
+    <!-- Part 4: Playlist download -->
+    <string name="playlist_download_title">تنزيل قائمة التشغيل</string>
+    <string name="playlist_select_all">تحديد الكل</string>
+    <string name="playlist_download_count">تنزيل (%1$d)</string>
+    <string name="playlist_empty_title">لم يتم العثور على فيديوهات في قائمة التشغيل</string>
+    <string name="playlist_empty_subtitle">قد تكون قائمة التشغيل خاصة أو فارغة أو غير متوفرة.</string>
+    <string name="playlist_selected_subtitle">تم تحديد %1$d فيديو</string>
+
+    <!-- Part 5: Play tab & library -->
+    <string name="play_downloading_header">قيد التنزيل (%1$d)</string>
+    <string name="play_downloaded_header">تم التنزيل</string>
+    <string name="play_select_files_title">تحديد %1$d ملف</string>
+    <string name="play_filter_all">الكل</string>
+    <string name="play_filter_music">موسيقى فقط</string>
+    <string name="play_filter_video">فيديو فقط</string>
+    <string name="play_filter_picture">صور وغيرها</string>
+    <string name="play_search_hint">ابحث في الملفات المنزلة</string>
+    <string name="play_empty_title">لا توجد تنزيلات بعد</string>
+    <string name="play_empty_subtitle">ستظهر الفيديوهات والموسيقى التي تنزلها هنا.</string>
+    <string name="play_search_empty_title">لا توجد ملفات مطابقة</string>
+    <string name="play_search_empty_subtitle">جرب كلمة بحث أو تصفية أخرى.</string>
+    <string name="play_delete_selected">حذف (%1$d)</string>
+    <string name="play_pause">إيقاف مؤقت</string>
+    <string name="play_resume">استئناف</string>
+    <string name="play_status_fetching">جارٍ جلب المعلومات…</string>
+    <string name="play_status_waiting">في قائمة الانتظار</string>
+    <string name="play_status_paused">متوقف مؤقتاً</string>
+    <string name="play_status_failed">فشل</string>
+    <string name="play_cc_badge">CC</string>
+    <string name="play_action_lock_vault">قفل في الخزنة</string>
+    <string name="play_action_convert_audio">تحويل إلى صوت</string>
+    <string name="play_action_converting_audio">جارٍ التحويل إلى صوت…</string>
+    <string name="play_action_share">مشاركة</string>
+    <string name="play_action_delete_file">حذف الملف</string>
+    <string name="play_rename_title">إعادة تسمية الملف</string>
+    <string name="play_rename_hint">اسم الملف</string>
+    <string name="play_save">حفظ</string>
+    <string name="play_moved_to_trash">تم النقل إلى سلة المهملات</string>
+    <string name="play_moved_items_to_trash">تم نقل %1$d عناصر إلى سلة المهملات</string>
+    <string name="play_moved_to_vault">تم القفل في الخزنة</string>
+    <string name="play_converted_to_audio">تم حفظ الصوت في المكتبة</string>
+    <string name="play_convert_audio_failed">تعذر التحويل إلى صوت</string>
+    <string name="play_rename_failed">تعذر إعادة تسمية الملف</string>
+    <string name="cd_filter">تصفية</string>
+    <string name="cd_trash_mode">تحديد الملفات للحذف</string>
+    <string name="cd_more_options">المزيد من الخيارات</string>
+    <string name="cd_rename">إعادة تسمية</string>
+
+    <!-- Part 6: Settings tree -->
+    <string name="settings_section_download_tools">أدوات التنزيل</string>
+    <string name="settings_section_info">معلومات</string>
+    <string name="settings_download_settings">إعدادات التنزيل</string>
+    <string name="settings_notification_settings">إعدادات الإشعارات</string>
+    <string name="settings_recover_deleted">استعادة الملفات المحذوفة</string>
+    <string name="settings_vault">الخزنة</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_feedback">الملاحظات</string>
+    <string name="settings_share_app">مشاركة BetterTube</string>
+    <string name="settings_about">حول التطبيق</string>
+
+    <!-- Download settings -->
+    <string name="download_path">مسار التنزيل</string>
+    <string name="download_path_updated">تم تحديث مسار التنزيل</string>
+    <string name="max_download_tasks">الحد الأقصى لمهام التنزيل</string>
+    <string name="max_download_tasks_summary">Wi-Fi: %1$d مهام | بيانات الهاتف: %2$d مهام</string>
+    <string name="max_tasks_wifi_label">الحد الأقصى على Wi-Fi</string>
+    <string name="max_tasks_mobile_label">الحد الأقصى على بيانات الهاتف</string>
+    <string name="download_speed_limit">تحديد سرعة التنزيل</string>
+    <string name="speed_limit_unlimited">غير محدود</string>
+    <string name="speed_limit_kbps">%1$s ك.ب/ث</string>
+    <string name="speed_limit_mbps">%1$s م.ب/ث</string>
+    <string name="download_via_mobile_data">التنزيل عبر بيانات الهاتف</string>
+    <string name="download_via_mobile_data_desc">سيتم تنزيل الوسائط باستخدام بيانات الخلوي</string>
+    <string name="dialog_confirm">تطبيق</string>
+    <string name="dialog_cancel">إلغاء</string>
+    <string name="cd_decrease">إنقاص</string>
+    <string name="cd_increase">زيادة</string>
+
+    <!-- Notification settings -->
+    <string name="notifications_title">الإشعارات</string>
+    <string name="download_notifications">إشعارات التنزيل</string>
+    <string name="notification_download_progress">تقدم التنزيل</string>
+    <string name="notification_download_progress_desc">أعلمني بتقدم التنزيل</string>
+    <string name="notification_download_completed">اكتمال التنزيل</string>
+    <string name="notification_download_completed_desc">أعلمني عند اكتمال التنزيل</string>
+    <string name="notification_system_disabled_hint">إشعارات النظام محظورة حالياً لتطبيق BetterTube. قم بتفعيلها في إعدادات النظام لعرض تنبيهات التنزيل.</string>
+    <string name="notification_open_system_settings">إعدادات النظام</string>
+
+    <!-- Language -->
+    <string name="language_suggested">اللغات المقترحة</string>
+    <string name="language_all">كل اللغات</string>
+
+    <!-- Share app sheet -->
+    <string name="share_app_heading">مشاركة BetterTube</string>
+    <string name="share_app_message">جرب BetterTube — أداة تنزيل وسائط سريعة وخالية من الإعلانات: %1$s</string>
+    <string name="share_target_copy_link">نسخ الرابط</string>
+    <string name="share_target_whatsapp">واتساب</string>
+    <string name="share_target_email">البريد</string>
+    <string name="share_target_messages">الرسائل</string>
+    <string name="share_target_apk">APK</string>
+    <string name="share_target_more">المزيد</string>
+    <string name="share_link_copied">تم نسخ رابط المشروع</string>
+    <string name="share_apk_chooser_title">مشاركة ملف BetterTube APK</string>
+    <string name="share_apk_failed">تعذر تجهيز ملف APK للمشاركة</string>
+
+    <!-- Send feedback -->
+    <string name="send_feedback_title">إرسال ملاحظات</string>
+    <string name="feedback_details_label">التفاصيل</string>
+    <string name="feedback_details_hint">أخبرنا المزيد عن أسئلتك أو اقتراحاتك.</string>
+    <string name="feedback_char_counter">%1$d/1000</string>
+    <string name="feedback_contact_label">بيانات التواصل</string>
+    <string name="feedback_contact_hint">رقم واتساب أو بريد إلكتروني</string>
+    <string name="feedback_media_label">الصور والفيديوهات (%1$d/9)</string>
+    <string name="feedback_send">إرسال</string>
+    <string name="feedback_mail_cd">إرسال الملاحظات عبر البريد</string>
+    <string name="feedback_add_media_cd">إضافة صورة أو فيديو</string>
+    <string name="feedback_remove_media_cd">إزالة المرفق</string>
+    <string name="feedback_email_subject">ملاحظات BetterTube (إصدار %1$s)</string>
+    <string name="feedback_chooser_title">إرسال ملاحظات</string>
+    <string name="feedback_opened_github">لا يوجد تطبيق بريد — تم فتح نموذج بلاغ GitHub بدلاً منه</string>
+    <string name="feedback_open_failed">تعذر فتح البريد أو المتصفح</string>
+    <string name="feedback_or_github">أو أرسل مشكلة عبر GitHub</string>
+
+    <!-- About -->
+    <string name="about_title">حول التطبيق</string>
+    <string name="about_version_format">الإصدار %1$s (%2$d)</string>
+    <string name="about_check_for_updates">التحقق من التحديثات</string>
+    <string name="about_checking_updates">جارٍ التحقق…</string>
+    <string name="about_up_to_date">محدّث لآخر إصدار</string>
+    <string name="about_update_available">يتوفر تحديث: %1$s</string>
+    <string name="about_update_check_failed">انقر لإعادة المحاولة</string>
+    <string name="about_update_dialog_title">يتوفر إصدار جديد</string>
+    <string name="about_open_release">فتح الإصدار</string>
+    <string name="about_ytdlp_version">إصدار yt-dlp</string>
+    <string name="about_update_ytdlp">تحديث yt-dlp</string>
+    <string name="about_updating_ytdlp">جارٍ التحديث…</string>
+    <string name="about_ytdlp_updated">تم تحديث yt-dlp</string>
+    <string name="about_ytdlp_already_up_to_date">yt-dlp محدّث بالفعل</string>
+    <string name="about_ytdlp_update_failed">تعذر تحديث yt-dlp</string>
+    <string name="about_policies_and_guidelines">السياسات والإرشادات</string>
+    <string name="about_credits">الحقوق والتراخيص</string>
+    <string name="about_copyright">© 2026 BetterTube • GPLv3</string>
+
+    <string name="policies_license_heading">الرخصة (GPLv3)</string>
+    <string name="policies_license_body">تطبيق BetterTube هو برنامج حر ومفتوح المصدر مرخص بموجب رخصة GNU العمومية الإصدار 3.0 (GPLv3). يمكنك الاطلاع على الشيفرة المصدرية وتعديلها وإعادة توزيعها بموجب شروط GPLv3.</string>
+    <string name="policies_privacy_heading">بيان الخصوصية</string>
+    <string name="policies_privacy_body">لا يحتوي BetterTube على أي إعلانات أو أدوات تتبع أو تحليلات طرف ثالث. تبقى جميع سجلات التنزيل والإعدادات وملفات الارتباط والوسائط المحفوظة محلياً على جهازك ما لم تختر مشاركتها صراحةً.</string>
+    <string name="policies_view_license">عرض مستودع المشروع (GPLv3)</string>
+
+    <string name="credits_intro">بُني BetterTube باستخدام برمجيات ومكتبات مفتوحة المصدر.</string>
+    <string name="credits_seal_desc">الأساس الأولي لواجهة Material 3 لتشغيل yt-dlp على أندرويد (GPLv3)</string>
+    <string name="credits_ytdlp_desc">أداة سطر الأوامر لاستخراج الصوت والفيديو (The Unlicense)</string>
+    <string name="credits_youtubedl_android_desc">مكتبة تغليف yt-dlp وحزم التنفيذ لأندرويد (GPLv3)</string>
+    <string name="credits_ffmpeg_desc">مجموعة أدوات دمج وتحويل الصوت والفيديو (LGPL / GPL)</string>
+    <string name="credits_aria2_desc">مسرّع تنزيل متعدد الاتصالات (GPLv2)</string>
+    <string name="credits_jetpack_desc">Android Jetpack Compose وRoom وNavigation وMaterial 3 (Apache 2.0)</string>
+    <string name="credits_networking_desc">OkHttp وCoil وKoin وKotlinx Serialization وMMKV (Apache 2.0 / BSD)</string>
+    <string name="about_update_dialog_release_notes">ملاحظات الإصدار</string>
+    <string name="about_update_dialog_default_notes">الإصدار %1$s متاح على إصدارات GitHub.</string>
+
+    <!-- Part 7: Vault -->
+    <string name="vault_title">الخزنة</string>
+    <string name="vault_enter_password">أدخل كلمة المرور</string>
+    <string name="vault_create_pin">أنشئ رمز PIN من 4 أرقام</string>
+    <string name="vault_confirm_pin">تأكيد رمز PIN</string>
+    <string name="vault_change_pin_prompt">أدخل رمز PIN جديداً من 4 أرقام</string>
+    <string name="vault_confirm_new_pin">تأكيد رمز PIN الجديد</string>
+    <string name="vault_pin_mismatch">الرمزان غير متطابقين. حاول مرة أخرى.</string>
+    <string name="vault_pin_incorrect">رمز PIN غير صحيح. حاول مرة أخرى.</string>
+    <string name="vault_pin_saved">تم تعيين رمز PIN للخزنة</string>
+    <string name="vault_pin_updated">تم تحديث رمز PIN للخزنة</string>
+    <string name="vault_forgot_pin">هل نسيت كلمة المرور؟</string>
+    <string name="vault_reset_pin_title">إعادة تعيين كلمة مرور الخزنة</string>
+    <string name="vault_reset_pin_desc">أدخل بريد الأمان لإعادة تعيين رمز PIN الخاص بالخزنة.</string>
+    <string name="vault_reset_pin_confirm">تحقق</string>
+    <string name="vault_use_biometric">استخدام البصمة</string>
+    <string name="vault_biometric_title">فتح الخزنة</string>
+    <string name="vault_biometric_subtitle">تحقق من هويتك للوصول إلى الملفات الخاصة</string>
+    <string name="vault_biometric_negative">استخدام PIN</string>
+    <string name="vault_cd_lock_now">قفل الخزنة الآن</string>
+    <string name="vault_cd_backspace">حذف</string>
+    <string name="vault_tab_video">فيديو %1$d</string>
+    <string name="vault_tab_music">موسيقى %1$d</string>
+    <string name="vault_tab_photo">صور %1$d</string>
+    <string name="vault_empty_title">احفظ ملفاتك الخاصة هنا</string>
+    <string name="vault_empty_subtitle">الملفات في الخزنة لن تظهر في تبويب التشغيل</string>
+    <string name="vault_fab_lock">قفل</string>
+    <string name="vault_pick_video">فيديو</string>
+    <string name="vault_pick_music">موسيقى</string>
+    <string name="vault_pick_photo">صورة</string>
+    <string name="vault_importing_files">جارٍ قفل الملفات في الخزنة…</string>
+    <string name="vault_import_failed">تعذر قفل الملفات المحددة</string>
+    <string name="vault_action_unlock">إلغاء القفل</string>
+    <string name="vault_unlock_selected">إلغاء القفل (%1$d)</string>
+    <string name="vault_unlocked_single">تم إلغاء القفل من الخزنة</string>
+    <string name="vault_security_settings">إعدادات الأمان</string>
+    <string name="vault_password_title">كلمة مرور الخزنة</string>
+    <string name="vault_password_subtitle">مفعلة لحماية الخزنة</string>
+    <string name="vault_change_password">تغيير كلمة المرور</string>
+    <string name="vault_biometric_toggle">الفتح بالبصمة</string>
+    <string name="vault_biometric_toggle_desc">افتح الخزنة ببصمة الإصبع أو التعرف على الوجه</string>
+    <string name="vault_biometric_unavailable">لا توجد بيانات حيوية مسجلة على هذا الجهاز</string>
+    <string name="vault_security_email">بريد الأمان</string>
+    <string name="vault_security_email_unset">غير محدد</string>
+    <string name="vault_security_email_desc">بريد اختياري يُستخدم لإعادة تعيين رمز PIN إذا نسيته.</string>
+    <string name="vault_security_email_hint">you@example.com</string>
+    <string name="vault_security_email_invalid">أدخل عنوان بريد إلكتروني صالحاً</string>
+    <string name="vault_security_email_saved">تم حفظ بريد الأمان</string>
+    <string name="vault_security_email_cleared">تم مسح بريد الأمان</string>
+    <string name="vault_security_email_mismatch">البريد لا يطابق بريد الأمان المحفوظ</string>
+    <string name="vault_onboarding_title">مرحباً بك في الخزنة</string>
+    <string name="vault_onboarding_subtitle">احفظ فيديوهاتك وموسيقاك وصورك الخاصة في مساحة آمنة، مخفية عن تبويب التشغيل ومعرض الجهاز.</string>
+    <string name="vault_onboarding_step_pin_title">1. تعيين رمز PIN من 4 أرقام</string>
+    <string name="vault_onboarding_step_pin_desc">أنشئ رمز مرور (أو فعّل البصمة) لحماية خزنتك.</string>
+    <string name="vault_onboarding_step_email_title">2. إضافة بريد الأمان</string>
+    <string name="vault_onboarding_step_email_desc">أضف بريداً للاسترداد حتى تتمكن من إعادة تعيين الرمز إذا نسيته.</string>
+    <string name="vault_onboarding_get_started">ابدأ الآن</string>
+    <string name="vault_onboarding_step_1_label">الخطوة 1 من 2</string>
+    <string name="vault_onboarding_step_2_label">الخطوة 2 من 2</string>
+    <string name="vault_onboarding_email_title">تعيين بريد الأمان</string>
+    <string name="vault_onboarding_email_subtitle">أضف بريداً للاسترداد حتى تتمكن من إعادة تعيين رمز PIN للخزنة في أي وقت إذا نسيته.</string>
+    <string name="vault_onboarding_save_continue">حفظ ومتابعة</string>
+    <string name="vault_onboarding_skip">تخطي الآن</string>
+
+    <plurals name="vault_locked_items_count">
+        <item quantity="zero">تم قفل %1$d ملف في الخزنة</item>
+        <item quantity="one">تم قفل ملف واحد (%1$d) في الخزنة</item>
+        <item quantity="two">تم قفل ملفين (%1$d) في الخزنة</item>
+        <item quantity="few">تم قفل %1$d ملفات في الخزنة</item>
+        <item quantity="many">تم قفل %1$d ملفاً في الخزنة</item>
+        <item quantity="other">تم قفل %1$d ملف في الخزنة</item>
+    </plurals>
+    <plurals name="vault_unlocked_items_count">
+        <item quantity="zero">تم إلغاء قفل %1$d ملف من الخزنة</item>
+        <item quantity="one">تم إلغاء قفل ملف واحد (%1$d) من الخزنة</item>
+        <item quantity="two">تم إلغاء قفل ملفين (%1$d) من الخزنة</item>
+        <item quantity="few">تم إلغاء قفل %1$d ملفات من الخزنة</item>
+        <item quantity="many">تم إلغاء قفل %1$d ملفاً من الخزنة</item>
+        <item quantity="other">تم إلغاء قفل %1$d ملف من الخزنة</item>
+    </plurals>
+
+    <!-- Part 7: Recover deleted files -->
+    <string name="recover_tab_all">الكل</string>
+    <string name="recover_tab_video">فيديو</string>
+    <string name="recover_tab_audio">صوت</string>
+    <string name="recover_tab_photo">صور</string>
+    <string name="recover_tab_other">أخرى</string>
+    <string name="recover_footer_notice">سيتم حذف الملفات نهائياً بعد 30 يوماً.</string>
+    <string name="recover_action_delete">حذف</string>
+    <string name="recover_action_recover">استعادة</string>
+    <string name="recover_empty_title">لا توجد ملفات محذوفة</string>
+    <string name="recover_empty_subtitle">تبقى الملفات المحذوفة هنا لمدة 30 يوماً قبل إزالتها نهائياً.</string>
+    <string name="recover_confirm_delete_title">حذف نهائي؟</string>
+    <string name="recover_confirm_delete_body">ستُزال الملفات المحددة نهائياً من جهازك ولن يمكن استعادتها.</string>
+
+    <plurals name="recover_days_badge">
+        <item quantity="zero">%1$d يوم</item>
+        <item quantity="one">يوم واحد</item>
+        <item quantity="two">يومان</item>
+        <item quantity="few">%1$d أيام</item>
+        <item quantity="many">%1$d يوماً</item>
+        <item quantity="other">%1$d يوم</item>
+    </plurals>
+    <plurals name="recover_restored_count">
+        <item quantity="zero">تمت استعادة %1$d ملف</item>
+        <item quantity="one">تمت استعادة ملف واحد (%1$d)</item>
+        <item quantity="two">تمت استعادة ملفين (%1$d)</item>
+        <item quantity="few">تمت استعادة %1$d ملفات</item>
+        <item quantity="many">تمت استعادة %1$d ملفاً</item>
+        <item quantity="other">تمت استعادة %1$d ملف</item>
+    </plurals>
+    <plurals name="recover_deleted_permanently_count">
+        <item quantity="zero">تم حذف %1$d ملف نهائياً</item>
+        <item quantity="one">تم حذف ملف واحد (%1$d) نهائياً</item>
+        <item quantity="two">تم حذف ملفين (%1$d) نهائياً</item>
+        <item quantity="few">تم حذف %1$d ملفات نهائياً</item>
+        <item quantity="many">تم حذف %1$d ملفاً نهائياً</item>
+        <item quantity="other">تم حذف %1$d ملف نهائياً</item>
+    </plurals>
+
+    <!-- Part 8: Account & YouTube library -->
+    <string name="account_title">الحساب</string>
+    <string name="account_sign_in">تسجيل الدخول</string>
+    <string name="account_not_signed_in">غير مسجل الدخول</string>
+    <string name="account_default_display_name">حساب YouTube</string>
+    <string name="account_signin_prompt">سجل الدخول بملفات تعريف الارتباط للوصول إلى الاشتراكات والسجل وقوائم التشغيل والمشاهدة لاحقاً.</string>
+    <string name="account_youtube_library">مكتبة YouTube</string>
+    <string name="account_library_history">السجل</string>
+    <string name="account_library_playlists">قوائم التشغيل</string>
+    <string name="account_library_watch_later">المشاهدة لاحقاً</string>
+    <string name="account_restricted_mode">الوضع المقيد</string>
+    <string name="account_restricted_mode_desc">يساعد ذلك في إخفاء الفيديوهات التي قد تحتوي على محتوى للبالغين. لا يوجد فلتر دقيق بنسبة 100%.</string>
+    <string name="account_switch_account">تبديل الحساب</string>
+    <string name="account_sign_out">تسجيل الخروج</string>
+    <string name="account_sign_out_confirm_title">تسجيل الخروج؟</string>
+    <string name="account_sign_out_confirm_body">سيتم مسح ملفات تعريف ارتباط جلسة YouTube من هذا الجهاز.</string>
+    <string name="account_signin_webview_title">تسجيل الدخول إلى YouTube</string>
+    <string name="account_signin_cookie_hint">سجل الدخول لتصدير ملفات الجلسة إلى yt-dlp</string>
+    <string name="account_signin_ready_hint">تم اكتشاف جلسة YouTube — اضغط تم</string>
+    <string name="account_signin_done">تم</string>
+    <string name="account_signed_in_toast">تم تسجيل الدخول إلى YouTube</string>
+    <string name="account_signed_out_toast">تم تسجيل الخروج</string>
+    <string name="account_signin_failed">تعذر إكمال تسجيل الدخول</string>
+    <string name="account_no_cookies_found">لم يتم العثور على ملفات جلسة YouTube بعد. أكمل تسجيل الدخول قبل الضغط على تم.</string>
+    <string name="account_library_error">تعذر تحميل عناصر مكتبة YouTube</string>
+    <string name="account_feed_unavailable_title">تعذر تحميل الخلاصة</string>
+    <string name="cd_account_avatar">صورة الحساب</string>
+
+    <!-- Part 9: Browser, sniffer & broken site -->
+    <string name="search_open_browser">فتح في المتصفح</string>
+    <string name="how_to_browse_in_app">تصفح داخل BetterTube</string>
+    <string name="browser_address_hint">أدخل عنوان موقع أو ابحث</string>
+    <string name="browser_cd_back">رجوع</string>
+    <string name="browser_cd_forward">إلى الأمام</string>
+    <string name="browser_cd_reload">إعادة تحميل</string>
+    <string name="browser_cd_stop">إيقاف التحميل</string>
+    <string name="browser_cd_detected_media">الوسائط المكتشفة (%1$d)</string>
+    <string name="browser_media_sheet_title">الوسائط المكتشفة</string>
+    <string name="browser_media_sheet_empty">لم يتم اكتشاف وسائط قابلة للتنزيل في هذه الصفحة بعد. شغّل الفيديو أو الصوت ثم اضغط هنا مجدداً.</string>
+    <string name="browser_media_protected_notice">هذه الوسائط محمية ولا يمكن تنزيلها.</string>
+    <string name="browser_media_protected_badge">محمي بـ DRM</string>
+    <string name="browser_media_direct_download">تنزيل مباشر</string>
+    <string name="browser_media_choose_quality">الجودة</string>
+    <string name="browser_media_unknown_size">حجم غير معروف</string>
+    <string name="extraction_error_title">تعذر استخراج الوسائط</string>
+    <string name="extraction_error_host">الموقع: %1$s</string>
+    <string name="report_broken_site">الإبلاغ عن موقع معطل</string>
+    <string name="report_broken_site_open_failed">لم يتم العثور على متصفح لفتح بلاغ GitHub</string>
+</resources>

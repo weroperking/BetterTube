@@ -1,0 +1,472 @@
+package com.bettertube.app.ui.page.settings
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.bettertube.app.App
+import com.bettertube.app.R
+import com.bettertube.app.ui.components.RadioRow
+import com.bettertube.app.ui.components.ToggleRow
+import com.bettertube.app.ui.theme.BetterTubeTheme
+import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.DOWNLOAD_TREE_URI
+import com.bettertube.app.util.PreferenceUtil
+import com.bettertube.app.util.PreferenceUtil.getString
+
+private data class SpeedLimitPreset(
+    val rateLimitEnabled: Boolean,
+    val maxRateKbps: String,
+    val testTag: String,
+)
+
+private val speedLimitPresets =
+    listOf(
+        SpeedLimitPreset(false, "1000", "speed_limit_unlimited"),
+        SpeedLimitPreset(true, "512", "speed_limit_512k"),
+        SpeedLimitPreset(true, "1024", "speed_limit_1m"),
+        SpeedLimitPreset(true, "2048", "speed_limit_2m"),
+        SpeedLimitPreset(true, "5120", "speed_limit_5m"),
+        SpeedLimitPreset(true, "10240", "speed_limit_10m"),
+    )
+
+@Composable
+fun DownloadSettingsScreen(
+    appSettings: PreferenceUtil.AppSettings,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var showMaxTasksDialog by rememberSaveable { mutableStateOf(false) }
+    var showSpeedLimitDialog by rememberSaveable { mutableStateOf(false) }
+
+    val folderUpdatedText = stringResource(R.string.download_path_updated)
+    val folderPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract =
+                object : ActivityResultContracts.OpenDocumentTree() {
+                    override fun createIntent(context: Context, input: Uri?): Intent {
+                        return super.createIntent(context, input).apply {
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                            )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && input != null) {
+                                putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
+                            }
+                        }
+                    }
+                }
+        ) { uri ->
+            if (uri != null) {
+                App.updateDownloadFolder(uri)
+                Toast.makeText(context, folderUpdatedText, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    val currentPath =
+        appSettings.downloadPathDisplay.ifBlank { App.videoDownloadDir }
+
+    val speedLimitSummary = formatSpeedLimitLabel(appSettings.rateLimit, appSettings.maxRate)
+
+    Column(modifier = modifier.fillMaxSize()) {
+        SettingsTopBar(
+            title = stringResource(R.string.settings_download_settings),
+            onNavigateBack = onNavigateBack,
+            backTestTag = "download_settings_back_button",
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().weight(1f),
+            contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
+            item {
+                DownloadSettingDetailRow(
+                    title = stringResource(R.string.download_path),
+                    subtitle = currentPath,
+                    onClick = {
+                        val initialUri =
+                            DOWNLOAD_TREE_URI.getString().takeIf { it.isNotBlank() }?.let(Uri::parse)
+                        folderPickerLauncher.launch(initialUri)
+                    },
+                    testTag = "download_path_row",
+                )
+            }
+            item {
+                DownloadSettingDetailRow(
+                    title = stringResource(R.string.max_download_tasks),
+                    subtitle =
+                        stringResource(
+                            R.string.max_download_tasks_summary,
+                            appSettings.maxWifiTasks,
+                            appSettings.maxMobileTasks,
+                        ),
+                    onClick = { showMaxTasksDialog = true },
+                    testTag = "max_download_tasks_row",
+                )
+            }
+            item {
+                DownloadSettingDetailRow(
+                    title = stringResource(R.string.download_speed_limit),
+                    subtitle = speedLimitSummary,
+                    onClick = { showSpeedLimitDialog = true },
+                    testTag = "download_speed_limit_row",
+                )
+            }
+            item {
+                ToggleRow(
+                    title = stringResource(R.string.download_via_mobile_data),
+                    subtitle = stringResource(R.string.download_via_mobile_data_desc),
+                    checked = appSettings.cellularDownload,
+                    onCheckedChange = { PreferenceUtil.modifyCellularDownload(it) },
+                    testTag = "download_mobile_data_toggle",
+                )
+            }
+        }
+    }
+
+    if (showMaxTasksDialog) {
+        MaxDownloadTasksDialog(
+            initialWifi = appSettings.maxWifiTasks,
+            initialMobile = appSettings.maxMobileTasks,
+            onDismiss = { showMaxTasksDialog = false },
+            onConfirm = { wifi, mobile ->
+                PreferenceUtil.modifyMaxDownloadTasks(wifiTasks = wifi, mobileTasks = mobile)
+                showMaxTasksDialog = false
+            },
+        )
+    }
+
+    if (showSpeedLimitDialog) {
+        SpeedLimitDialog(
+            rateLimitEnabled = appSettings.rateLimit,
+            currentMaxRate = appSettings.maxRate,
+            onDismiss = { showSpeedLimitDialog = false },
+            onSelect = { enabled, maxRate ->
+                PreferenceUtil.modifySpeedLimit(enabled = enabled, maxRateKbps = maxRate)
+                showSpeedLimitDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun DownloadSettingDetailRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = stringResource(R.string.cd_chevron_right),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun MaxDownloadTasksDialog(
+    initialWifi: Int,
+    initialMobile: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (wifi: Int, mobile: Int) -> Unit,
+) {
+    var wifiCount by remember(initialWifi) { mutableIntStateOf(initialWifi.coerceIn(1, 10)) }
+    var mobileCount by remember(initialMobile) { mutableIntStateOf(initialMobile.coerceIn(1, 10)) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("max_tasks_dialog"),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResource(R.string.max_download_tasks),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                TaskStepperRow(
+                    label = stringResource(R.string.max_tasks_wifi_label),
+                    value = wifiCount,
+                    onDecrease = { if (wifiCount > 1) wifiCount-- },
+                    onIncrease = { if (wifiCount < 10) wifiCount++ },
+                    testTagPrefix = "wifi_tasks",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                TaskStepperRow(
+                    label = stringResource(R.string.max_tasks_mobile_label),
+                    value = mobileCount,
+                    onDecrease = { if (mobileCount > 1) mobileCount-- },
+                    onIncrease = { if (mobileCount < 10) mobileCount++ },
+                    testTagPrefix = "mobile_tasks",
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(50),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        modifier =
+                            Modifier.weight(1f).heightIn(min = 48.dp).testTag("max_tasks_cancel"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dialog_cancel),
+                            style =
+                                MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                        )
+                    }
+                    Button(
+                        onClick = { onConfirm(wifiCount, mobileCount) },
+                        shape = RoundedCornerShape(50),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.betterTubeColors.accent,
+                                contentColor = MaterialTheme.betterTubeColors.onAccent,
+                            ),
+                        modifier =
+                            Modifier.weight(1f).heightIn(min = 48.dp).testTag("max_tasks_confirm"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dialog_confirm),
+                            style =
+                                MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskStepperRow(
+    label: String,
+    value: Int,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    testTagPrefix: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            IconButton(
+                onClick = onDecrease,
+                enabled = value > 1,
+                modifier = Modifier.size(48.dp).testTag("${testTagPrefix}_decrease"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Remove,
+                    contentDescription = stringResource(R.string.cd_decrease),
+                    tint =
+                        if (value > 1) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                )
+            }
+        }
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(40.dp).testTag("${testTagPrefix}_value"),
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            IconButton(
+                onClick = onIncrease,
+                enabled = value < 10,
+                modifier = Modifier.size(48.dp).testTag("${testTagPrefix}_increase"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = stringResource(R.string.cd_increase),
+                    tint =
+                        if (value < 10) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedLimitDialog(
+    rateLimitEnabled: Boolean,
+    currentMaxRate: String,
+    onDismiss: () -> Unit,
+    onSelect: (enabled: Boolean, maxRate: String) -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("speed_limit_dialog"),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+        ) {
+            Column(modifier = Modifier.padding(vertical = 18.dp)) {
+                Text(
+                    text = stringResource(R.string.download_speed_limit),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+                speedLimitPresets.forEach { preset ->
+                    val selected =
+                        if (!preset.rateLimitEnabled) !rateLimitEnabled
+                        else rateLimitEnabled && currentMaxRate == preset.maxRateKbps
+                    RadioRow(
+                        title = formatSpeedLimitLabel(preset.rateLimitEnabled, preset.maxRateKbps),
+                        selected = selected,
+                        onClick = { onSelect(preset.rateLimitEnabled, preset.maxRateKbps) },
+                        testTag = preset.testTag,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatSpeedLimitLabel(rateLimitEnabled: Boolean, maxRateKbps: String): String {
+    if (!rateLimitEnabled) return stringResource(R.string.speed_limit_unlimited)
+    return when (maxRateKbps) {
+        "1024" -> stringResource(R.string.speed_limit_mbps, "1")
+        "2048" -> stringResource(R.string.speed_limit_mbps, "2")
+        "5120" -> stringResource(R.string.speed_limit_mbps, "5")
+        "10240" -> stringResource(R.string.speed_limit_mbps, "10")
+        else -> stringResource(R.string.speed_limit_kbps, maxRateKbps)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DownloadSettingsScreenPreview() {
+    BetterTubeTheme(darkTheme = true) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            DownloadSettingsScreen(
+                appSettings =
+                    PreferenceUtil.AppSettings(
+                        downloadPathDisplay = "/storage/emulated/0/Download/BetterTube",
+                        maxWifiTasks = 5,
+                        maxMobileTasks = 2,
+                        cellularDownload = true,
+                    ),
+                onNavigateBack = {},
+            )
+        }
+    }
+}

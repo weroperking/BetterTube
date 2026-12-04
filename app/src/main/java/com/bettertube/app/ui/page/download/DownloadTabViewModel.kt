@@ -1,0 +1,396 @@
+package com.bettertube.app.ui.page.download
+
+import android.content.ClipboardManager
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.bettertube.app.App
+import com.bettertube.app.R
+import com.bettertube.app.data.FeedMusicItem
+import com.bettertube.app.data.FeedRepository
+import com.bettertube.app.data.FeedVideoItem
+import com.bettertube.app.data.MusicFeedContent
+import com.bettertube.app.data.SubscribedChannel
+import com.bettertube.app.data.SubscriptionFeedContent
+import com.bettertube.app.download.DownloaderV2
+import com.bettertube.app.util.AccountAuthManager
+import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.NotificationUtil
+import com.bettertube.app.util.PlaylistResult
+import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.extractUrlFromSharedText
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface SearchUiState {
+    data object Idle : SearchUiState
+
+    data class Loading(val query: String) : SearchUiState
+
+    data class Results(val query: String, val items: List<FeedVideoItem>) : SearchUiState
+
+    data class Error(val query: String, val message: String) : SearchUiState
+}
+
+sealed interface FeedUiState<out T> {
+    data object Idle : FeedUiState<Nothing>
+
+    data object Loading : FeedUiState<Nothing>
+
+    data class Success<T>(val data: T) : FeedUiState<T>
+
+    data class Error(val message: String) : FeedUiState<Nothing>
+}
+
+sealed interface QualitySheetState {
+    data object Hidden : QualitySheetState
+
+    data class Loading(val url: String) : QualitySheetState
+
+    data class Ready(
+        val url: String,
+        val info: VideoInfo,
+        val hasPartialFormatWarning: Boolean = false,
+    ) : QualitySheetState
+
+    data class Playlist(
+        val url: String,
+        val result: PlaylistResult,
+        val selectedCount: Int = result.entries?.size ?: 0,
+    ) : QualitySheetState
+
+    data class Error(
+        val url: String,
+        val message: String,
+        val rawError: String = message,
+    ) : QualitySheetState
+}
+
+class DownloadTabViewModel(
+    private val feedRepository: FeedRepository,
+    downloader: DownloaderV2,
+) : ViewModel() {
+
+    private val qualityCoordinator = QualityPickerCoordinator(viewModelScope, downloader)
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery = _searchQuery.asStateFlow()
+
+    private val _clipboardBannerUrl = MutableStateFlow<String?>(null)
+    val clipboardBannerUrl = _clipboardBannerUrl.asStateFlow()
+
+    private val _searchState = MutableStateFlow<SearchUiState>(SearchUiState.Idle)
+    val searchState = _searchState.asStateFlow()
+
+    private val _youtubeFeedState =
+        MutableStateFlow<FeedUiState<List<FeedVideoItem>>>(FeedUiState.Idle)
+    val youtubeFeedState = _youtubeFeedState.asStateFlow()
+
+    private val _musicFeedState =
+        MutableStateFlow<FeedUiState<MusicFeedContent>>(FeedUiState.Idle)
+    val musicFeedState = _musicFeedState.asStateFlow()
+
+    private val _mixesExpanded = MutableStateFlow(false)
+    val mixesExpanded = _mixesExpanded.asStateFlow()
+
+    private val _subFeedState =
+        MutableStateFlow<FeedUiState<SubscriptionFeedContent>>(FeedUiState.Idle)
+    val subFeedState = _subFeedState.asStateFlow()
+
+    private val _selectedSubChannelId = MutableStateFlow<String?>(null)
+    val selectedSubChannelId = _selectedSubChannelId.asStateFlow()
+
+    val qualitySheetState = qualityCoordinator.qualitySheetState
+    val playlistSelectionState = qualityCoordinator.playlistSelectionState
+    val qualitySheetStep = qualityCoordinator.qualitySheetStep
+    val selectedFormat = qualityCoordinator.selectedFormat
+    val selectedSubtitleCodes = qualityCoordinator.selectedSubtitleCodes
+    val showDownloadStartedDialog = qualityCoordinator.showDownloadStartedDialog
+
+    private var dismissedClipboardUrl: String? = null
+    private var lastAutoPromptedClipboardUrl: String? = null
+    private var searchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            AccountAuthManager.accountState
+                .map { it.isSignedIn to it.restrictedModeEnabled }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    _selectedSubChannelId.value = null
+                    refreshSubFeed()
+                    refreshMusicFeed()
+                }
+        }
+    }
+
+    fun onQueryChanged(value: String) {
+        _searchQuery.value = value
+        if (value.isBlank() && _searchState.value !is SearchUiState.Idle) {
+            _searchState.value = SearchUiState.Idle
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _searchQuery.value = ""
+        _searchState.value = SearchUiState.Idle
+    }
+
+    fun submitQuery(rawInput: String = _searchQuery.value) {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return
+
+        val extractedUrl = extractSupportedUrl(trimmed)
+        if (extractedUrl != null) {
+            fetchAndOpenQualitySheet(extractedUrl)
+        } else {
+            runKeywordSearch(trimmed)
+        }
+    }
+
+    private fun runKeywordSearch(query: String) {
+        searchJob?.cancel()
+        searchJob =
+            viewModelScope.launch {
+                _searchState.value = SearchUiState.Loading(query)
+                feedRepository
+                    .searchVideos(query)
+                    .onSuccess { items ->
+                        _searchState.value = SearchUiState.Results(query = query, items = items)
+                    }
+                    .onFailure { throwable ->
+                        _searchState.value =
+                            SearchUiState.Error(
+                                query = query,
+                                message =
+                                    BrokenSiteReportUtil.formatUserFriendlyError(
+                                        App.context,
+                                        throwable.message,
+                                    ),
+                            )
+                    }
+            }
+    }
+
+    private fun readClipboardSupportedUrl(clipboard: ClipboardManager?): String? {
+        val text =
+            runCatching {
+                    val clip = clipboard?.primaryClip
+                    if (clip != null && clip.itemCount > 0) {
+                        clip.getItemAt(0).text?.toString()
+                    } else null
+                }
+                .getOrNull()
+                ?.trim()
+                ?: return null
+        return extractSupportedUrl(text)
+    }
+
+    fun checkClipboardOnResume(clipboard: ClipboardManager?) {
+        val detectedUrl = readClipboardSupportedUrl(clipboard) ?: return
+        if (detectedUrl != dismissedClipboardUrl && detectedUrl != _searchQuery.value.trim()) {
+            _clipboardBannerUrl.value = detectedUrl
+        }
+    }
+
+    fun consumeClipboardForAutoPrompt(clipboard: ClipboardManager?): String? {
+        val detectedUrl = readClipboardSupportedUrl(clipboard) ?: return null
+        if (
+            detectedUrl == lastAutoPromptedClipboardUrl ||
+                detectedUrl == dismissedClipboardUrl ||
+                detectedUrl == _searchQuery.value.trim()
+        ) {
+            return null
+        }
+        lastAutoPromptedClipboardUrl = detectedUrl
+        dismissedClipboardUrl = detectedUrl
+        _clipboardBannerUrl.value = null
+        return detectedUrl
+    }
+
+    fun dismissClipboardBanner() {
+        dismissedClipboardUrl = _clipboardBannerUrl.value
+        _clipboardBannerUrl.value = null
+    }
+
+    fun downloadFromClipboardBanner() {
+        val url = _clipboardBannerUrl.value ?: return
+        dismissedClipboardUrl = url
+        _clipboardBannerUrl.value = null
+        _searchQuery.value = url
+        fetchAndOpenQualitySheet(url)
+    }
+
+    fun ensureYouTubeLoaded() {
+        if (_youtubeFeedState.value is FeedUiState.Idle) {
+            refreshYouTubeFeed()
+        }
+    }
+
+    fun refreshYouTubeFeed() {
+        viewModelScope.launch {
+            _youtubeFeedState.value = FeedUiState.Loading
+            feedRepository
+                .youtubeFeed()
+                .onSuccess { items ->
+                    _youtubeFeedState.value = FeedUiState.Success(items)
+                    items.firstOrNull()?.let { featured ->
+                        NotificationUtil.notifyRecommendedContent(
+                            title = App.context.getString(R.string.notification_recommended_title),
+                            text = featured.title,
+                            targetUrl = featured.url,
+                        )
+                    }
+                }
+                .onFailure { th ->
+                    _youtubeFeedState.value =
+                        FeedUiState.Error(
+                            BrokenSiteReportUtil.formatUserFriendlyError(App.context, th.message)
+                        )
+                }
+        }
+    }
+
+    fun ensureMusicLoaded() {
+        if (_musicFeedState.value is FeedUiState.Idle) {
+            refreshMusicFeed()
+        }
+    }
+
+    fun refreshMusicFeed() {
+        viewModelScope.launch {
+            _musicFeedState.value = FeedUiState.Loading
+            feedRepository
+                .musicFeed()
+                .onSuccess { content ->
+                    _musicFeedState.value = FeedUiState.Success(content)
+                    val featured = content.songMixes.firstOrNull() ?: content.trendingSongs.firstOrNull()
+                    featured?.let { song ->
+                        NotificationUtil.notifyRecommendedContent(
+                            title = App.context.getString(R.string.notification_recommended_title),
+                            text = song.title,
+                            targetUrl = song.url,
+                        )
+                    }
+                }
+                .onFailure { th ->
+                    _musicFeedState.value =
+                        FeedUiState.Error(
+                            BrokenSiteReportUtil.formatUserFriendlyError(App.context, th.message)
+                        )
+                }
+        }
+    }
+
+    fun toggleMixesExpanded() {
+        _mixesExpanded.update { !it }
+    }
+
+    fun ensureSubLoaded() {
+        if (_subFeedState.value is FeedUiState.Idle) {
+            refreshSubFeed()
+        }
+    }
+
+    fun refreshSubFeed() {
+        viewModelScope.launch {
+            _subFeedState.value = FeedUiState.Loading
+            feedRepository
+                .subscriptions()
+                .onSuccess { content -> _subFeedState.value = FeedUiState.Success(content) }
+                .onFailure { th ->
+                    _subFeedState.value =
+                        FeedUiState.Error(
+                            BrokenSiteReportUtil.formatUserFriendlyError(App.context, th.message)
+                        )
+                }
+        }
+    }
+
+    fun toggleSelectedSubChannel(channel: SubscribedChannel) {
+        _selectedSubChannelId.update { current ->
+            if (current == channel.id) null else channel.id
+        }
+    }
+
+    fun openQualitySheetForVideo(item: FeedVideoItem) {
+        qualityCoordinator.fetchAndOpen(item.url, preferAudio = false)
+    }
+
+    fun openQualitySheetForSong(item: FeedMusicItem) {
+        qualityCoordinator.fetchAndOpen(item.url, preferAudio = true)
+    }
+
+    fun fetchAndOpenQualitySheet(url: String) {
+        qualityCoordinator.fetchAndOpen(url, preferAudio = false)
+    }
+
+    fun fetchAndOpenFromBrowser(
+        url: String,
+        preferAudio: Boolean,
+        headers: BrowserHeaderOverrides,
+    ) {
+        qualityCoordinator.fetchAndOpen(
+            url = url,
+            preferAudio = preferAudio,
+            headers = headers,
+        )
+    }
+
+    fun startDirectBrowserDownload(
+        mediaUrl: String,
+        title: String,
+        extension: String,
+        isAudioOnly: Boolean,
+        sizeBytes: Long?,
+        headers: BrowserHeaderOverrides,
+    ) {
+        qualityCoordinator.startDirectBrowserDownload(
+            mediaUrl = mediaUrl,
+            title = title,
+            extension = extension,
+            isAudioOnly = isAudioOnly,
+            sizeBytes = sizeBytes,
+            headers = headers,
+        )
+    }
+
+    fun selectFormatOption(option: DownloadFormatOption) {
+        qualityCoordinator.selectFormatOption(option)
+    }
+
+    fun openMoreFormats() = qualityCoordinator.openMoreFormats()
+
+    fun openSubtitles() = qualityCoordinator.openSubtitles()
+
+    fun navigateBackInSheet(): Boolean = qualityCoordinator.navigateBackInSheet()
+
+    fun toggleSubtitleLanguage(code: String) = qualityCoordinator.toggleSubtitleLanguage(code)
+
+    fun clearSelectedSubtitles() = qualityCoordinator.clearSelectedSubtitles()
+
+    fun dismissQualitySheet() = qualityCoordinator.dismissQualitySheet()
+
+    fun startSelectedDownload() = qualityCoordinator.startSelectedDownload()
+
+    fun dismissDownloadStartedDialog() = qualityCoordinator.dismissDownloadStartedDialog()
+
+    fun togglePlaylistSelectAll() = qualityCoordinator.togglePlaylistSelectAll()
+
+    fun togglePlaylistItem(playlistIndex: Int) =
+        qualityCoordinator.togglePlaylistItem(playlistIndex)
+
+    fun openPlaylistQualitySheet() = qualityCoordinator.openPlaylistQualitySheet()
+
+    fun closePlaylistScreen() = qualityCoordinator.closePlaylistScreen()
+
+    private fun extractSupportedUrl(input: String): String? =
+        extractUrlFromSharedText(input)
+}
