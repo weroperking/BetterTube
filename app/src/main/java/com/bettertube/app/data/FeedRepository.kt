@@ -134,6 +134,34 @@ class YtDlpFeedRepository : FeedRepository {
     override suspend fun youtubeFeed(): Result<List<FeedVideoItem>> =
         withContext(Dispatchers.IO) {
             App.awaitYtDlpReady()
+            if (isSignedInWithCookies()) {
+                val homeItems =
+                    DownloadUtil.fetchFlatPlaylistFeed(
+                            feedUrl = "https://www.youtube.com/",
+                            limit = 25,
+                            taskKey = "feed_youtube_home",
+                        )
+                        .getOrNull()
+                        ?.entries
+                        .orEmpty()
+                        .mapNotNull { it.toFeedVideoItem() }
+                if (homeItems.isNotEmpty()) {
+                    return@withContext Result.success(homeItems)
+                }
+                val subItems =
+                    DownloadUtil.fetchFlatPlaylistFeed(
+                            feedUrl = "https://www.youtube.com/feed/subscriptions",
+                            limit = 20,
+                            taskKey = "feed_youtube_home_subs",
+                        )
+                        .getOrNull()
+                        ?.entries
+                        .orEmpty()
+                        .mapNotNull { it.toFeedVideoItem() }
+                if (subItems.isNotEmpty()) {
+                    return@withContext Result.success(subItems)
+                }
+            }
             DownloadUtil.searchYtDlp(
                 query = "popular trending videos",
                 limit = 20,

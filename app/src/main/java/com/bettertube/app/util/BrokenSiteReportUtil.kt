@@ -88,7 +88,21 @@ object BrokenSiteReportUtil {
             (lower.contains("login") && lower.contains("required"))
     }
 
+    fun isDrmProtectedError(message: String?): Boolean {
+        if (message.isNullOrBlank()) return false
+        val lower = message.lowercase()
+        return lower.contains("[drm]") ||
+            lower.contains("known to use drm protection") ||
+            lower.contains("drm protection") ||
+            lower.contains("drm-protected") ||
+            lower.contains("drm protected") ||
+            lower.contains("widevine") ||
+            lower.contains("fairplay") ||
+            lower.contains("playready")
+    }
+
     fun shouldOfferBrowserFallback(errorMessage: String): Boolean {
+        if (isDrmProtectedError(errorMessage)) return false
         val lower = errorMessage.lowercase()
         return isAuthenticationOrCookieError(errorMessage) ||
             isImpersonationBlockedError(errorMessage) ||
@@ -123,6 +137,9 @@ object BrokenSiteReportUtil {
         }
         val lower = raw.lowercase()
         return when {
+            isDrmProtectedError(raw) -> {
+                context.getString(R.string.error_drm_protected)
+            }
             isPartialYouTubeFormatWarning(raw) && !lower.contains("error:") -> {
                 context.getString(R.string.warning_partial_formats_notice)
             }

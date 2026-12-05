@@ -65,6 +65,10 @@ sealed interface FastExtractResult {
 
     data class SingleInfo(val info: VideoInfo) : FastExtractResult
 
+    data class Playlist(val result: PlaylistResult) : FastExtractResult
+
+    data class DrmProtected(val platform: String, val url: String) : FastExtractResult
+
     data object None : FastExtractResult
 }
 
@@ -182,7 +186,7 @@ object FastMediaExtractor {
         runCatching { extendedHttpClient.dispatcher }
     }
 
-    private suspend fun raceFirstNonNull(
+    internal suspend fun raceFirstNonNull(
         vararg tasks: suspend () -> FastExtractResult?,
     ): FastExtractResult? = coroutineScope {
         if (tasks.isEmpty()) return@coroutineScope null
@@ -208,6 +212,32 @@ object FastMediaExtractor {
         null
     }
 
+    fun detectDrmProtectedPlatform(url: String): String? {
+        val clean = url.trim()
+        if (clean.isEmpty()) return null
+        val host = extractHost(clean)
+        if (host.isBlank()) return null
+        return when {
+            host == "spotify.com" ||
+                host.endsWith(".spotify.com") ||
+                host == "spotify.link" ||
+                host == "spoti.fi" -> "Spotify"
+            host == "music.apple.com" -> "Apple Music"
+            host == "tidal.com" || host.endsWith(".tidal.com") -> "Tidal"
+            host == "deezer.com" || host.endsWith(".deezer.com") || host == "dzr.page.link" -> "Deezer"
+            host.startsWith("music.amazon.") -> "Amazon Music"
+            host == "netflix.com" || host.endsWith(".netflix.com") -> "Netflix"
+            host == "disneyplus.com" || host.endsWith(".disneyplus.com") -> "Disney+"
+            host == "primevideo.com" || host.endsWith(".primevideo.com") -> "Prime Video"
+            host == "max.com" || host.endsWith(".max.com") ||
+                host == "hbomax.com" || host.endsWith(".hbomax.com") -> "Max"
+            host == "hulu.com" || host.endsWith(".hulu.com") -> "Hulu"
+            host == "peacocktv.com" || host.endsWith(".peacocktv.com") -> "Peacock"
+            host == "paramountplus.com" || host.endsWith(".paramountplus.com") -> "Paramount+"
+            else -> null
+        }
+    }
+
     fun isLikelyYouTubeUrl(url: String): Boolean {
         val host = extractHost(url)
         return host == "youtu.be" ||
@@ -217,9 +247,23 @@ object FastMediaExtractor {
 
     fun isLikelyPlaylistOrFeedUrl(url: String): Boolean {
         val lower = url.lowercase(Locale.US)
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-        val path = uri.path.orEmpty().lowercase(Locale.US)
-        if (!uri.getQueryParameter("list").isNullOrBlank()) return true
+        val host = extractHost(url)
+        val androidUri = runCatching { Uri.parse(url) }.getOrNull()
+        val javaUri = if (androidUri == null) runCatching { java.net.URI(url) }.getOrNull() else null
+        if (androidUri == null && javaUri == null) return false
+        val path = (androidUri?.path ?: javaUri?.path).orEmpty().lowercase(Locale.US)
+        val listParam =
+            runCatching { androidUri?.getQueryParameter("list") }.getOrNull()
+                ?: javaUri?.rawQuery
+                    ?.split('&')
+                    ?.firstOrNull { it.startsWith("list=", ignoreCase = true) }
+                    ?.substringAfter('=')
+        if (!listParam.isNullOrBlank()) return true
+        if ((host == "soundcloud.com" || host.endsWith(".soundcloud.com")) &&
+            (path.contains("/sets/") || path.endsWith("/sets") || path.endsWith("/albums"))
+        ) {
+            return true
+        }
         return path.contains("/playlist") ||
             path.contains("/channel/") ||
             path.startsWith("/c/") ||
@@ -231,6 +275,23 @@ object FastMediaExtractor {
             lower.contains("music.youtube.com/playlist")
     }
 
+    private fun isKnownImageGifHost(host: String): Boolean =
+        host == "giphy.com" ||
+            host.endsWith(".giphy.com") ||
+            host == "gph.is" ||
+            host == "tenor.com" ||
+            host.endsWith(".tenor.com") ||
+            host == "imgur.com" ||
+            host.endsWith(".imgur.com") ||
+            host == "unsplash.com" ||
+            host.endsWith(".unsplash.com") ||
+            host == "pexels.com" ||
+            host.endsWith(".pexels.com") ||
+            host == "deviantart.com" ||
+            host.endsWith(".deviantart.com") ||
+            host == "flickr.com" ||
+            host.endsWith(".flickr.com")
+
     suspend fun tryFastExtractBeforeYtDlp(
         url: String,
         cookieOverride: String = "",
@@ -241,7 +302,12 @@ object FastMediaExtractor {
             val cleanUrl = url.trim()
             if (cleanUrl.isEmpty()) return@withContext FastExtractResult.None
 
-            // Fast-path: direct image/GIF or direct media file URL by extension
+            // Tier 0 (<1ms): Instant local DRM gate (Spotify, Apple Music, Netflix, etc.)
+            detectDrmProtectedPlatform(cleanUrl)?.let { platform ->
+                return@withContext FastExtractResult.DrmProtected(platform = platform, url = cleanUrl)
+            }
+
+            // Tier 0 (<1ms): Direct image/GIF or direct media file URL by extension
             val pathExt = extractPathExtension(cleanUrl)
             if (pathExt in IMAGE_EXTENSIONS) {
                 val host = extractHost(cleanUrl).ifBlank { "Image" }
@@ -279,21 +345,38 @@ object FastMediaExtractor {
                 )?.let { return@withContext FastExtractResult.SingleInfo(it) }
             }
 
-            // YouTube single-video fast Innertube metadata (~250ms vs 2-3s yt-dlp cold spawn)
-            if (isLikelyYouTubeUrl(cleanUrl)) {
-                if (!isLikelyPlaylistOrFeedUrl(cleanUrl)) {
-                    extractYouTubeMetadataFast(cleanUrl)?.let {
-                        return@withContext FastExtractResult.SingleInfo(it)
-                    }
-                }
-                return@withContext FastExtractResult.None
-            }
-
             val host = extractHost(cleanUrl)
             val ua = userAgentOverride.ifBlank { DESKTOP_USER_AGENT }
             val cookies = resolveCookiesForUrl(cleanUrl, cookieOverride)
 
+            // Tier 1: Native fast Innertube path for YouTube single videos AND playlists (~250-500ms)
+            if (isLikelyYouTubeUrl(cleanUrl)) {
+                if (isLikelyPlaylistOrFeedUrl(cleanUrl)) {
+                    FastPlaylistAndAudioExtractor.extractYouTubePlaylistFast(cleanUrl, cookies)?.let {
+                        return@withContext FastExtractResult.Playlist(it)
+                    }
+                    return@withContext FastExtractResult.None
+                } else {
+                    extractYouTubeMetadataFast(cleanUrl, cookies)?.let {
+                        return@withContext FastExtractResult.SingleInfo(it)
+                    }
+                    return@withContext FastExtractResult.None
+                }
+            }
+
             return@withContext when {
+                host == "soundcloud.com" ||
+                    host.endsWith(".soundcloud.com") ||
+                    host == "snd.sc" ->
+                    FastPlaylistAndAudioExtractor.extractSoundCloudFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "facebook.com" ||
+                    host.endsWith(".facebook.com") ||
+                    host == "fb.watch" ||
+                    host == "fb.com" ||
+                    host.endsWith(".fb.com") ->
+                    FastSocialExtractors.extractFacebookFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
                 host == "bsky.app" || host.endsWith(".bsky.app") ->
                     extractBluesky(cleanUrl) ?: FastExtractResult.None
                 host == "pin.it" || host.contains("pinterest.") ->
@@ -304,14 +387,121 @@ object FastMediaExtractor {
                         ?: FastExtractResult.None
                 host == "tiktok.com" || host.endsWith(".tiktok.com") ->
                     extractTikTokFast(cleanUrl, cookieOverride) ?: FastExtractResult.None
-                host.endsWith("instagram.com") || host.endsWith("threads.net") || host.endsWith("threads.com") ->
+                host == "instagr.am" ||
+                    host.endsWith("instagram.com") ||
+                    host.endsWith("threads.net") ||
+                    host.endsWith("threads.com") ->
                     extractInstagramOrThreads(cleanUrl, ua, cookies, allowVideoFallback = true)
                         ?: FastExtractResult.None
                 host == "redd.it" || host == "reddit.com" || host.endsWith(".reddit.com") ->
                     extractRedditFast(cleanUrl, ua, cookies) ?: FastExtractResult.None
-                else -> FastExtractResult.None
+                isKnownImageGifHost(host) ->
+                    extractGenericWebMedia(
+                        url = cleanUrl,
+                        userAgent = ua,
+                        cookieHeader = cookies,
+                        referer = refererOverride.ifBlank { cleanUrl },
+                    ) ?: FastExtractResult.None
+                else ->
+                    classifyAndFastExtractUnknownUrl(
+                        url = cleanUrl,
+                        userAgent = ua,
+                        cookieHeader = cookies,
+                        referer = refererOverride.ifBlank { cleanUrl },
+                    ) ?: FastExtractResult.None
             }
         }
+
+    /**
+     * Lightweight HEAD pre-classifier for unknown URLs without file extensions:
+     * resolves direct image, video, or audio streams immediately before booting Python yt-dlp.
+     */
+    private fun classifyAndFastExtractUnknownUrl(
+        url: String,
+        userAgent: String,
+        cookieHeader: String,
+        referer: String,
+    ): FastExtractResult? =
+        runCatching {
+            val req =
+                Request.Builder()
+                    .url(url)
+                    .head()
+                    .header("User-Agent", userAgent)
+                    .apply {
+                        if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader)
+                        if (referer.isNotBlank()) header("Referer", referer)
+                    }
+                    .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val finalUrl = resp.request.url.toString()
+                val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+                val host = extractHost(finalUrl).ifBlank { "Web" }
+                when {
+                    contentType.startsWith("image/") -> {
+                        val ext =
+                            contentType.substringAfter("image/").substringBefore(';').trim().let {
+                                if (it == "jpeg") "jpg" else it.ifBlank { guessImageExtFromUrl(finalUrl, "jpg") }
+                            }
+                        FastExtractResult.Gallery(
+                            MediaGalleryResult(
+                                sourceUrl = finalUrl,
+                                title = deriveFileTitle(finalUrl, host),
+                                author = host,
+                                extractorKey = host,
+                                items =
+                                    listOf(
+                                        GalleryMediaItem(
+                                            id = "0",
+                                            mediaUrl = finalUrl,
+                                            thumbnailUrl = finalUrl,
+                                            fileExtension = ext,
+                                            isGif = ext == "gif",
+                                            refererUrl = referer,
+                                            cookieHeader = cookieHeader,
+                                            userAgent = userAgent,
+                                        )
+                                    ),
+                            )
+                        )
+                    }
+                    contentType.startsWith("video/") || contentType.startsWith("audio/") -> {
+                        val isAudio = contentType.startsWith("audio/")
+                        val ext =
+                            contentType.substringAfter('/').substringBefore(';').trim().ifBlank {
+                                if (isAudio) "mp3" else "mp4"
+                            }
+                        val contentLength = resp.header("Content-Length")?.toDoubleOrNull()
+                        FastExtractResult.SingleInfo(
+                            VideoInfo(
+                                id = finalUrl.hashCode().toUInt().toString(16),
+                                title = deriveFileTitle(finalUrl, host),
+                                originalUrl = finalUrl,
+                                webpageUrl = finalUrl,
+                                extractorKey = host,
+                                ext = ext,
+                                fileSize = contentLength,
+                                vcodec = if (isAudio) "none" else "avc1",
+                                acodec = "mp4a",
+                                formats =
+                                    listOf(
+                                        Format(
+                                            formatId = "direct",
+                                            ext = ext,
+                                            url = finalUrl,
+                                            fileSize = contentLength,
+                                            vcodec = if (isAudio) "none" else "avc1",
+                                            acodec = "mp4a",
+                                        )
+                                    ),
+                            )
+                        )
+                    }
+                    else -> null
+                }
+            }
+        }.getOrNull()
 
     fun isDedicatedSocialFastHost(url: String): Boolean {
         val host = extractHost(url)
@@ -325,9 +515,15 @@ object FastMediaExtractor {
             host.endsWith(".twitter.com") ||
             host == "tiktok.com" ||
             host.endsWith(".tiktok.com") ||
+            host == "instagr.am" ||
             host.endsWith("instagram.com") ||
             host.endsWith("threads.net") ||
             host.endsWith("threads.com") ||
+            host == "facebook.com" ||
+            host.endsWith(".facebook.com") ||
+            host == "fb.watch" ||
+            host == "fb.com" ||
+            host.endsWith(".fb.com") ||
             host == "redd.it" ||
             host == "reddit.com" ||
             host.endsWith(".reddit.com")
@@ -343,7 +539,6 @@ object FastMediaExtractor {
             val cleanUrl = url.trim()
             if (cleanUrl.isEmpty()) return@withContext FastExtractResult.None
 
-            val host = extractHost(cleanUrl)
             val ua = userAgentOverride.ifBlank { DESKTOP_USER_AGENT }
             val cookies = resolveCookiesForUrl(cleanUrl, cookieOverride)
 
@@ -723,7 +918,7 @@ object FastMediaExtractor {
                     uploader = author,
                     thumbnail = thumb,
                     duration = duration,
-                    originalUrl = primaryVideo,
+                    originalUrl = url,
                     webpageUrl = url,
                     extractorKey = "TikTok",
                     ext = "mp4",
@@ -772,14 +967,14 @@ object FastMediaExtractor {
             val discoveredImages = LinkedHashSet<String>()
             var title = extractMetaContent(html, "og:title") ?: "Pinterest Pin"
             var author = "Pinterest"
-            var hasVideoStream = false
-            var videoStreamUrl: String? = null
+            var rootObj: JSONObject? = null
 
             if (pwsJson != null) {
                 runCatching {
-                    val rootObj = JSONObject(pwsJson)
+                    val parsedRoot = JSONObject(pwsJson)
+                    rootObj = parsedRoot
                     val pinsObj =
-                        rootObj.optJSONObject("props")
+                        parsedRoot.optJSONObject("props")
                             ?.optJSONObject("initialReduxState")
                             ?.optJSONObject("pins")
                     if (pinsObj != null && pinsObj.length() > 0) {
@@ -790,11 +985,6 @@ object FastMediaExtractor {
                             pin.optJSONObject("pinner")?.optString("username")
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { author = it }
-                            val videosObj = pin.optJSONObject("videos")?.optJSONObject("video_list")
-                            if (videosObj != null && videosObj.length() > 0) {
-                                hasVideoStream = true
-                                videoStreamUrl = pickBestPinterestVideoUrl(videosObj)
-                            }
                             val imagesObj = pin.optJSONObject("images")
                             val origUrl =
                                 imagesObj?.optJSONObject("orig")?.optString("url")
@@ -808,18 +998,22 @@ object FastMediaExtractor {
                 }
             }
 
-            if (hasVideoStream && !allowVideoFallback) {
+            // Always inspect videos (regular video pins, story_pin_data, v.pinimg.com, og:video)
+            // BEFORE concluding it's an image pin (fixes #15).
+            val discoveredVideos = FastSocialExtractors.extractPinterestVideoUrlsDeep(rootObj, html)
+            if (discoveredVideos.isNotEmpty() && !allowVideoFallback) {
                 return null
             }
 
-            if (hasVideoStream && allowVideoFallback && !videoStreamUrl.isNullOrBlank()) {
+            if (discoveredVideos.size == 1 && allowVideoFallback) {
+                val videoStreamUrl = discoveredVideos.first()
                 return FastExtractResult.SingleInfo(
                     VideoInfo(
                         id = finalUrl.hashCode().toUInt().toString(16),
                         title = title,
                         uploader = author,
                         thumbnail = discoveredImages.firstOrNull(),
-                        originalUrl = videoStreamUrl,
+                        originalUrl = finalUrl,
                         webpageUrl = finalUrl,
                         extractorKey = "Pinterest",
                         ext = "mp4",
@@ -835,6 +1029,31 @@ object FastMediaExtractor {
                                     acodec = "mp4a",
                                 )
                             ),
+                    )
+                )
+            }
+
+            if (discoveredVideos.size > 1 && allowVideoFallback) {
+                val galleryItems =
+                    discoveredVideos.mapIndexed { idx, vidUrl ->
+                        GalleryMediaItem(
+                            id = idx.toString(),
+                            mediaUrl = vidUrl,
+                            thumbnailUrl = discoveredImages.firstOrNull() ?: vidUrl,
+                            fileExtension = "mp4",
+                            isVideo = true,
+                            refererUrl = finalUrl,
+                            cookieHeader = cookieHeader,
+                            userAgent = userAgent,
+                        )
+                    }
+                return FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = finalUrl,
+                        title = title,
+                        author = author,
+                        extractorKey = "Pinterest",
+                        items = galleryItems,
                     )
                 )
             }
@@ -1110,7 +1329,7 @@ object FastMediaExtractor {
                         title = title,
                         uploader = author,
                         thumbnail = bestVideoThumb,
-                        originalUrl = bestVideoUrl,
+                        originalUrl = url,
                         webpageUrl = url,
                         extractorKey = "Twitter",
                         ext = "mp4",
@@ -1126,6 +1345,21 @@ object FastMediaExtractor {
                                     acodec = "mp4a",
                                 )
                             ),
+                    )
+                )
+            }
+
+            if (hasPureVideo && items.isNotEmpty() && bestVideoUrl != null) {
+                items.add(
+                    GalleryMediaItem(
+                        id = items.size.toString(),
+                        mediaUrl = bestVideoUrl,
+                        thumbnailUrl = bestVideoThumb ?: bestVideoUrl,
+                        fileExtension = "mp4",
+                        isVideo = true,
+                        refererUrl = url,
+                        cookieHeader = cookieHeader,
+                        userAgent = userAgent,
                     )
                 )
             }
@@ -1161,6 +1395,7 @@ object FastMediaExtractor {
         if (!isThreads && shortcode != null) {
             return raceFirstNonNull(
                 { extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback) },
+                { FastSocialExtractors.extractInstagramViaApiA1(url, cleanUrl, shortcode, cookieHeader, allowVideoFallback) },
                 { extractInstagramViaGraphQL(url, shortcode, cookieHeader, allowVideoFallback) },
             )
         }
@@ -1282,7 +1517,7 @@ object FastMediaExtractor {
                                 title = title,
                                 uploader = owner,
                                 thumbnail = displayUrl,
-                                originalUrl = videoUrl,
+                                originalUrl = sourceUrl,
                                 webpageUrl = sourceUrl,
                                 extractorKey = "Instagram",
                                 ext = "mp4",
@@ -1417,7 +1652,7 @@ object FastMediaExtractor {
                     VideoInfo(
                         id = cleanUrl.hashCode().toUInt().toString(16),
                         title = extractMetaContent(html, "og:title") ?: "Instagram Video",
-                        originalUrl = vidUrl,
+                        originalUrl = url,
                         webpageUrl = url,
                         extractorKey = if (isThreads) "Threads" else "Instagram",
                         ext = "mp4",
@@ -1624,7 +1859,7 @@ object FastMediaExtractor {
                     title = title,
                     uploader = owner,
                     thumbnail = displayUrl,
-                    originalUrl = videoUrl,
+                    originalUrl = sourceUrl,
                     webpageUrl = sourceUrl,
                     extractorKey = "Instagram",
                     ext = "mp4",
@@ -2344,14 +2579,14 @@ object FastMediaExtractor {
             }
         }.getOrNull()
 
-    private fun fetchTextOnly(
+    internal fun fetchTextOnly(
         url: String,
         userAgent: String,
         cookieHeader: String = "",
         referer: String = "",
     ): String? = fetchTextWithFinalUrl(url, userAgent, cookieHeader, referer)?.second
 
-    private fun fetchTextWithFinalUrl(
+    internal fun fetchTextWithFinalUrl(
         url: String,
         userAgent: String,
         cookieHeader: String = "",
@@ -2409,7 +2644,7 @@ object FastMediaExtractor {
         }.getOrDefault("")
     }
 
-    private fun extractScriptTagJson(html: String, scriptId: String): String? {
+    internal fun extractScriptTagJson(html: String, scriptId: String): String? {
         val pattern =
             Regex(
                 """<script[^>]*\bid=["']${Regex.escape(scriptId)}["'][^>]*>(.*?)</script>""",
@@ -2418,7 +2653,7 @@ object FastMediaExtractor {
         return pattern.find(html)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun extractMetaContent(html: String, propertyOrName: String): String? {
+    internal fun extractMetaContent(html: String, propertyOrName: String): String? {
         val escaped = Regex.escape(propertyOrName)
         val p1 =
             Regex(
@@ -2444,7 +2679,7 @@ object FastMediaExtractor {
         return p.find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)?.trim()
     }
 
-    private fun extractHtmlTitle(html: String): String? {
+    internal fun extractHtmlTitle(html: String): String? {
         val p = Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         return p.find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
     }
@@ -2497,7 +2732,7 @@ object FastMediaExtractor {
         return bestUrl
     }
 
-    private fun resolveRedirectChainSafely(
+    internal fun resolveRedirectChainSafely(
         startUrl: String,
         userAgent: String,
         maxHops: Int = 5,
@@ -2583,7 +2818,7 @@ object FastMediaExtractor {
         }.getOrNull()
     }
 
-    private fun extractHost(url: String): String {
+    internal fun extractHost(url: String): String {
         val androidHost = runCatching { Uri.parse(url).host }.getOrNull()
         if (!androidHost.isNullOrBlank()) {
             return androidHost.removePrefix("www.").lowercase(Locale.US)
@@ -2605,7 +2840,7 @@ object FastMediaExtractor {
         runCatching { Uri.encode(value) }.getOrNull()
             ?: java.net.URLEncoder.encode(value, "UTF-8")
 
-    private fun guessImageExtFromUrl(url: String, fallback: String): String {
+    internal fun guessImageExtFromUrl(url: String, fallback: String): String {
         val ext = extractPathExtension(url)
         return when (ext) {
             in IMAGE_EXTENSIONS -> if (ext == "jpeg") "jpg" else ext
@@ -2621,7 +2856,7 @@ object FastMediaExtractor {
         return stem.takeIf { it.length in 2..80 } ?: fallback
     }
 
-    private fun decodeHtmlEntities(input: String): String =
+    internal fun decodeHtmlEntities(input: String): String =
         input
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
@@ -2631,7 +2866,7 @@ object FastMediaExtractor {
             .replace("&gt;", ">")
             .replace("\\u0026", "&")
 
-    private fun unescapeJsonUrl(raw: String): String =
+    internal fun unescapeJsonUrl(raw: String): String =
         raw
             .replace("\\\\/", "/")
             .replace("\\\\u002F", "/")
@@ -2643,12 +2878,29 @@ object FastMediaExtractor {
             .replace("\\u0026", "&")
             .replace("&amp;", "&")
 
-    private fun extractYouTubeMetadataFast(url: String): VideoInfo? {
+    private fun extractYouTubeMetadataFast(url: String, cookieHeader: String = ""): VideoInfo? {
         val videoId = extractYouTubeVideoId(url) ?: return null
         val isMusic = url.contains("music.youtube.com", ignoreCase = true)
+        val isShorts = url.contains("/shorts/", ignoreCase = true)
         val canonicalUrl =
-            if (isMusic) "https://music.youtube.com/watch?v=$videoId"
-            else "https://www.youtube.com/watch?v=$videoId"
+            when {
+                isShorts -> "https://www.youtube.com/shorts/$videoId"
+                isMusic -> "https://music.youtube.com/watch?v=$videoId"
+                else -> "https://www.youtube.com/watch?v=$videoId"
+            }
+
+        if (isShorts) {
+            fetchYouTubeInnertubePlayer(
+                videoId = videoId,
+                canonicalUrl = canonicalUrl,
+                clientName = "ANDROID_VR",
+                clientVersion = "1.60.19",
+                clientNameHeader = "28",
+                userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                androidSdkVersion = 32,
+                cookieHeader = cookieHeader,
+            )?.let { return it }
+        }
 
         return fetchYouTubeInnertubePlayer(
             videoId = videoId,
@@ -2658,6 +2910,7 @@ object FastMediaExtractor {
             clientNameHeader = "3",
             userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
             androidSdkVersion = 34,
+            cookieHeader = cookieHeader,
         ) ?: fetchYouTubeInnertubePlayer(
             videoId = videoId,
             canonicalUrl = canonicalUrl,
@@ -2666,6 +2919,16 @@ object FastMediaExtractor {
             clientNameHeader = "5",
             userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
             androidSdkVersion = null,
+            cookieHeader = cookieHeader,
+        ) ?: fetchYouTubeInnertubePlayer(
+            videoId = videoId,
+            canonicalUrl = canonicalUrl,
+            clientName = "ANDROID_VR",
+            clientVersion = "1.60.19",
+            clientNameHeader = "28",
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            androidSdkVersion = 32,
+            cookieHeader = cookieHeader,
         )
     }
 
@@ -2677,6 +2940,7 @@ object FastMediaExtractor {
         clientNameHeader: String,
         userAgent: String,
         androidSdkVersion: Int?,
+        cookieHeader: String = "",
     ): VideoInfo? =
         runCatching {
 
@@ -2710,6 +2974,15 @@ object FastMediaExtractor {
                     .header("X-YouTube-Client-Name", clientNameHeader)
                     .header("X-YouTube-Client-Version", clientVersion)
                     .header("Origin", "https://www.youtube.com")
+                    .apply {
+                        if (cookieHeader.isNotBlank()) {
+                            header("Cookie", cookieHeader)
+                            FastPlaylistAndAudioExtractor.buildYouTubeSapisidAuthHeader(cookieHeader)?.let { (auth, origin) ->
+                                header("Authorization", auth)
+                                header("X-Origin", origin)
+                            }
+                        }
+                    }
                     .build()
 
             val body =
@@ -2881,6 +3154,114 @@ object FastMediaExtractor {
                 else -> uri.getQueryParameter("v")
             }
         return rawId?.trim()?.takeIf { it.length == 11 }
+    }
+
+    /**
+     * Checks whether [info] + user-selected format can be downloaded directly via OkHttp
+     * without spawning the Python yt-dlp process (0ms startup, 6x parallel throughput).
+     */
+    fun resolveDirectDownloadSpec(
+        info: VideoInfo,
+        isAudioOnly: Boolean,
+        desiredAudioExt: String = "m4a",
+        maxVideoHeight: Int = 720,
+        hasSubtitles: Boolean = false,
+        hasClips: Boolean = false,
+        splitByChapter: Boolean = false,
+        customTitle: String = "",
+        refererOverride: String = "",
+        cookieOverride: String = "",
+        userAgentOverride: String = "",
+    ): com.bettertube.app.download.Task.TypeInfo.DirectMedia? {
+        if (hasSubtitles || hasClips || splitByChapter) return null
+        val formats = info.formats.orEmpty()
+        if (formats.isEmpty()) return null
+
+        val resolvedTitle =
+            DownloadUtil.sanitizeDownloadTitle(
+                rawTitle = customTitle.ifBlank { info.title },
+                extractor = info.extractorKey,
+                id = info.id,
+            )
+        val author = info.uploader ?: info.channel ?: info.extractorKey
+        val durationSec = kotlin.math.round(info.duration ?: 0.0).toInt().coerceAtLeast(0)
+        val pageReferer = refererOverride.ifBlank { info.webpageUrl ?: info.originalUrl.orEmpty() }
+
+        if (isAudioOnly) {
+            val cleanDesiredExt = desiredAudioExt.lowercase(Locale.US)
+            val directAudio =
+                formats.firstOrNull { fmt ->
+                    val u = fmt.url
+                    !u.isNullOrBlank() &&
+                        u.startsWith("http") &&
+                        !u.contains(".m3u8", ignoreCase = true) &&
+                        fmt.isAudioOnly() &&
+                        fmt.ext.equals(cleanDesiredExt, ignoreCase = true)
+                } ?: return null
+
+            return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
+                mediaUrl = directAudio.url!!,
+                title = resolvedTitle,
+                author = author,
+                extractorKey = info.extractorKey,
+                thumbnailUrl = info.thumbnail.toHttpsUrl(),
+                fileExtension = cleanDesiredExt,
+                isImageOrGif = false,
+                convertMp4ToGif = false,
+                refererUrl = pageReferer,
+                cookieHeader = cookieOverride,
+                userAgent = userAgentOverride,
+                durationSeconds = durationSec,
+            )
+        }
+
+        // Video: require a progressive stream containing BOTH video + audio (never silent DASH video-only)
+        val progressiveVideos =
+            formats.filter { fmt ->
+                val u = fmt.url
+                !u.isNullOrBlank() &&
+                    u.startsWith("http") &&
+                    !u.contains(".m3u8", ignoreCase = true) &&
+                    fmt.containsVideo() &&
+                    fmt.containsAudio()
+            }
+        if (progressiveVideos.isEmpty()) return null
+
+        // If higher-resolution video-only + separate audio formats exist above our best progressive stream,
+        // let yt-dlp+ffmpeg merge them so user gets requested 1080p/720p instead of capped 360p!
+        val bestProgressiveHeight = progressiveVideos.maxOfOrNull { it.height?.toInt() ?: 0 } ?: 0
+        val hasAudioTrack = formats.any { it.isAudioOnly() && !it.url.isNullOrBlank() }
+        val hasBetterAdaptiveForTarget =
+            hasAudioTrack &&
+                formats.any { fmt ->
+                    fmt.isVideoOnly() &&
+                        (fmt.height?.toInt() ?: 0) in (bestProgressiveHeight + 1)..maxVideoHeight &&
+                        !fmt.url.isNullOrBlank()
+                }
+        if (hasBetterAdaptiveForTarget) return null
+
+        val chosen =
+            progressiveVideos
+                .filter { (it.height?.toInt() ?: 0) <= maxVideoHeight }
+                .maxByOrNull { (it.height?.toInt() ?: 0) }
+                ?: progressiveVideos.minByOrNull { it.height?.toInt() ?: Int.MAX_VALUE }
+                ?: return null
+
+        val ext = chosen.ext?.lowercase(Locale.US)?.ifBlank { "mp4" } ?: "mp4"
+        return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
+            mediaUrl = chosen.url!!,
+            title = resolvedTitle,
+            author = author,
+            extractorKey = info.extractorKey,
+            thumbnailUrl = info.thumbnail.toHttpsUrl(),
+            fileExtension = ext,
+            isImageOrGif = false,
+            convertMp4ToGif = false,
+            refererUrl = pageReferer,
+            cookieHeader = cookieOverride,
+            userAgent = userAgentOverride,
+            durationSeconds = durationSec,
+        )
     }
 
     private fun JsonElement.asObjOrNull(): JsonObject? = this as? JsonObject

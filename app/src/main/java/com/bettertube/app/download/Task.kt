@@ -56,6 +56,7 @@ data class Task(
             val refererUrl: String = "",
             val cookieHeader: String = "",
             val userAgent: String = "",
+            val durationSeconds: Int = 0,
         ) : TypeInfo
 
         @Serializable data object URL : TypeInfo

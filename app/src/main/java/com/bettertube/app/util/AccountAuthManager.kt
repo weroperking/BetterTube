@@ -145,7 +145,8 @@ object AccountAuthManager {
             val defaultName = context.getString(R.string.account_default_display_name)
             val needsName = state.displayName.isBlank() || state.displayName == defaultName
             val needsAvatar = state.avatarUrl.isNullOrBlank()
-            if (!needsName && !needsAvatar) return@withContext
+            val needsSyncId = YOUTUBE_DATA_SYNC_ID.getString("").isBlank()
+            if (!needsName && !needsAvatar && !needsSyncId) return@withContext
 
             val netscapeContent =
                 runCatching {
@@ -223,8 +224,9 @@ object AccountAuthManager {
             }
         }
 
-        // 2. HTML fallback via authenticated https://www.youtube.com/feed/you
-        if (foundName.isNullOrBlank() || foundAvatar.isNullOrBlank()) {
+        // 2. HTML fallback & DATASYNC_ID extraction via authenticated https://www.youtube.com/feed/you
+        val needsDataSyncId = YOUTUBE_DATA_SYNC_ID.getString("").isBlank()
+        if (foundName.isNullOrBlank() || foundAvatar.isNullOrBlank() || needsDataSyncId) {
             runCatching {
                 val req =
                     Request.Builder()
@@ -236,6 +238,22 @@ object AccountAuthManager {
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
                         val html = resp.body?.string().orEmpty()
+                        val dataSyncId =
+                            Regex(""""DATASYNC_ID"\s*:\s*"([^"]+)"""")
+                                .find(html)
+                                ?.groupValues
+                                ?.getOrNull(1)
+                                ?.unescapeJsonString()
+                                ?.takeIf { it.isNotBlank() }
+                                ?: Regex(""""datasyncId"\s*:\s*"([^"]+)"""")
+                                    .find(html)
+                                    ?.groupValues
+                                    ?.getOrNull(1)
+                                    ?.unescapeJsonString()
+                                    ?.takeIf { it.isNotBlank() }
+                        if (!dataSyncId.isNullOrBlank()) {
+                            YOUTUBE_DATA_SYNC_ID.updateString(dataSyncId)
+                        }
                         if (foundName.isNullOrBlank()) {
                             foundName =
                                 Regex("\"accountName\"\\s*:\\s*\\{\"simpleText\"\\s*:\\s*\"([^\"]+)\"")
@@ -349,6 +367,7 @@ object AccountAuthManager {
             YOUTUBE_SIGNED_IN.updateBoolean(false)
             YOUTUBE_ACCOUNT_NAME.updateString("")
             YOUTUBE_ACCOUNT_AVATAR.updateString("")
+            YOUTUBE_DATA_SYNC_ID.updateString("")
             _accountState.update {
                 it.copy(
                     isSignedIn = false,

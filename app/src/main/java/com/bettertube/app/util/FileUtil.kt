@@ -165,18 +165,69 @@ object FileUtil {
         }
 
     @CheckResult
-    fun scanFileToMediaLibraryPostDownload(title: String, downloadDir: String): List<String> =
-        File(downloadDir)
-            .walkTopDown()
-            .filter { it.isFile && it.absolutePath.contains(title) }
-            .map { it.absolutePath }
-            .toMutableList()
-            .apply {
-                MediaScannerConnection.scanFile(context, this.toList().toTypedArray(), null, null)
-                removeAll {
-                    it.contains(Regex(THUMBNAIL_REGEX)) || it.contains(Regex(SUBTITLE_REGEX))
+    fun scanFileToMediaLibraryPostDownload(
+        title: String,
+        downloadDir: String,
+        videoId: String = "",
+        minModifiedMs: Long = 0L,
+    ): List<String> {
+        val dirFile = File(downloadDir)
+        if (!dirFile.exists()) return emptyList()
+
+        val allMediaFiles =
+            dirFile
+                .walkTopDown()
+                .filter { file ->
+                    file.isFile &&
+                        !file.name.startsWith(".") &&
+                        !file.name.endsWith(".part", ignoreCase = true) &&
+                        !file.name.endsWith(".ytdl", ignoreCase = true) &&
+                        !file.name.endsWith(".temp", ignoreCase = true) &&
+                        !file.absolutePath.contains(Regex(THUMBNAIL_REGEX)) &&
+                        !file.absolutePath.contains(Regex(SUBTITLE_REGEX))
                 }
-            }
+                .toList()
+
+        val titleTrimmed = title.trim()
+        val idBracket = videoId.trim().takeIf { it.isNotBlank() }?.let { "[$it]" }
+        val sanitizedStem =
+            titleTrimmed
+                .replace(Regex("""[/\\:*?"<>|\n\r\t]"""), "_")
+                .replace(Regex("""_+"""), "_")
+                .trim('_', ' ', '.')
+        val shortPrefix =
+            sanitizedStem
+                .takeIf { it.length >= 8 }
+                ?.take(24)
+
+        val matchedFiles =
+            allMediaFiles.filter { it.absolutePath.contains(titleTrimmed) }
+                .ifEmpty {
+                    allMediaFiles.filter { file ->
+                        val name = file.name
+                        (idBracket != null && name.contains(idBracket, ignoreCase = true)) ||
+                            (sanitizedStem.isNotBlank() && name.contains(sanitizedStem, ignoreCase = true)) ||
+                            (shortPrefix != null && name.contains(shortPrefix, ignoreCase = true))
+                    }
+                }
+                .ifEmpty {
+                    if (minModifiedMs > 0L) {
+                        val cutoff = minModifiedMs - 5_000L
+                        allMediaFiles
+                            .filter { it.lastModified() >= cutoff }
+                            .sortedByDescending { it.lastModified() }
+                            .take(1)
+                    } else {
+                        emptyList()
+                    }
+                }
+
+        val paths = matchedFiles.map { it.absolutePath }
+        if (paths.isNotEmpty()) {
+            MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
+        }
+        return paths
+    }
 
     fun scanDownloadDirectoryToMediaLibrary(downloadDir: String) =
         File(downloadDir)

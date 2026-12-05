@@ -1,0 +1,464 @@
+package com.bettertube.app.util
+
+import java.util.Locale
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Native fast extractors for Facebook (mbasic / mobile HTML + embedded video JSON),
+ * Instagram mobile `?__a=1&__d=dis` API, and deep Pinterest video/carousel detection.
+ */
+internal object FastSocialExtractors {
+
+    private const val DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    private const val MOBILE_CHROME_UA =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    private const val MOBILE_SAFARI_UA =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+
+    suspend fun extractFacebookFast(
+        url: String,
+        cookieHeader: String = "",
+    ): FastExtractResult? {
+        val resolvedUrl =
+            if (url.contains("fb.watch", true) ||
+                url.contains("/share/", true) ||
+                url.contains("fb.com/", true)
+            ) {
+                FastMediaExtractor.resolveRedirectChainSafely(
+                    startUrl = url,
+                    userAgent = MOBILE_CHROME_UA,
+                    stopIfPathContains = listOf("/watch", "/reel", "/videos", "/posts", "/photo"),
+                )
+            } else {
+                url
+            }
+
+        val cleanUrl = resolvedUrl.trim()
+        val mbasicUrl = toFacebookSubdomain(cleanUrl, "mbasic.facebook.com")
+        val mobileUrl = toFacebookSubdomain(cleanUrl, "m.facebook.com")
+        val wwwUrl = toFacebookSubdomain(cleanUrl, "www.facebook.com")
+
+        return FastMediaExtractor.raceFirstNonNull(
+            {
+                val (finalUrl, html) =
+                    FastMediaExtractor.fetchTextWithFinalUrl(
+                        mbasicUrl,
+                        MOBILE_CHROME_UA,
+                        cookieHeader,
+                        "https://mbasic.facebook.com/",
+                    ) ?: return@raceFirstNonNull null
+                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
+            },
+            {
+                val (finalUrl, html) =
+                    FastMediaExtractor.fetchTextWithFinalUrl(
+                        mobileUrl,
+                        MOBILE_CHROME_UA,
+                        cookieHeader,
+                        "https://m.facebook.com/",
+                    ) ?: return@raceFirstNonNull null
+                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
+            },
+            {
+                val (finalUrl, html) =
+                    FastMediaExtractor.fetchTextWithFinalUrl(
+                        wwwUrl,
+                        DESKTOP_UA,
+                        cookieHeader,
+                        "https://www.facebook.com/",
+                    ) ?: return@raceFirstNonNull null
+                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, DESKTOP_UA, cookieHeader)
+            },
+        )
+    }
+
+    internal fun extractFacebookFromHtml(
+        html: String,
+        sourceUrl: String,
+        userAgent: String,
+        cookieHeader: String,
+    ): FastExtractResult? {
+        val cleanSourceUrl = toFacebookSubdomain(sourceUrl, "www.facebook.com")
+        val rawTitle =
+            FastMediaExtractor.extractMetaContent(html, "og:title")
+                ?: FastMediaExtractor.extractHtmlTitle(html)
+                ?: "Facebook Media"
+        val title =
+            rawTitle
+                .replace(" | Facebook", "")
+                .replace(" - Facebook", "")
+                .trim()
+                .take(100)
+                .ifBlank { "Facebook Media" }
+
+        // 1. Check embedded HD / SD MP4 stream URLs in script JSON or HTML video tags
+        val hdUrl =
+            findFacebookJsonVideoUrl(html, listOf("browser_native_hd_url", "playable_url_quality_hd", "hd_src_no_ratelimit", "hd_src"))
+        val sdUrl =
+            findFacebookJsonVideoUrl(html, listOf("browser_native_sd_url", "playable_url", "sd_src_no_ratelimit", "sd_src"))
+                ?: FastMediaExtractor.extractMetaContent(html, "og:video:secure_url")
+                ?: FastMediaExtractor.extractMetaContent(html, "og:video")
+                ?: Regex("""<video[^>]+src=["']([^"']+\.mp4[^"']*)["']""", RegexOption.IGNORE_CASE)
+                    .find(html)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.let { FastMediaExtractor.decodeHtmlEntities(it) }
+                ?: Regex("""href=["'](/video_redirect/\?src=[^"']+)["']""", RegexOption.IGNORE_CASE)
+                    .find(html)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.substringAfter("src=")
+                    ?.substringBefore('&')
+                    ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+
+        val validHd = hdUrl?.takeIf { it.startsWith("http") }
+        val validSd = sdUrl?.takeIf { it.startsWith("http") && it != validHd }
+        val thumb =
+            FastMediaExtractor.extractMetaContent(html, "og:image")
+                ?.takeIf { it.startsWith("http") }
+
+        if (validHd != null || validSd != null) {
+            val formats = buildList {
+                if (validHd != null) {
+                    add(
+                        Format(
+                            formatId = "hd",
+                            formatNote = "HD",
+                            ext = "mp4",
+                            url = validHd,
+                            height = 720.0,
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                        )
+                    )
+                }
+                if (validSd != null) {
+                    add(
+                        Format(
+                            formatId = "sd",
+                            formatNote = "SD",
+                            ext = "mp4",
+                            url = validSd,
+                            height = 360.0,
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                        )
+                    )
+                }
+            }
+            return FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = cleanSourceUrl.hashCode().toUInt().toString(16),
+                    title = title,
+                    uploader = "Facebook",
+                    thumbnail = thumb,
+                    originalUrl = cleanSourceUrl,
+                    webpageUrl = cleanSourceUrl,
+                    extractor = "facebook",
+                    extractorKey = "Facebook",
+                    ext = "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats = formats,
+                )
+            )
+        }
+
+        // 2. Collect multi-image / photo post URLs (fbcdn scontent high-res photos)
+        val imageUrls = LinkedHashSet<String>()
+        val imgRegex =
+            Regex("""(?:https?:)?//scontent[^"'\s\\<>]+(?:\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s\\<>]*)?)""", RegexOption.IGNORE_CASE)
+        imgRegex.findAll(html).forEach { match ->
+            val unescaped = FastMediaExtractor.unescapeJsonUrl(match.value).let {
+                if (it.startsWith("//")) "https:$it" else it
+            }
+            if (!isFacebookStaticOrTinyImage(unescaped)) {
+                imageUrls.add(unescaped)
+            }
+        }
+        if (imageUrls.isEmpty() && thumb != null && !isFacebookStaticOrTinyImage(thumb)) {
+            imageUrls.add(thumb)
+        }
+
+        if (imageUrls.isEmpty()) return null
+        val items =
+            imageUrls.take(30).mapIndexed { idx, imgUrl ->
+                val ext = FastMediaExtractor.guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                GalleryMediaItem(
+                    id = idx.toString(),
+                    mediaUrl = imgUrl,
+                    thumbnailUrl = imgUrl,
+                    fileExtension = ext,
+                    isGif = ext == "gif",
+                    refererUrl = cleanSourceUrl,
+                    cookieHeader = cookieHeader,
+                    userAgent = userAgent,
+                )
+            }
+        return FastExtractResult.Gallery(
+            MediaGalleryResult(
+                sourceUrl = cleanSourceUrl,
+                title = title,
+                author = "Facebook",
+                extractorKey = "Facebook",
+                items = items,
+            )
+        )
+    }
+
+    private fun findFacebookJsonVideoUrl(html: String, keys: List<String>): String? {
+        for (key in keys) {
+            val regex = Regex("""["']$key["']\s*:\s*["'](https?:[^"']+)["']""")
+            val match = regex.find(html)?.groupValues?.getOrNull(1)
+            if (!match.isNullOrBlank()) {
+                val unescaped = FastMediaExtractor.unescapeJsonUrl(match)
+                if (unescaped.startsWith("http")) return unescaped
+            }
+        }
+        return null
+    }
+
+    private fun isFacebookStaticOrTinyImage(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        return lower.contains("rsrc.php") ||
+            lower.contains("emoji.php") ||
+            lower.contains("s50x50") ||
+            lower.contains("p50x50") ||
+            lower.contains("s40x40") ||
+            lower.contains("p40x40") ||
+            lower.contains("s32x32") ||
+            lower.contains("p32x32") ||
+            lower.contains("s60x60") ||
+            lower.contains("t39.30808-1") ||
+            lower.contains("/images/icons/")
+    }
+
+    private fun toFacebookSubdomain(url: String, subdomain: String): String =
+        url.replace(Regex("""https?://(?:www|m|mbasic|web|touch)\.facebook\.com""", RegexOption.IGNORE_CASE), "https://$subdomain")
+
+    fun extractInstagramViaApiA1(
+        sourceUrl: String,
+        cleanUrl: String,
+        shortcode: String,
+        cookieHeader: String,
+        allowVideoFallback: Boolean,
+    ): FastExtractResult? =
+        runCatching {
+            val endpoint = "$cleanUrl/?__a=1&__d=dis"
+            val req =
+                Request.Builder()
+                    .url(endpoint)
+                    .get()
+                    .header("User-Agent", MOBILE_SAFARI_UA)
+                    .header("X-IG-App-ID", "936619743392459")
+                    .header("Accept", "application/json, */*;q=0.8")
+                    .header("Referer", "https://www.instagram.com/")
+                    .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
+                    .build()
+            val body =
+                FastMediaExtractor.httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val ctype = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+                    if (!ctype.contains("json")) return@runCatching null
+                    resp.body?.string()
+                } ?: return@runCatching null
+
+            val root = JSONObject(body)
+            val item = root.optJSONArray("items")?.optJSONObject(0) ?: return@runCatching null
+            val userObj = item.optJSONObject("user")
+            val owner = userObj?.optString("username")?.takeIf { it.isNotBlank() } ?: "Instagram"
+            val caption = item.optJSONObject("caption")?.optString("text")?.trim().orEmpty()
+            val title = caption.take(80).ifBlank { "Instagram ($owner)" }
+
+            val carousel = item.optJSONArray("carousel_media")
+            if (carousel != null && carousel.length() > 0) {
+                val galleryItems = mutableListOf<GalleryMediaItem>()
+                for (i in 0 until carousel.length()) {
+                    val slide = carousel.optJSONObject(i) ?: continue
+                    val videoUrl = pickBestInstagramVersion(slide.optJSONArray("video_versions"))
+                    val imageUrl =
+                        pickBestInstagramVersion(
+                            slide.optJSONObject("image_versions2")?.optJSONArray("candidates")
+                        )
+                    if (videoUrl != null) {
+                        galleryItems.add(
+                            GalleryMediaItem(
+                                id = galleryItems.size.toString(),
+                                mediaUrl = videoUrl,
+                                thumbnailUrl = imageUrl ?: videoUrl,
+                                fileExtension = "mp4",
+                                isVideo = true,
+                                refererUrl = "https://www.instagram.com/",
+                                userAgent = MOBILE_SAFARI_UA,
+                            )
+                        )
+                    } else if (imageUrl != null) {
+                        val ext = FastMediaExtractor.guessImageExtFromUrl(imageUrl, fallback = "jpg")
+                        galleryItems.add(
+                            GalleryMediaItem(
+                                id = galleryItems.size.toString(),
+                                mediaUrl = imageUrl,
+                                thumbnailUrl = imageUrl,
+                                fileExtension = ext,
+                                isGif = ext == "gif",
+                                refererUrl = "https://www.instagram.com/",
+                                userAgent = MOBILE_SAFARI_UA,
+                            )
+                        )
+                    }
+                }
+                if (galleryItems.isNotEmpty()) {
+                    return@runCatching FastExtractResult.Gallery(
+                        MediaGalleryResult(
+                            sourceUrl = sourceUrl,
+                            title = title,
+                            author = owner,
+                            extractorKey = "Instagram",
+                            items = galleryItems,
+                        )
+                    )
+                }
+            }
+
+            val videoUrl = pickBestInstagramVersion(item.optJSONArray("video_versions"))
+            val imageUrl =
+                pickBestInstagramVersion(
+                    item.optJSONObject("image_versions2")?.optJSONArray("candidates")
+                )
+            if (videoUrl != null) {
+                if (!allowVideoFallback) return@runCatching null
+                return@runCatching FastExtractResult.SingleInfo(
+                    VideoInfo(
+                        id = shortcode,
+                        title = title,
+                        uploader = owner,
+                        thumbnail = imageUrl,
+                        originalUrl = sourceUrl,
+                        webpageUrl = sourceUrl,
+                        extractorKey = "Instagram",
+                        ext = "mp4",
+                        vcodec = "avc1",
+                        acodec = "mp4a",
+                        formats =
+                            listOf(
+                                Format(
+                                    formatId = "direct",
+                                    ext = "mp4",
+                                    url = videoUrl,
+                                    vcodec = "avc1",
+                                    acodec = "mp4a",
+                                )
+                            ),
+                    )
+                )
+            }
+
+            if (imageUrl != null) {
+                val ext = FastMediaExtractor.guessImageExtFromUrl(imageUrl, fallback = "jpg")
+                return@runCatching FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = sourceUrl,
+                        title = title,
+                        author = owner,
+                        extractorKey = "Instagram",
+                        items =
+                            listOf(
+                                GalleryMediaItem(
+                                    id = "0",
+                                    mediaUrl = imageUrl,
+                                    thumbnailUrl = imageUrl,
+                                    fileExtension = ext,
+                                    isGif = ext == "gif",
+                                    refererUrl = "https://www.instagram.com/",
+                                    userAgent = MOBILE_SAFARI_UA,
+                                )
+                            ),
+                    )
+                )
+            }
+            null
+        }.getOrNull()
+
+    private fun pickBestInstagramVersion(arr: JSONArray?): String? {
+        if (arr == null || arr.length() == 0) return null
+        var bestW = -1
+        var bestUrl: String? = null
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val u = obj.optString("url").takeIf { it.startsWith("http") } ?: continue
+            val w = obj.optInt("width", 0)
+            if (w >= bestW) {
+                bestW = w
+                bestUrl = u
+            }
+        }
+        return bestUrl
+    }
+
+    /**
+     * Deeply searches Pinterest `__PWS_DATA__` and raw HTML for `.mp4` streams (regular video pins,
+     * story_pin_data / Idea Pins, carousel pins) BEFORE falling back to `og:image`.
+     */
+    internal fun extractPinterestVideoUrlsDeep(pwsRoot: JSONObject?, html: String): List<String> {
+        val found = LinkedHashSet<String>()
+
+        fun walkJson(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    val vList = node.optJSONObject("video_list")
+                    if (vList != null) {
+                        val keys = vList.keys()
+                        var bestW = -1
+                        var bestU: String? = null
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val v = vList.optJSONObject(k) ?: continue
+                            val u = v.optString("url")
+                            if (u.startsWith("http") && u.contains(".mp4", ignoreCase = true)) {
+                                val w = v.optInt("width", 0)
+                                if (w >= bestW) {
+                                    bestW = w
+                                    bestU = u
+                                }
+                            }
+                        }
+                        if (bestU != null) found.add(bestU)
+                    }
+                    val directVideoUrl = node.optString("video_url")
+                    if (directVideoUrl.startsWith("http") && directVideoUrl.contains(".mp4", ignoreCase = true)) {
+                        found.add(directVideoUrl)
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        walkJson(node.opt(keys.next()))
+                    }
+                }
+                is JSONArray -> {
+                    for (i in 0 until node.length()) {
+                        walkJson(node.opt(i))
+                    }
+                }
+            }
+        }
+
+        if (pwsRoot != null) {
+            walkJson(pwsRoot)
+        }
+
+        if (found.isEmpty()) {
+            val ogVid =
+                FastMediaExtractor.extractMetaContent(html, "og:video")
+                    ?: FastMediaExtractor.extractMetaContent(html, "og:video:secure_url")
+            if (!ogVid.isNullOrBlank() && ogVid.startsWith("http") && ogVid.contains(".mp4", ignoreCase = true)) {
+                found.add(ogVid)
+            }
+            Regex("""https://v\d*\.pinimg\.com/videos/[^"'\s\\<>]+\.mp4(?:\?[^"'\s\\<>]*)?""", RegexOption.IGNORE_CASE)
+                .findAll(html)
+                .forEach { m -> found.add(FastMediaExtractor.unescapeJsonUrl(m.value)) }
+        }
+        return found.toList()
+    }
+}

@@ -25,7 +25,10 @@ import com.bettertube.app.download.Task.RestartableAction.Download
 import com.bettertube.app.download.Task.RestartableAction.FetchInfo
 import com.bettertube.app.download.Task.TypeInfo
 import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.CONVERT_MP3
 import com.bettertube.app.util.DownloadUtil
+import com.bettertube.app.util.FastExtractResult
+import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.MAX_MOBILE_TASKS
 import com.bettertube.app.util.MAX_WIFI_TASKS
@@ -325,6 +328,38 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val playlistIndex = if (taskInfo is TypeInfo.Playlist) taskInfo.index else null
         scope
             .launch(Dispatchers.Default) {
+                if (playlistIndex == null) {
+                    val fastResult =
+                        FastMediaExtractor.tryFastExtractBeforeYtDlp(
+                            url = url,
+                            cookieOverride = preferences.cookieHeader,
+                            userAgentOverride = preferences.userAgentString,
+                            refererOverride = preferences.refererUrl,
+                        )
+                    when (fastResult) {
+                        is FastExtractResult.DrmProtected -> {
+                            val drmMessage =
+                                appContext.getString(
+                                    R.string.drm_protected_message,
+                                    fastResult.platform,
+                                )
+                            task.downloadState =
+                                Error(
+                                    throwable = IllegalStateException(drmMessage),
+                                    action = FetchInfo,
+                                )
+                            return@launch
+                        }
+                        is FastExtractResult.SingleInfo -> {
+                            info = fastResult.info
+                            downloadState = ReadyWithInfo
+                            viewState = Task.ViewState.fromVideoInfo(fastResult.info)
+                            return@launch
+                        }
+                        else -> Unit
+                    }
+                }
+
                 DownloadUtil.fetchVideoInfoFromUrl(
                         url = url,
                         playlistIndex = playlistIndex,
@@ -369,6 +404,46 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         if (type is TypeInfo.CustomCommand) {
             execute()
             return
+        }
+        val currentInfo = info
+        if (
+            currentInfo != null &&
+                !preferences.sponsorBlock &&
+                !preferences.useDownloadArchive &&
+                !preferences.downloadSubtitle &&
+                !preferences.splitByChapter &&
+                preferences.videoClips.isEmpty()
+        ) {
+            val desiredAudioExt =
+                if (preferences.extractAudio && preferences.audioConvertFormat == CONVERT_MP3) {
+                    "mp3"
+                } else {
+                    "m4a"
+                }
+            val maxVideoHeight =
+                Regex("""height<=(\d+)""")
+                    .find(preferences.formatIdString)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull() ?: 720
+            val directSpec =
+                FastMediaExtractor.resolveDirectDownloadSpec(
+                    info = currentInfo,
+                    isAudioOnly = preferences.extractAudio,
+                    desiredAudioExt = desiredAudioExt,
+                    maxVideoHeight = maxVideoHeight,
+                    hasSubtitles = preferences.downloadSubtitle,
+                    hasClips = preferences.videoClips.isNotEmpty(),
+                    splitByChapter = preferences.splitByChapter,
+                    customTitle = preferences.newTitle,
+                    refererOverride = preferences.refererUrl,
+                    cookieOverride = preferences.cookieHeader,
+                    userAgentOverride = preferences.userAgentString,
+                )
+            if (directSpec != null) {
+                downloadDirect(directSpec)
+                return
+            }
         }
         scope
             .launch(Dispatchers.Default) {

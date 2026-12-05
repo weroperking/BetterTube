@@ -132,7 +132,7 @@ fun findURLsFromString(input: String, firstMatchOnly: Boolean = false): List<Str
 
 private val BARE_DOMAIN_URL_REGEX =
     Regex(
-        """(?i)(?:^|[\s(\["'])((?:(?:www|m|music|vm|vt|on|s|t|web)\.)?(?:youtube\.com|youtu\.be|instagram\.com|instagr\.am|tiktok\.com|twitter\.com|x\.com|facebook\.com|fb\.com|fb\.watch|pinterest\.com|pin\.it|soundcloud\.com|dailymotion\.com|dai\.ly|bsky\.app|threads\.net|threads\.com|snapchat\.com|kwai\.com|kwai-video\.com|kw\.ai|ok\.ru|odnoklassniki\.ru|reddit\.com|redd\.it|vimeo\.com|twitch\.tv)/[^\s<>\]"']+)"""
+        """(?i)(?:^|[\s(\["'])((?:(?:www|m|music|open|play|vm|vt|on|s|t|web|mbasic)\.)?(?:youtube\.com|youtu\.be|instagram\.com|instagr\.am|tiktok\.com|twitter\.com|x\.com|facebook\.com|fb\.com|fb\.watch|pinterest\.com|pin\.it|soundcloud\.com|snd\.sc|spotify\.com|spotify\.link|spoti\.fi|apple\.com|tidal\.com|deezer\.com|netflix\.com|dailymotion\.com|dai\.ly|bsky\.app|threads\.net|threads\.com|snapchat\.com|kwai\.com|kwai-video\.com|kw\.ai|ok\.ru|odnoklassniki\.ru|reddit\.com|redd\.it|vimeo\.com|twitch\.tv)/[^\s<>\]"']+)"""
     )
 
 fun extractUrlFromSharedText(input: String?): String? {

@@ -627,5 +627,11 @@
     <string name="site_facebook">Facebook</string>
     <string name="site_view_all">View all</string>
     <string name="search_navigate_back">Navigate back</string>
+
+    <!-- DRM protection graceful notice -->
+    <string name="drm_protected_title">Content is protected</string>
+    <string name="drm_protected_message">%1$s uses DRM protection, so this content cannot be downloaded.</string>
+    <string name="drm_protected_dismiss">Got it</string>
+    <string name="error_drm_protected">This content is DRM-protected and cannot be downloaded.</string>
 </resources>
 

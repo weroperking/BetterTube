@@ -2,6 +2,7 @@ package com.bettertube.app.ui.page.download
 
 import androidx.compose.runtime.Immutable
 import com.bettertube.app.App
+import com.bettertube.app.R
 import com.bettertube.app.download.DownloaderV2
 import com.bettertube.app.download.Task
 import com.bettertube.app.download.TaskFactory
@@ -162,6 +163,19 @@ class QualityPickerCoordinator(
                             refererOverride = headers.refererUrl,
                         )
                 ) {
+                    is FastExtractResult.DrmProtected -> {
+                        _qualitySheetState.value =
+                            QualitySheetState.DrmProtected(
+                                url = fastResult.url,
+                                platformName = fastResult.platform,
+                                message =
+                                    App.context.getString(
+                                        R.string.drm_protected_message,
+                                        fastResult.platform,
+                                    ),
+                            )
+                        return@launch
+                    }
                     is FastExtractResult.Gallery -> {
                         MediaMetadataCache.putGallery(url, fastResult.gallery)
                         openImageGalleryState(url, fastResult.gallery)
@@ -177,6 +191,11 @@ class QualityPickerCoordinator(
                                 info = fastResult.info,
                                 hasPartialFormatWarning = false,
                             )
+                        return@launch
+                    }
+                    is FastExtractResult.Playlist -> {
+                        MediaMetadataCache.putYtDlp(url, fastResult.result)
+                        handleYtDlpSuccess(url, fastResult.result, preferAudio, false)
                         return@launch
                     }
                     FastExtractResult.None -> Unit
@@ -214,6 +233,19 @@ class QualityPickerCoordinator(
                                     refererOverride = headers.refererUrl,
                                 )
                         ) {
+                            is FastExtractResult.DrmProtected -> {
+                                _qualitySheetState.value =
+                                    QualitySheetState.DrmProtected(
+                                        url = fallback.url,
+                                        platformName = fallback.platform,
+                                        message =
+                                            App.context.getString(
+                                                R.string.drm_protected_message,
+                                                fallback.platform,
+                                            ),
+                                    )
+                                return@launch
+                            }
                             is FastExtractResult.Gallery -> {
                                 MediaMetadataCache.putGallery(url, fallback.gallery)
                                 openImageGalleryState(url, fallback.gallery)
@@ -231,10 +263,32 @@ class QualityPickerCoordinator(
                                     )
                                 return@launch
                             }
+                            is FastExtractResult.Playlist -> {
+                                MediaMetadataCache.putYtDlp(url, fallback.result)
+                                handleYtDlpSuccess(url, fallback.result, preferAudio, false)
+                                return@launch
+                            }
                             FastExtractResult.None -> Unit
                         }
 
                         val rawError = th.message.orEmpty()
+                        if (BrokenSiteReportUtil.isDrmProtectedError(rawError)) {
+                            val host = BrokenSiteReportUtil.extractHostOnly(url)
+                            val platform =
+                                FastMediaExtractor.detectDrmProtectedPlatform(url)
+                                    ?: host.ifBlank { "This source" }
+                            _qualitySheetState.value =
+                                QualitySheetState.DrmProtected(
+                                    url = url,
+                                    platformName = platform,
+                                    message =
+                                        App.context.getString(
+                                            R.string.drm_protected_message,
+                                            platform,
+                                        ),
+                                )
+                            return@onFailure
+                        }
                         val friendlyMessage =
                             BrokenSiteReportUtil.formatUserFriendlyError(
                                 context = App.context,
@@ -448,12 +502,55 @@ class QualityPickerCoordinator(
                         ),
                         activeHeaders,
                     )
-                val task = Task(url = targetUrl, preferences = configuredPrefs)
+                val desiredAudioExt =
+                    if (option is DownloadFormatOption.Audio && option.container == AudioContainer.MP3) {
+                        "mp3"
+                    } else {
+                        "m4a"
+                    }
+                val maxVideoHeight =
+                    (option as? DownloadFormatOption.Video)?.selectorMaxHeight ?: 720
+                val directSpec =
+                    if (!configuredPrefs.sponsorBlock && !configuredPrefs.useDownloadArchive) {
+                        FastMediaExtractor.resolveDirectDownloadSpec(
+                            info = info,
+                            isAudioOnly = option is DownloadFormatOption.Audio,
+                            desiredAudioExt = desiredAudioExt,
+                            maxVideoHeight = maxVideoHeight,
+                            hasSubtitles = subtitleCodes.isNotEmpty(),
+                            hasClips = configuredPrefs.videoClips.isNotEmpty(),
+                            splitByChapter = configuredPrefs.splitByChapter,
+                            customTitle = configuredPrefs.newTitle,
+                            refererOverride = configuredPrefs.refererUrl,
+                            cookieOverride = configuredPrefs.cookieHeader,
+                            userAgentOverride = configuredPrefs.userAgentString,
+                        )
+                    } else {
+                        null
+                    }
+                val task =
+                    if (directSpec != null) {
+                        Task(url = targetUrl, type = directSpec, preferences = configuredPrefs)
+                    } else {
+                        Task(url = targetUrl, preferences = configuredPrefs)
+                    }
+                val viewState =
+                    Task.ViewState.fromVideoInfo(info).let { base ->
+                        if (directSpec != null) {
+                            base.copy(
+                                title = directSpec.title,
+                                duration =
+                                    if (base.duration > 0) base.duration else directSpec.durationSeconds,
+                            )
+                        } else {
+                            base
+                        }
+                    }
                 val initialState =
                     Task.State(
                         downloadState = Task.DownloadState.ReadyWithInfo,
                         videoInfo = info,
-                        viewState = Task.ViewState.fromVideoInfo(info),
+                        viewState = viewState,
                     )
                 _showDownloadStartedDialog.value = true
                 _qualitySheetState.value = QualitySheetState.Hidden

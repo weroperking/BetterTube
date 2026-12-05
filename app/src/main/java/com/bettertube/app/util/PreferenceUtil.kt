@@ -199,6 +199,7 @@ const val YOUTUBE_SIGNED_IN = "youtube_signed_in"
 const val YOUTUBE_ACCOUNT_NAME = "youtube_account_name"
 const val YOUTUBE_ACCOUNT_AVATAR = "youtube_account_avatar"
 const val YOUTUBE_RESTRICTED_MODE = "youtube_restricted_mode"
+const val YOUTUBE_DATA_SYNC_ID = "youtube_data_sync_id"
 
 private val StringPreferenceDefaults =
     mapOf(

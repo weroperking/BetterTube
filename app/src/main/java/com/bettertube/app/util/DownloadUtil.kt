@@ -73,7 +73,7 @@ object DownloadUtil {
 
     private const val TAG = "DownloadUtil"
 
-    const val BASENAME = "%(title).200B"
+    const val BASENAME = "%(title).120B"
 
     const val EXTENSION = ".%(ext)s"
 
@@ -112,10 +112,13 @@ object DownloadUtil {
                 } else {
                     addOption("--no-playlist")
                 }
-                if (FastMediaExtractor.isLikelyYouTubeUrl(playlistURL)) {
-                    addOption("--extractor-args", "youtube:player_skip=webpage")
-                }
+                buildYouTubeExtractorArgs(
+                    url = playlistURL,
+                    skipTranslatedSubs = false,
+                    forInfoFetch = true,
+                )?.let { addOption("--extractor-args", it) }
                 addOption("--dump-single-json")
+                addOption("--trim-filenames", 150)
                 addOption("-o", BASENAME)
                 addOption("-R", "1")
                 addOption("--extractor-retries", "1")
@@ -176,7 +179,9 @@ object DownloadUtil {
                 downloadPreferences.run {
                     if (proxy) enableProxy(proxyUrl)
                     if (forceIpv4) addOption("-4")
-                    if (cookies) enableCookies(userAgentString)
+                    if (cookies || context.getCookiesFile().exists()) {
+                        enableCookies(userAgentString)
+                    }
                 }
             }
             val output = YoutubeDL.getInstance().execute(request, taskKey, null).out
@@ -232,6 +237,7 @@ object DownloadUtil {
             val request =
                 YoutubeDLRequest(url).apply {
                     addOption("-o", BASENAME)
+                    addOption("--trim-filenames", 150)
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
@@ -251,10 +257,12 @@ object DownloadUtil {
                     }
                     if (autoSubtitle) {
                         addOption("--write-auto-subs")
-                        if (!autoTranslatedSubtitles) {
-                            addOption("--extractor-args", "youtube:skip=translated_subs")
-                        }
                     }
+                    buildYouTubeExtractorArgs(
+                        url = url,
+                        skipTranslatedSubs = autoSubtitle && !autoTranslatedSubtitles,
+                        forInfoFetch = true,
+                    )?.let { addOption("--extractor-args", it) }
                     if (playlistIndex != null) {
                         addOption("--playlist-items", playlistIndex)
                         addOption("--dump-json")
@@ -549,9 +557,6 @@ object DownloadUtil {
                 if (downloadSubtitle) {
                     if (autoSubtitle) {
                         addOption("--write-auto-subs")
-                        if (!autoTranslatedSubtitles) {
-                            addOption("--extractor-args", "youtube:skip=translated_subs")
-                        }
                     }
                     subtitleLanguage
                         .takeIf { it.isNotEmpty() }
@@ -667,9 +672,6 @@ object DownloadUtil {
 
                     if (autoSubtitle) {
                         addOption("--write-auto-subs")
-                        if (!autoTranslatedSubtitles) {
-                            addOption("--extractor-args", "youtube:skip=translated_subs")
-                        }
                     }
                     subtitleLanguage
                         .takeIf { it.isNotEmpty() }
@@ -801,7 +803,7 @@ object DownloadUtil {
 
         return DownloadedVideoInfo(
             id = id,
-            videoTitle = title,
+            videoTitle = sanitizeDownloadTitle(title, extractorKey, this.id),
             videoAuthor = uploader ?: channel ?: uploaderId.toString(),
             videoUrl = webpageUrl ?: originalUrl.toString(),
             thumbnailUrl = thumbnail.toHttpsUrl(),
@@ -852,13 +854,23 @@ object DownloadUtil {
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
 
+            val downloadStartedAt = System.currentTimeMillis()
+            val isAudioPath = extractAudio || (videoInfo.vcodec == "none")
+
             request
                 .apply {
                     addOption("--no-mtime")
+                    addOption("--trim-filenames", 150)
                     if (cookies || (cookieHeader.isBlank() && context.getCookiesFile().exists())) {
                         enableCookies(userAgentString)
                     }
                     applyHttpHeaders(downloadPreferences)
+                    buildYouTubeExtractorArgs(
+                        url = url,
+                        skipTranslatedSubs =
+                            downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles,
+                        forInfoFetch = false,
+                    )?.let { addOption("--extractor-args", it) }
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
@@ -904,7 +916,7 @@ object DownloadUtil {
                         addOption("--concurrent-fragments", concurrentFragments)
                     }
 
-                    if (extractAudio || (videoInfo.vcodec == "none")) {
+                    if (isAudioPath) {
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
                         else pathBuilder.append(audioDownloadDir)
                         addOptionsForAudioDownloads(
@@ -941,8 +953,22 @@ object DownloadUtil {
                             "*%d-%d".format(locale = Locale.US, it.start, it.end),
                         )
                     }
-                    if (newTitle.isNotEmpty()) {
-                        addCommands(listOf("--replace-in-metadata", "title", ".+", newTitle))
+                    val effectiveReplacementTitle =
+                        when {
+                            newTitle.isNotEmpty() -> newTitle
+                            videoInfo.title.isBlank() ||
+                                videoInfo.title.contains("://") ||
+                                (videoInfo.id.isNotBlank() &&
+                                    videoInfo.title.equals(videoInfo.id, ignoreCase = true)) ->
+                                sanitizeDownloadTitle(
+                                    rawTitle = videoInfo.title,
+                                    extractor = videoInfo.extractorKey,
+                                    id = videoInfo.id,
+                                )
+                            else -> ""
+                        }
+                    if (effectiveReplacementTitle.isNotEmpty()) {
+                        addCommands(listOf("--replace-in-metadata", "title", ".+", effectiveReplacementTitle))
                     }
                     if (Build.VERSION.SDK_INT > 23 && !sdcard)
                         addOption("-P", "temp:" + getExternalTempDir())
@@ -997,6 +1023,7 @@ object DownloadUtil {
                             videoInfo = videoInfo,
                             downloadPath = pathBuilder.toString(),
                             sdcardUri = sdcardUri,
+                            downloadStartedAt = downloadStartedAt,
                         )
                     } else Result.failure(th)
                 }
@@ -1005,6 +1032,7 @@ object DownloadUtil {
                 videoInfo = videoInfo,
                 downloadPath = pathBuilder.toString(),
                 sdcardUri = sdcardUri,
+                downloadStartedAt = downloadStartedAt,
             )
         }
     }
@@ -1014,13 +1042,14 @@ object DownloadUtil {
         videoInfo: VideoInfo,
         downloadPath: String,
         sdcardUri: String,
+        downloadStartedAt: Long = 0L,
     ): Result<List<String>> =
         preferences.run {
             val fileName =
                 preferences.newTitle.ifEmpty {
                     videoInfo.filename
                         ?: videoInfo.requestedDownloads?.firstOrNull()?.filename
-                        ?: videoInfo.title
+                        ?: sanitizeDownloadTitle(videoInfo.title, videoInfo.extractorKey, videoInfo.id)
                 }
 
             Log.d(TAG, "onFinishDownloading: $fileName")
@@ -1042,6 +1071,8 @@ object DownloadUtil {
                 FileUtil.scanFileToMediaLibraryPostDownload(
                         title = fileName,
                         downloadDir = downloadPath,
+                        videoId = videoInfo.id,
+                        minModifiedMs = downloadStartedAt,
                     )
                     .run {
                         if (privateMode) Result.success(emptyList())
@@ -1279,7 +1310,7 @@ object DownloadUtil {
                                     },
                                 videoPath = finalPath,
                                 extractor = spec.extractorKey.ifBlank { "Direct" },
-                                durationSeconds = 0,
+                                durationSeconds = spec.durationSeconds,
                                 fileSizeBytes = fileSizeBytes,
                                 qualityTag = tag,
                                 hasSubtitles = false,
@@ -1652,5 +1683,45 @@ object DownloadUtil {
                 .trim('_', ' ', '.')
                 .take(80)
         return cleaned.ifBlank { "BetterTube_${System.currentTimeMillis()}" }
+    }
+
+    fun sanitizeDownloadTitle(rawTitle: String, extractor: String, id: String): String {
+        val trimmed = rawTitle.trim()
+        val isUrlLike = trimmed.contains("://") || trimmed.startsWith("http", ignoreCase = true)
+        val isSameAsId = id.isNotBlank() && trimmed.equals(id.trim(), ignoreCase = true)
+        return if (trimmed.isBlank() || isUrlLike || isSameAsId) {
+            val prefix = extractor.trim().ifBlank { "media" }
+            val suffix = id.trim().ifBlank { System.currentTimeMillis().toString() }
+            "${prefix}_${suffix}".take(80)
+        } else {
+            trimmed.take(120)
+        }
+    }
+
+    private fun buildYouTubeExtractorArgs(
+        url: String,
+        skipTranslatedSubs: Boolean,
+        forInfoFetch: Boolean,
+    ): String? {
+        if (!FastMediaExtractor.isLikelyYouTubeUrl(url)) return null
+        val args = mutableListOf<String>()
+        val isShorts = url.contains("/shorts/", ignoreCase = true)
+        val syncId = YOUTUBE_DATA_SYNC_ID.getString("").trim()
+        val isSignedIn =
+            YOUTUBE_SIGNED_IN.getBoolean(false) &&
+                syncId.isNotEmpty() &&
+                runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
+        if (isShorts) {
+            args.add("player_client=android_vr,web")
+        } else if (forInfoFetch && !isSignedIn) {
+            args.add("player_skip=webpage")
+        }
+        if (isSignedIn) {
+            args.add("data_sync_id=$syncId")
+        }
+        if (skipTranslatedSubs) {
+            args.add("skip=translated_subs")
+        }
+        return args.takeIf { it.isNotEmpty() }?.joinToString(";")?.let { "youtube:$it" }
     }
 }

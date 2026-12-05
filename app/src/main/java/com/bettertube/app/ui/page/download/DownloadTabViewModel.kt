@@ -86,6 +86,12 @@ sealed interface QualitySheetState {
         val message: String,
         val rawError: String = message,
     ) : QualitySheetState
+
+    data class DrmProtected(
+        val url: String,
+        val platformName: String,
+        val message: String,
+    ) : QualitySheetState
 }
 
 class DownloadTabViewModel(

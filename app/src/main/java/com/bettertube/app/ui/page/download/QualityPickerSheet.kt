@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GifBox
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -292,6 +293,14 @@ fun QualityPickerSheet(
                     onToggleConvertToGif = onToggleGalleryConvertToGif,
                     onToggleIncludeAudio = onToggleGalleryIncludeAudio,
                     onDownloadClick = startDownloadWithPermissionCheck,
+                )
+            }
+
+            is QualitySheetState.DrmProtected -> {
+                DrmProtectedSheetContent(
+                    platformName = state.platformName,
+                    message = state.message,
+                    onDismiss = onDismiss,
                 )
             }
 
@@ -829,6 +838,76 @@ private fun ExtractionErrorSheetContent(
                 style = MaterialTheme.typography.labelLarge,
             )
         }
+    }
+}
+
+@Composable
+private fun DrmProtectedSheetContent(
+    platformName: String,
+    message: String,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .testTag("quality_drm_sheet"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.betterTubeColors.warningOrange.copy(alpha = 0.14f),
+            modifier = Modifier.size(56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.betterTubeColors.warningOrange,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.drm_protected_title),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Text(
+                text = platformName,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.betterTubeColors.accent,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().testTag("quality_drm_message_box"),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(14.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        PrimaryButton(
+            text = stringResource(R.string.drm_protected_dismiss),
+            onClick = onDismiss,
+            testTag = "quality_drm_dismiss_button",
+        )
     }
 }
 
