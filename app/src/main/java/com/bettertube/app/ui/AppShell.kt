@@ -300,6 +300,8 @@ fun BetterTubeAppShell(
         downloadTabViewModel.selectedSubtitleCodes.collectAsStateWithLifecycle()
     val showDownloadStartedDialog by
         downloadTabViewModel.showDownloadStartedDialog.collectAsStateWithLifecycle()
+    val isSearchActive by downloadTabViewModel.isSearchActive.collectAsStateWithLifecycle()
+    val hotSearches by downloadTabViewModel.hotSearches.collectAsStateWithLifecycle()
 
     BetterTubeShellContent(
         modifier = modifier,
@@ -326,6 +328,8 @@ fun BetterTubeAppShell(
         mixesExpanded = mixesExpanded,
         subFeedState = subFeedState,
         selectedSubChannelId = selectedSubChannelId,
+        isSearchActive = isSearchActive,
+        hotSearches = hotSearches,
         qualitySheetState = qualitySheetState,
         playlistSelectionState = playlistSelectionState,
         qualitySheetStep = qualitySheetStep,
@@ -338,6 +342,12 @@ fun BetterTubeAppShell(
         onQueryChange = downloadTabViewModel::onQueryChanged,
         onSubmitQuery = { downloadTabViewModel.submitQuery() },
         onClearSearch = downloadTabViewModel::clearSearch,
+        onActivateSearch = downloadTabViewModel::activateSearch,
+        onDeactivateSearch = downloadTabViewModel::deactivateSearch,
+        onSelectHotSearch = { selected ->
+            downloadTabViewModel.onQueryChanged(selected)
+            downloadTabViewModel.submitQuery()
+        },
         onDismissClipboardBanner = downloadTabViewModel::dismissClipboardBanner,
         onAcceptClipboardBanner = downloadTabViewModel::downloadFromClipboardBanner,
         onEnsureYouTubeLoaded = downloadTabViewModel::ensureYouTubeLoaded,
@@ -399,6 +409,8 @@ private fun BetterTubeShellContent(
     mixesExpanded: Boolean,
     subFeedState: FeedUiState<SubscriptionFeedContent>,
     selectedSubChannelId: String?,
+    isSearchActive: Boolean = false,
+    hotSearches: List<String> = emptyList(),
     qualitySheetState: QualitySheetState,
     playlistSelectionState: PlaylistSelectionState?,
     qualitySheetStep: QualitySheetStep,
@@ -411,6 +423,9 @@ private fun BetterTubeShellContent(
     onQueryChange: (String) -> Unit,
     onSubmitQuery: () -> Unit,
     onClearSearch: () -> Unit,
+    onActivateSearch: () -> Unit = {},
+    onDeactivateSearch: () -> Unit = {},
+    onSelectHotSearch: (String) -> Unit = {},
     onDismissClipboardBanner: () -> Unit,
     onAcceptClipboardBanner: () -> Unit,
     onEnsureYouTubeLoaded: () -> Unit,
@@ -553,9 +568,14 @@ private fun BetterTubeShellContent(
                                     mixesExpanded = mixesExpanded,
                                     subFeedState = subFeedState,
                                     selectedSubChannelId = selectedSubChannelId,
+                                    isSearchActive = isSearchActive,
+                                    hotSearches = hotSearches,
                                     onQueryChange = onQueryChange,
                                     onSubmitQuery = onSubmitQuery,
                                     onClearSearch = onClearSearch,
+                                    onActivateSearch = onActivateSearch,
+                                    onDeactivateSearch = onDeactivateSearch,
+                                    onSelectHotSearch = onSelectHotSearch,
                                     onDismissClipboardBanner = onDismissClipboardBanner,
                                     onAcceptClipboardBanner = onAcceptClipboardBanner,
                                     onEnsureYouTubeLoaded = onEnsureYouTubeLoaded,
@@ -877,9 +897,14 @@ private fun DownloadTabContent(
     mixesExpanded: Boolean,
     subFeedState: FeedUiState<SubscriptionFeedContent>,
     selectedSubChannelId: String?,
+    isSearchActive: Boolean,
+    hotSearches: List<String>,
     onQueryChange: (String) -> Unit,
     onSubmitQuery: () -> Unit,
     onClearSearch: () -> Unit,
+    onActivateSearch: () -> Unit,
+    onDeactivateSearch: () -> Unit,
+    onSelectHotSearch: (String) -> Unit,
     onDismissClipboardBanner: () -> Unit,
     onAcceptClipboardBanner: () -> Unit,
     onEnsureYouTubeLoaded: () -> Unit,
@@ -911,37 +936,71 @@ private fun DownloadTabContent(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { topTabs.size })
     val scope = rememberCoroutineScope()
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        DownloadTopTabRow(
-            tabs = topTabs,
-            selectedIndex = pagerState.currentPage,
-            onTabSelected = { index ->
-                scope.launch { pagerState.animateScrollToPage(index) }
-            },
-            modifier = Modifier.padding(top = 12.dp),
-        )
+    if (isSearchActive) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            SearchTabScreen(
+                query = searchQuery,
+                searchState = searchState,
+                clipboardBannerUrl = clipboardBannerUrl,
+                onQueryChange = onQueryChange,
+                onSubmitQuery = onSubmitQuery,
+                onClearSearch = onClearSearch,
+                onDismissClipboardBanner = onDismissClipboardBanner,
+                onAcceptClipboardBanner = onAcceptClipboardBanner,
+                onVideoClick = onVideoClick,
+                onRetrySearch = onSubmitQuery,
+                onOpenInBrowser = onOpenUrlInBrowser,
+                isSearchActive = true,
+                hotSearches = hotSearches,
+                onActivateSearch = onActivateSearch,
+                onDeactivateSearch = onDeactivateSearch,
+                onSelectHotSearch = onSelectHotSearch,
+                onViewAllSites = {
+                    onDeactivateSearch()
+                    scope.launch { pagerState.animateScrollToPage(topTabs.indexOf(DownloadTopTab.More)) }
+                },
+            )
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            DownloadTopTabRow(
+                tabs = topTabs,
+                selectedIndex = pagerState.currentPage,
+                onTabSelected = { index ->
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                },
+                modifier = Modifier.padding(top = 12.dp),
+            )
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize().weight(1f).testTag("download_top_pager"),
-        ) { page ->
-            when (topTabs[page]) {
-                DownloadTopTab.Search ->
-                    SearchTabScreen(
-                        query = searchQuery,
-                        searchState = searchState,
-                        clipboardBannerUrl = clipboardBannerUrl,
-                        onQueryChange = onQueryChange,
-                        onSubmitQuery = onSubmitQuery,
-                        onClearSearch = onClearSearch,
-                        onDismissClipboardBanner = onDismissClipboardBanner,
-                        onAcceptClipboardBanner = onAcceptClipboardBanner,
-                        onVideoClick = onVideoClick,
-                        onRetrySearch = onSubmitQuery,
-                        onOpenInBrowser = onOpenUrlInBrowser,
-                    )
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().weight(1f).testTag("download_top_pager"),
+            ) { page ->
+                when (topTabs[page]) {
+                    DownloadTopTab.Search ->
+                        SearchTabScreen(
+                            query = searchQuery,
+                            searchState = searchState,
+                            clipboardBannerUrl = clipboardBannerUrl,
+                            onQueryChange = onQueryChange,
+                            onSubmitQuery = onSubmitQuery,
+                            onClearSearch = onClearSearch,
+                            onDismissClipboardBanner = onDismissClipboardBanner,
+                            onAcceptClipboardBanner = onAcceptClipboardBanner,
+                            onVideoClick = onVideoClick,
+                            onRetrySearch = onSubmitQuery,
+                            onOpenInBrowser = onOpenUrlInBrowser,
+                            isSearchActive = false,
+                            hotSearches = hotSearches,
+                            onActivateSearch = onActivateSearch,
+                            onDeactivateSearch = onDeactivateSearch,
+                            onSelectHotSearch = onSelectHotSearch,
+                            onViewAllSites = {
+                                scope.launch { pagerState.animateScrollToPage(topTabs.indexOf(DownloadTopTab.More)) }
+                            },
+                        )
 
-                DownloadTopTab.YouTube ->
+                    DownloadTopTab.YouTube ->
                     YouTubeFeedTab(
                         state = youtubeFeedState,
                         isOnline = isOnline,
@@ -998,6 +1057,7 @@ private fun DownloadTabContent(
             }
         }
     }
+}
 }
 
 @Composable

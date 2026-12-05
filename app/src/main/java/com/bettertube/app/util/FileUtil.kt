@@ -7,6 +7,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.annotation.CheckResult
@@ -52,16 +53,19 @@ object FileUtil {
         val uri =
             path
                 .runCatching {
-                    DocumentFile.fromSingleUri(context, Uri.parse(path)).run {
-                        if (this?.exists() == true) {
-                            this.uri
-                        } else if (File(this@runCatching).exists()) {
-                            FileProvider.getUriForFile(
-                                context,
-                                context.getFileProvider(),
-                                File(this@runCatching),
-                            )
-                        } else null
+                    val parsed = Uri.parse(path)
+                    if (path.startsWith("content://")) {
+                        val docExists = DocumentFile.fromSingleUri(context, parsed)?.exists() == true
+                        val hasType = context.contentResolver.getType(parsed) != null
+                        if (docExists || hasType) parsed else null
+                    } else if (File(path).exists()) {
+                        FileProvider.getUriForFile(
+                            context,
+                            context.getFileProvider(),
+                            File(path),
+                        )
+                    } else {
+                        null
                     }
                 }
                 .getOrNull() ?: return null
@@ -100,20 +104,64 @@ object FileUtil {
     fun String.getFileSize(): Long =
         this.run {
             val length = File(this).length()
-            if (length == 0L) DocumentFile.fromSingleUri(context, Uri.parse(this))?.length() ?: 0L
-            else length
+            if (length > 0L) return@run length
+            if (!startsWith("content://")) return@run 0L
+            val uri = Uri.parse(this)
+            val docLen = runCatching { DocumentFile.fromSingleUri(context, uri)?.length() }.getOrNull() ?: 0L
+            if (docLen > 0L) return@run docLen
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                        if (idx >= 0) c.getLong(idx) else 0L
+                    } else 0L
+                } ?: 0L
+            }.getOrDefault(0L)
         }
 
     fun String.getFileName(): String =
         this.run {
-            File(this).nameWithoutExtension.ifEmpty {
-                DocumentFile.fromSingleUri(context, Uri.parse(this))?.name ?: "video"
+            if (!startsWith("content://")) {
+                return@run File(this).nameWithoutExtension.ifEmpty { "video" }
             }
+            val uri = Uri.parse(this)
+            val queried =
+                runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) c.getString(idx) else null
+                        } else null
+                    }
+                }.getOrNull()
+            val rawName =
+                queried?.takeIf { it.isNotBlank() }
+                    ?: runCatching { DocumentFile.fromSingleUri(context, uri)?.name }.getOrNull()
+                    ?: uri.lastPathSegment
+                    ?: "media"
+            rawName.substringBeforeLast('.', rawName).ifBlank { "media" }
         }
 
     fun deleteFile(path: String) =
         path.runCatching {
-            if (!File(path).delete()) DocumentFile.fromSingleUri(context, Uri.parse(this))?.delete()
+            if (File(path).delete()) return@runCatching true
+            if (path.startsWith("content://")) {
+                val uri = Uri.parse(path)
+                val deletedDoc =
+                    runCatching { DocumentFile.fromSingleUri(context, uri)?.delete() == true }
+                        .getOrDefault(false)
+                if (deletedDoc) return@runCatching true
+                return@runCatching runCatching {
+                    context.contentResolver.delete(uri, null, null) > 0
+                }.getOrDefault(false)
+            }
+            false
         }
 
     @CheckResult

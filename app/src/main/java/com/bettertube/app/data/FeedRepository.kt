@@ -8,11 +8,15 @@ import com.bettertube.app.util.FileUtil.getCookiesFile
 import com.bettertube.app.util.PlaylistEntry
 import com.bettertube.app.util.toDurationText
 import com.bettertube.app.util.toHttpsUrl
+import com.bettertube.app.util.FastMediaExtractor
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONArray
 
 data class FeedVideoItem(
     val id: String,
@@ -82,13 +86,46 @@ interface FeedRepository {
     suspend fun youtubeWatchLater(): Result<List<FeedVideoItem>>
 
     suspend fun youtubePlaylists(): Result<List<FeedPlaylistItem>>
+
+    suspend fun hotSearches(): Result<List<String>>
 }
 
 class YtDlpFeedRepository : FeedRepository {
 
+    override suspend fun hotSearches(): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val lang = Locale.getDefault().language.ifBlank { "en" }
+                val url =
+                    "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=$lang&q=trending"
+                val request =
+                    Request.Builder()
+                        .url(url)
+                        .header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        )
+                        .build()
+                val response = FastMediaExtractor.httpClient.newCall(request).execute()
+                if (!response.isSuccessful) return@runCatching emptyList()
+                val body = response.body?.string().orEmpty()
+                val jsonArray = JSONArray(body)
+                if (jsonArray.length() < 2) return@runCatching emptyList()
+                val suggestions = jsonArray.getJSONArray(1)
+                val list = mutableListOf<String>()
+                for (i in 0 until suggestions.length()) {
+                    val text = suggestions.getString(i).trim()
+                    if (text.isNotBlank() && !list.contains(text)) {
+                        list.add(text)
+                    }
+                }
+                list.take(8)
+            }
+        }
+
     override suspend fun searchVideos(query: String): Result<List<FeedVideoItem>> =
         withContext(Dispatchers.IO) {
-            App.awaitEngineReady()
+            App.awaitYtDlpReady()
             DownloadUtil.searchYtDlp(query = query, limit = 20).map { entries ->
                 entries.mapNotNull { it.toFeedVideoItem() }
             }
@@ -96,7 +133,7 @@ class YtDlpFeedRepository : FeedRepository {
 
     override suspend fun youtubeFeed(): Result<List<FeedVideoItem>> =
         withContext(Dispatchers.IO) {
-            App.awaitEngineReady()
+            App.awaitYtDlpReady()
             DownloadUtil.searchYtDlp(
                 query = "popular trending videos",
                 limit = 20,
@@ -106,7 +143,7 @@ class YtDlpFeedRepository : FeedRepository {
 
     override suspend fun musicFeed(): Result<MusicFeedContent> =
         withContext(Dispatchers.IO) {
-            App.awaitEngineReady()
+            App.awaitYtDlpReady()
             if (isSignedInWithCookies()) {
                 return@withContext loadPersonalizedMusicFeed()
             }
@@ -293,7 +330,7 @@ class YtDlpFeedRepository : FeedRepository {
                 )
             }
 
-            App.awaitEngineReady()
+            App.awaitYtDlpReady()
             coroutineScope {
                 val feedDeferred = async {
                     DownloadUtil.fetchFlatPlaylistFeed(
@@ -362,7 +399,7 @@ class YtDlpFeedRepository : FeedRepository {
                     IllegalStateException(App.context.getString(R.string.account_not_signed_in))
                 )
             }
-            App.awaitEngineReady()
+            App.awaitYtDlpReady()
             DownloadUtil.fetchFlatPlaylistFeed(
                     feedUrl = "https://www.youtube.com/feed/playlists",
                     limit = 40,
@@ -381,7 +418,7 @@ class YtDlpFeedRepository : FeedRepository {
                     IllegalStateException(App.context.getString(R.string.account_not_signed_in))
                 )
             }
-            App.awaitEngineReady()
+            App.awaitYtDlpReady()
             DownloadUtil.fetchFlatPlaylistFeed(
                     feedUrl = feedUrl,
                     limit = 40,

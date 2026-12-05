@@ -1,13 +1,17 @@
 package com.bettertube.app.ui.page.download
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,13 +25,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Download
@@ -39,10 +50,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bettertube.app.R
 import com.bettertube.app.data.FeedVideoItem
 import com.bettertube.app.ui.components.BetterTubeWordmark
@@ -74,6 +93,12 @@ fun SearchTabScreen(
     onVideoClick: (FeedVideoItem) -> Unit,
     onRetrySearch: () -> Unit,
     onOpenInBrowser: (String) -> Unit = {},
+    isSearchActive: Boolean = false,
+    hotSearches: List<String> = emptyList(),
+    onActivateSearch: () -> Unit = {},
+    onDeactivateSearch: () -> Unit = {},
+    onSelectHotSearch: (String) -> Unit = {},
+    onViewAllSites: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -86,7 +111,8 @@ fun SearchTabScreen(
         onOpenInBrowser(query.trim())
     }
 
-    if (searchState is SearchUiState.Idle) {
+    if (!isSearchActive && searchState is SearchUiState.Idle) {
+        // Hero Home View (idle)
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             val topHeroPadding =
                 if (maxHeight > 520.dp) (maxHeight * 0.19f).coerceIn(72.dp, 148.dp) else 24.dp
@@ -112,10 +138,17 @@ fun SearchTabScreen(
                 Spacer(modifier = Modifier.height(30.dp))
                 SearchPillBar(
                     query = query,
-                    onQueryChange = onQueryChange,
+                    onQueryChange = {
+                        onQueryChange(it)
+                        onActivateSearch()
+                    },
                     onClear = onClearSearch,
                     onOpenBrowser = openBrowserAction,
-                    onSubmit = submitAction,
+                    onSubmit = {
+                        onActivateSearch()
+                        submitAction()
+                    },
+                    onClick = onActivateSearch,
                 )
                 AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
                     clipboardBannerUrl?.let { url ->
@@ -130,30 +163,65 @@ fun SearchTabScreen(
             }
         }
     } else {
-        Column(modifier = modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                SearchPillBar(
-                    query = query,
-                    onQueryChange = onQueryChange,
-                    onClear = onClearSearch,
-                    onOpenBrowser = openBrowserAction,
-                    onSubmit = submitAction,
-                )
-                AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
-                    clipboardBannerUrl?.let { url ->
-                        ClipboardDownloadBanner(
-                            url = url,
-                            onDownload = onAcceptClipboardBanner,
-                            onDismiss = onDismissClipboardBanner,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
+        // Dedicated Search Layout (matching screenshot 2)
+        BackHandler(enabled = true) {
+            onDeactivateSearch()
+        }
+
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+        ) {
+            // Top Bar with back arrow + "Search to download"
+            DedicatedSearchTopBar(
+                query = query,
+                onQueryChange = onQueryChange,
+                onClear = onClearSearch,
+                onBack = onDeactivateSearch,
+                onSubmit = submitAction,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+
+            AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
+                clipboardBannerUrl?.let { url ->
+                    ClipboardDownloadBanner(
+                        url = url,
+                        onDownload = onAcceptClipboardBanner,
+                        onDismiss = onDismissClipboardBanner,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    )
                 }
             }
 
             when (searchState) {
+                is SearchUiState.Idle -> {
+                    // Hub view: "Hot searches" and "View sites"
+                    Column(
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        if (hotSearches.isNotEmpty()) {
+                            HotSearchesSection(
+                                hotSearches = hotSearches,
+                                onSelectSearch = { selected ->
+                                    onSelectHotSearch(selected)
+                                    submitAction()
+                                },
+                            )
+                            Spacer(modifier = Modifier.height(28.dp))
+                        }
+
+                        ViewSitesSection(
+                            onOpenInBrowser = onOpenInBrowser,
+                            onViewAll = onViewAllSites,
+                        )
+                    }
+                }
+
                 is SearchUiState.Loading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MaterialTheme.betterTubeColors.accent)
@@ -200,46 +268,56 @@ fun SearchTabScreen(
                         }
                     }
                 }
-
-                SearchUiState.Idle -> Unit
             }
         }
     }
 }
 
 @Composable
-private fun SearchPillBar(
+private fun DedicatedSearchTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
-    onOpenBrowser: () -> Unit,
+    onBack: () -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        if (query.isEmpty()) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
     Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Download,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp).testTag("search_back_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.search_navigate_back),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
             Box(
-                modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.search_hint),
+                        text = stringResource(R.string.search_to_download),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -257,7 +335,276 @@ private fun SearchPillBar(
                     cursorBrush = SolidColor(MaterialTheme.betterTubeColors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                    modifier = Modifier.fillMaxWidth().testTag("search_input_field"),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .testTag("dedicated_search_input_field"),
+                )
+            }
+
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(48.dp).testTag("search_clear_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.search_clear),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onSubmit,
+                modifier = Modifier.size(48.dp).testTag("search_submit_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.cd_search_button),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HotSearchesSection(
+    hotSearches: List<String>,
+    onSelectSearch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.search_hot_searches),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            hotSearches.forEach { search ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier =
+                        Modifier.clip(RoundedCornerShape(50))
+                            .clickable { onSelectSearch(search) }
+                            .testTag("hot_search_chip_$search"),
+                ) {
+                    Text(
+                        text = search,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewSitesSection(
+    onOpenInBrowser: (String) -> Unit,
+    onViewAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.search_view_sites),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(bottom = 16.dp),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            SiteCircleShortcut(
+                name = stringResource(R.string.site_youtube),
+                backgroundColor = Color(0xFFFF0000),
+                icon = Icons.Filled.PlayArrow,
+                onClick = { onOpenInBrowser("https://www.youtube.com") },
+                testTag = "site_shortcut_youtube",
+                modifier = Modifier.weight(1f),
+            )
+
+            SiteCircleShortcut(
+                name = stringResource(R.string.site_instagram),
+                brush =
+                    Brush.linearGradient(
+                        listOf(Color(0xFF833AB4), Color(0xFFFD1D1D), Color(0xFFF77737))
+                    ),
+                icon = Icons.Filled.CameraAlt,
+                onClick = { onOpenInBrowser("https://www.instagram.com") },
+                testTag = "site_shortcut_instagram",
+                modifier = Modifier.weight(1f),
+            )
+
+            SiteCircleShortcut(
+                name = stringResource(R.string.site_status_saver),
+                backgroundColor = Color(0xFF25D366),
+                icon = Icons.Filled.Chat,
+                onClick = { onOpenInBrowser("https://web.whatsapp.com") },
+                testTag = "site_shortcut_status_saver",
+                modifier = Modifier.weight(1f),
+            )
+
+            SiteCircleShortcut(
+                name = stringResource(R.string.site_facebook),
+                backgroundColor = Color(0xFF1877F2),
+                letterGlyph = "f",
+                onClick = { onOpenInBrowser("https://www.facebook.com") },
+                testTag = "site_shortcut_facebook",
+                modifier = Modifier.weight(1f),
+            )
+
+            SiteCircleShortcut(
+                name = stringResource(R.string.site_view_all),
+                backgroundColor = Color(0xFFFFB800),
+                icon = Icons.Filled.MoreHoriz,
+                onClick = onViewAll,
+                testTag = "site_shortcut_view_all",
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SiteCircleShortcut(
+    name: String,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = Color.Transparent,
+    brush: Brush? = null,
+    icon: ImageVector? = null,
+    letterGlyph: String? = null,
+) {
+    Column(
+        modifier =
+            modifier
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                )
+                .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val backgroundModifier =
+            if (brush != null) {
+                Modifier.background(brush, CircleShape)
+            } else {
+                Modifier.background(backgroundColor, CircleShape)
+            }
+
+        Box(
+            modifier =
+                Modifier.size(52.dp)
+                    .clip(CircleShape)
+                    .then(backgroundModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = name,
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
+            } else if (!letterGlyph.isNullOrBlank()) {
+                Text(
+                    text = letterGlyph,
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun SearchPillBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onSubmit: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                ),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Download,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier =
+                    Modifier.weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onClick,
+                        )
+                        .padding(vertical = 14.dp)
+                        .testTag("search_input_field"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = query.ifEmpty { stringResource(R.string.search_hint) },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color =
+                        if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (query.isNotEmpty()) {
@@ -318,7 +665,9 @@ private fun ClipboardDownloadBanner(
         border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent.copy(alpha = 0.4f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

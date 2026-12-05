@@ -38,6 +38,7 @@ import com.bettertube.app.util.DOWNLOAD_PATH_DISPLAY
 import com.bettertube.app.util.DOWNLOAD_TREE_URI
 import com.bettertube.app.util.Directory
 import com.bettertube.app.util.DownloadUtil
+import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.FileUtil.createEmptyFile
 import com.bettertube.app.util.FileUtil.getCookiesFile
@@ -77,10 +78,11 @@ class App : Application() {
         super.onCreate()
         MMKV.initialize(this)
 
-        startKoin {
-            androidLogger()
-            androidContext(this@App)
-            modules(
+        if (org.koin.core.context.GlobalContext.getOrNull() == null) {
+            startKoin {
+                androidLogger()
+                androidContext(this@App)
+                modules(
                 module {
                     single<DownloaderV2> { DownloaderV2Impl(androidContext()) }
                     single<FeedRepository> { YtDlpFeedRepository() }
@@ -98,6 +100,7 @@ class App : Application() {
                 }
             )
         }
+    }
 
         context = applicationContext
         packageInfo =
@@ -115,6 +118,7 @@ class App : Application() {
         connectivityManager = getSystemService()!!
 
         applicationScope.launch(Dispatchers.IO) {
+            FastMediaExtractor.warmUp()
             try {
                 YoutubeDL.init(this@App)
                 if (COOKIES.getBoolean(false) && !getCookiesFile().exists()) {

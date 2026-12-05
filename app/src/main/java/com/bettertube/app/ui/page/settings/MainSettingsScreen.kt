@@ -149,7 +149,7 @@ fun MainSettingsScreen(
             SettingsRow(
                 icon = Icons.Outlined.Lock,
                 title = stringResource(R.string.settings_vault),
-                value = if (vaultedCount > 0) vaultedCount.toString() else null,
+                value = null,
                 onClick = { onNavigate(SettingsRoute.Vault) },
                 testTag = "settings_vault_row",
             )

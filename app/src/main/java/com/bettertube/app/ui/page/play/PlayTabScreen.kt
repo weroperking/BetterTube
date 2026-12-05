@@ -108,6 +108,7 @@ fun PlayTabScreen(
     val activeActionsItem by viewModel.activeActionsItem.collectAsStateWithLifecycle()
     val renameTarget by viewModel.renameTarget.collectAsStateWithLifecycle()
     val convertingItemId by viewModel.convertingItemId.collectAsStateWithLifecycle()
+    var activeViewerItem by remember { mutableStateOf<PlayLibraryItem?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.uiMessages.collect { msg ->
@@ -139,18 +140,21 @@ fun PlayTabScreen(
         onToggleItemSelection = { item -> viewModel.toggleItemSelection(item.info.id) },
         onDeleteSelected = viewModel::deleteSelectedToTrash,
         onLibraryItemClick = { item ->
-            FileUtil.openFile(item.info.videoPath) {
-                Toast.makeText(
-                        context,
-                        context.getString(R.string.file_unavailable),
-                        Toast.LENGTH_SHORT,
-                    )
-                    .show()
-            }
+            activeViewerItem = item
         },
         onLibraryItemMoreClick = viewModel::openItemActions,
         modifier = modifier,
     )
+
+    activeViewerItem?.let { item ->
+        com.bettertube.app.ui.components.InternalMediaViewerDialog(
+            mediaPath = item.info.videoPath,
+            title = item.info.videoTitle,
+            subtitle = item.info.videoAuthor.takeIf { it.isNotBlank() },
+            category = item.category,
+            onDismiss = { activeViewerItem = null },
+        )
+    }
 
     activeDetailTask?.let { taskItem ->
         DownloadTaskDetailSheet(

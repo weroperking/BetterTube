@@ -9,6 +9,10 @@ import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,13 +20,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -118,6 +125,8 @@ object MediaMetadataCache {
 object FastMediaExtractor {
     private const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    private const val MOBILE_SAFARI_USER_AGENT =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "avif")
     private val DIRECT_MEDIA_EXTENSIONS = setOf("mp4", "webm", "mkv", "mov", "m4v", "mp3", "m4a", "opus", "aac", "flac", "wav")
@@ -126,12 +135,77 @@ object FastMediaExtractor {
 
     val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .writeTimeout(6, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(9, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
+    }
+
+    val extendedHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(22, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    val mediaDownloadClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    private val noRedirectHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(9, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    fun warmUp() {
+        runCatching { httpClient.dispatcher }
+        runCatching { extendedHttpClient.dispatcher }
+    }
+
+    private suspend fun raceFirstNonNull(
+        vararg tasks: suspend () -> FastExtractResult?,
+    ): FastExtractResult? = coroutineScope {
+        if (tasks.isEmpty()) return@coroutineScope null
+        val channel = Channel<FastExtractResult?>(capacity = tasks.size)
+        val jobs =
+            tasks.map { block ->
+                launch(Dispatchers.IO) {
+                    val result = runCatching { block() }.getOrNull()
+                    channel.trySend(result)
+                }
+            }
+        var remaining = jobs.size
+        while (remaining > 0) {
+            val result = channel.receive()
+            remaining--
+            if (result != null) {
+                jobs.forEach { it.cancel() }
+                channel.close()
+                return@coroutineScope result
+            }
+        }
+        channel.close()
+        null
     }
 
     fun isLikelyYouTubeUrl(url: String): Boolean {
@@ -205,8 +279,13 @@ object FastMediaExtractor {
                 )?.let { return@withContext FastExtractResult.SingleInfo(it) }
             }
 
-            // YouTube is always video/audio -> go straight to yt-dlp without HTML overhead
+            // YouTube single-video fast Innertube metadata (~250ms vs 2-3s yt-dlp cold spawn)
             if (isLikelyYouTubeUrl(cleanUrl)) {
+                if (!isLikelyPlaylistOrFeedUrl(cleanUrl)) {
+                    extractYouTubeMetadataFast(cleanUrl)?.let {
+                        return@withContext FastExtractResult.SingleInfo(it)
+                    }
+                }
                 return@withContext FastExtractResult.None
             }
 
@@ -218,19 +297,41 @@ object FastMediaExtractor {
                 host == "bsky.app" || host.endsWith(".bsky.app") ->
                     extractBluesky(cleanUrl) ?: FastExtractResult.None
                 host == "pin.it" || host.contains("pinterest.") ->
-                    extractPinterest(cleanUrl, ua, cookies, allowVideoFallback = false)
+                    extractPinterest(cleanUrl, ua, cookies, allowVideoFallback = true)
                         ?: FastExtractResult.None
                 host == "x.com" || host.endsWith(".x.com") || host == "twitter.com" || host.endsWith(".twitter.com") ->
-                    extractTwitterX(cleanUrl, ua, cookies, allowVideoFallback = false)
+                    extractTwitterX(cleanUrl, ua, cookies, allowVideoFallback = true)
                         ?: FastExtractResult.None
-                host.endsWith("tiktok.com") ->
-                    extractTikTokPhotoMode(cleanUrl, ua, cookies) ?: FastExtractResult.None
+                host == "tiktok.com" || host.endsWith(".tiktok.com") ->
+                    extractTikTokFast(cleanUrl, cookieOverride) ?: FastExtractResult.None
                 host.endsWith("instagram.com") || host.endsWith("threads.net") || host.endsWith("threads.com") ->
-                    extractInstagramOrThreads(cleanUrl, ua, cookies, allowVideoFallback = false)
+                    extractInstagramOrThreads(cleanUrl, ua, cookies, allowVideoFallback = true)
                         ?: FastExtractResult.None
+                host == "redd.it" || host == "reddit.com" || host.endsWith(".reddit.com") ->
+                    extractRedditFast(cleanUrl, ua, cookies) ?: FastExtractResult.None
                 else -> FastExtractResult.None
             }
         }
+
+    fun isDedicatedSocialFastHost(url: String): Boolean {
+        val host = extractHost(url)
+        return host == "bsky.app" ||
+            host.endsWith(".bsky.app") ||
+            host == "pin.it" ||
+            host.contains("pinterest.") ||
+            host == "x.com" ||
+            host.endsWith(".x.com") ||
+            host == "twitter.com" ||
+            host.endsWith(".twitter.com") ||
+            host == "tiktok.com" ||
+            host.endsWith(".tiktok.com") ||
+            host.endsWith("instagram.com") ||
+            host.endsWith("threads.net") ||
+            host.endsWith("threads.com") ||
+            host == "redd.it" ||
+            host == "reddit.com" ||
+            host.endsWith(".reddit.com")
+    }
 
     suspend fun extractFallbackAfterYtDlpFailure(
         url: String,
@@ -246,31 +347,18 @@ object FastMediaExtractor {
             val ua = userAgentOverride.ifBlank { DESKTOP_USER_AGENT }
             val cookies = resolveCookiesForUrl(cleanUrl, cookieOverride)
 
-            when {
-                host == "bsky.app" || host.endsWith(".bsky.app") ->
-                    extractBluesky(cleanUrl)?.let { return@withContext it }
-                host == "pin.it" || host.contains("pinterest.") ->
-                    extractPinterest(cleanUrl, ua, cookies, allowVideoFallback = true)?.let {
-                        return@withContext it
-                    }
-                host == "x.com" || host.endsWith(".x.com") || host == "twitter.com" || host.endsWith(".twitter.com") ->
-                    extractTwitterX(cleanUrl, ua, cookies, allowVideoFallback = true)?.let {
-                        return@withContext it
-                    }
-                host.endsWith("tiktok.com") ->
-                    extractTikTokPhotoMode(cleanUrl, ua, cookies)?.let { return@withContext it }
-                host.endsWith("instagram.com") || host.endsWith("threads.net") || host.endsWith("threads.com") ->
-                    extractInstagramOrThreads(cleanUrl, ua, cookies, allowVideoFallback = true)?.let {
-                        return@withContext it
-                    }
+            // Skip repeating dedicated extractors that already ran right before yt-dlp;
+            // only fall back to lightweight generic HTML/OpenGraph media extraction.
+            if (!isDedicatedSocialFastHost(cleanUrl)) {
+                return@withContext extractGenericWebMedia(
+                    url = cleanUrl,
+                    userAgent = ua,
+                    cookieHeader = cookies,
+                    referer = refererOverride.ifBlank { cleanUrl },
+                ) ?: FastExtractResult.None
             }
 
-            extractGenericWebMedia(
-                url = cleanUrl,
-                userAgent = ua,
-                cookieHeader = cookies,
-                referer = refererOverride.ifBlank { cleanUrl },
-            ) ?: FastExtractResult.None
+            FastExtractResult.None
         }
 
     private fun probeDirectMediaUrl(
@@ -326,13 +414,53 @@ object FastMediaExtractor {
             }
         }.getOrNull()
 
-    private fun extractTikTokPhotoMode(
+    private suspend fun extractTikTokFast(
+        url: String,
+        cookieOverride: String,
+    ): FastExtractResult? {
+        val cookies = resolveCookiesForUrl(url, cookieOverride)
+        val resolvedUrl = resolveTikTokCanonicalUrl(url)
+        return raceFirstNonNull(
+            { extractTikTokFromMobileHtml(resolvedUrl, MOBILE_SAFARI_USER_AGENT, cookies) },
+            { extractTikTokFromMobileHtml(resolvedUrl, DESKTOP_USER_AGENT, cookies) },
+            { extractTikTokViaTikWm(resolvedUrl, fallbackOriginalUrl = url) },
+        )
+    }
+
+    private fun resolveTikTokCanonicalUrl(url: String): String {
+        val host = extractHost(url)
+        val isShortLink =
+            host == "vm.tiktok.com" ||
+                host == "vt.tiktok.com" ||
+                url.contains("tiktok.com/t/", ignoreCase = true)
+        val unwrapped =
+            if (isShortLink) {
+                resolveRedirectChainSafely(
+                    startUrl = url,
+                    userAgent = MOBILE_SAFARI_USER_AGENT,
+                    stopIfPathContains = listOf("/login"),
+                )
+            } else {
+                url
+            }
+        return if (unwrapped.contains("/video/", ignoreCase = true) ||
+            unwrapped.contains("/photo/", ignoreCase = true)
+        ) {
+            unwrapped.substringBefore('?')
+        } else {
+            unwrapped
+        }
+    }
+
+    private fun extractTikTokFromMobileHtml(
         url: String,
         userAgent: String,
         cookieHeader: String,
     ): FastExtractResult? =
         runCatching {
-            val (finalUrl, html) = fetchTextWithFinalUrl(url, userAgent, cookieHeader, url) ?: return null
+            val (finalUrl, html) =
+                fetchTextWithFinalUrl(url, userAgent, cookieHeader, "https://www.tiktok.com/")
+                    ?: return null
             val jsonStr =
                 extractScriptTagJson(html, "__UNIVERSAL_DATA_FOR_REHYDRATION__")
                     ?: extractScriptTagJson(html, "SIGI_STATE")
@@ -340,81 +468,292 @@ object FastMediaExtractor {
             val root = json.parseToJsonElement(jsonStr).jsonObject
 
             val itemStruct = findTikTokItemStruct(root) ?: return null
-            val imagePost =
-                itemStruct["imagePost"]?.asObjOrNull()
-                    ?: itemStruct["image_post_info"]?.asObjOrNull()
-                    ?: return null
-
-            val imagesArr = imagePost["images"]?.asArrOrNull() ?: return null
-            if (imagesArr.isEmpty()) return null
-
-            val slideUrls =
-                imagesArr.mapNotNull { slideEl ->
-                    val slideObj = slideEl.asObjOrNull() ?: return@mapNotNull null
-                    val urlContainer =
-                        slideObj["imageURL"]?.asObjOrNull()
-                            ?: slideObj["thumbnail"]?.asObjOrNull()
-                            ?: slideObj["display_image"]?.asObjOrNull()
-                    val urlList =
-                        urlContainer?.get("urlList")?.asArrOrNull()
-                            ?: urlContainer?.get("url_list")?.asArrOrNull()
-                    urlList?.firstNotNullOfOrNull { it.asStringOrNull()?.takeIf { s -> s.startsWith("http") } }
-                }
-            if (slideUrls.isEmpty()) return null
-
             val authorObj = itemStruct["author"]?.asObjOrNull()
             val author =
                 authorObj?.get("uniqueId")?.asStringOrNull()
                     ?: authorObj?.get("nickname")?.asStringOrNull()
                     ?: "TikTok"
             val desc = itemStruct["desc"]?.asStringOrNull()?.trim().orEmpty()
-            val title = desc.ifBlank { "TikTok Photos ($author)" }
 
-            val musicObj = itemStruct["music"]?.asObjOrNull()
-            val audioUrl = musicObj?.get("playUrl")?.asStringOrNull()?.takeIf { it.startsWith("http") }
-            val audioTitle =
-                musicObj?.get("title")?.asStringOrNull()?.takeIf { it.isNotBlank() }
-                    ?: "TikTok Sound"
+            val imagePost =
+                itemStruct["imagePost"]?.asObjOrNull()
+                    ?: itemStruct["image_post_info"]?.asObjOrNull()
 
-            val galleryItems =
-                slideUrls.mapIndexed { idx, imgUrl ->
-                    val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
-                    GalleryMediaItem(
-                        id = idx.toString(),
-                        mediaUrl = imgUrl,
-                        thumbnailUrl = imgUrl,
-                        fileExtension = ext,
-                        isGif = ext == "gif",
-                        refererUrl = finalUrl,
-                        cookieHeader = cookieHeader,
-                        userAgent = userAgent,
+            if (imagePost != null) {
+                val imagesArr = imagePost["images"]?.asArrOrNull() ?: return null
+                val slideUrls =
+                    imagesArr.mapNotNull { slideEl ->
+                        val slideObj = slideEl.asObjOrNull() ?: return@mapNotNull null
+                        val urlContainer =
+                            slideObj["imageURL"]?.asObjOrNull()
+                                ?: slideObj["thumbnail"]?.asObjOrNull()
+                                ?: slideObj["display_image"]?.asObjOrNull()
+                        val urlList =
+                            urlContainer?.get("urlList")?.asArrOrNull()
+                                ?: urlContainer?.get("url_list")?.asArrOrNull()
+                        pickPreferredImageUrl(
+                            urlList?.mapNotNull { it.asStringOrNull()?.takeIf { s -> s.startsWith("http") } }
+                                .orEmpty()
+                        )
+                    }
+                if (slideUrls.isNotEmpty()) {
+                    val title = desc.ifBlank { "TikTok Photos ($author)" }
+                    val musicObj = itemStruct["music"]?.asObjOrNull()
+                    val audioUrl = musicObj?.get("playUrl")?.asStringOrNull()?.takeIf { it.startsWith("http") }
+                    val audioTitle =
+                        musicObj?.get("title")?.asStringOrNull()?.takeIf { it.isNotBlank() }
+                            ?: "TikTok Sound"
+
+                    val galleryItems =
+                        slideUrls.mapIndexed { idx, imgUrl ->
+                            val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                            GalleryMediaItem(
+                                id = idx.toString(),
+                                mediaUrl = imgUrl,
+                                thumbnailUrl = imgUrl,
+                                fileExtension = ext,
+                                isGif = ext == "gif",
+                                refererUrl = finalUrl,
+                                cookieHeader = cookieHeader,
+                                userAgent = userAgent,
+                            )
+                        }
+
+                    return@runCatching FastExtractResult.Gallery(
+                        MediaGalleryResult(
+                            sourceUrl = finalUrl,
+                            title = title,
+                            author = author,
+                            extractorKey = "TikTok",
+                            items = galleryItems,
+                            optionalAudioUrl = audioUrl,
+                            optionalAudioTitle = audioTitle,
+                        )
                     )
                 }
+            }
 
-            FastExtractResult.Gallery(
-                MediaGalleryResult(
-                    sourceUrl = finalUrl,
+            // Video post fallback from HTML itemStruct
+            val videoObj = itemStruct["video"]?.asObjOrNull()
+            val videoUrl =
+                videoObj?.get("playAddr")?.asStringOrNull()?.takeIf { it.startsWith("http") }
+                    ?: videoObj?.get("downloadAddr")?.asStringOrNull()?.takeIf { it.startsWith("http") }
+            if (videoUrl != null) {
+                val thumb = videoObj?.get("cover")?.asStringOrNull()?.takeIf { it.startsWith("http") }
+                val dur = videoObj?.get("duration")?.asStringOrNull()?.toDoubleOrNull()
+                return@runCatching FastExtractResult.SingleInfo(
+                    VideoInfo(
+                        id = itemStruct["id"]?.asStringOrNull() ?: finalUrl.hashCode().toUInt().toString(16),
+                        title = desc.ifBlank { "TikTok ($author)" },
+                        uploader = author,
+                        thumbnail = thumb,
+                        duration = dur,
+                        originalUrl = finalUrl,
+                        webpageUrl = finalUrl,
+                        extractorKey = "TikTok",
+                        ext = "mp4",
+                        vcodec = "avc1",
+                        acodec = "mp4a",
+                        formats =
+                            listOf(
+                                Format(
+                                    formatId = "direct",
+                                    formatNote = "No Watermark",
+                                    ext = "mp4",
+                                    url = videoUrl,
+                                    vcodec = "avc1",
+                                    acodec = "mp4a",
+                                )
+                            ),
+                    )
+                )
+            }
+            null
+        }.getOrNull()
+
+    private fun extractTikTokViaTikWm(
+        url: String,
+        fallbackOriginalUrl: String = url,
+    ): FastExtractResult? {
+        val candidates =
+            listOf(url, fallbackOriginalUrl)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        for (targetUrl in candidates) {
+            val result = queryTikWmSingleUrl(targetUrl)
+            if (result != null) return result
+        }
+        return null
+    }
+
+    private fun queryTikWmSingleUrl(url: String): FastExtractResult? =
+        runCatching {
+            var root: JSONObject? = null
+            for (attempt in 0..1) {
+                val endpoint = "https://www.tikwm.com/api/?url=${urlEncodeSafe(url)}&hd=1"
+                val req =
+                    Request.Builder()
+                        .url(endpoint)
+                        .get()
+                        .header("User-Agent", DESKTOP_USER_AGENT)
+                        .header("Accept", "application/json")
+                        .build()
+                val body =
+                    extendedHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        resp.body?.string()
+                    } ?: continue
+                val parsed = runCatching { JSONObject(body) }.getOrNull() ?: continue
+                val code = parsed.optInt("code", -1)
+                if (code == 0) {
+                    root = parsed
+                    break
+                }
+                val msg = parsed.optString("msg").lowercase(Locale.US)
+                if (attempt == 0 && (code == -1 && (msg.contains("limit") || msg.contains("1 request")))) {
+                    Thread.sleep(1150L)
+                } else {
+                    break
+                }
+            }
+            val validRoot = root ?: return null
+            val data = validRoot.optJSONObject("data") ?: return null
+
+            val authorObj = data.optJSONObject("author")
+            val author =
+                authorObj?.optString("unique_id")?.takeIf { it.isNotBlank() }
+                    ?: authorObj?.optString("nickname")?.takeIf { it.isNotBlank() }
+                    ?: "TikTok"
+            val title = data.optString("title").trim().ifBlank { "TikTok ($author)" }
+            val audioUrl =
+                (data.optString("music").takeIf { it.startsWith("http") }
+                    ?: data.optJSONObject("music_info")?.optString("play")?.takeIf { it.startsWith("http") })
+            val audioTitle =
+                data.optJSONObject("music_info")?.optString("title")?.takeIf { it.isNotBlank() }
+                    ?: "TikTok Sound"
+
+            val imagesArr = data.optJSONArray("images")
+            if (imagesArr != null && imagesArr.length() > 0) {
+                val galleryItems = mutableListOf<GalleryMediaItem>()
+                for (i in 0 until imagesArr.length()) {
+                    val imgUrl = imagesArr.optString(i).takeIf { it.startsWith("http") } ?: continue
+                    val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                    galleryItems.add(
+                        GalleryMediaItem(
+                            id = galleryItems.size.toString(),
+                            mediaUrl = imgUrl,
+                            thumbnailUrl = imgUrl,
+                            fileExtension = ext,
+                            isGif = ext == "gif",
+                            refererUrl = "https://www.tiktok.com/",
+                            userAgent = MOBILE_SAFARI_USER_AGENT,
+                        )
+                    )
+                }
+                if (galleryItems.isNotEmpty()) {
+                    return@runCatching FastExtractResult.Gallery(
+                        MediaGalleryResult(
+                            sourceUrl = url,
+                            title = title,
+                            author = author,
+                            extractorKey = "TikTok",
+                            items = galleryItems,
+                            optionalAudioUrl = audioUrl,
+                            optionalAudioTitle = audioTitle,
+                        )
+                    )
+                }
+            }
+
+            val hdPlay = data.optString("hdplay").takeIf { it.startsWith("http") }
+            val sdPlay = data.optString("play").takeIf { it.startsWith("http") }
+            val wmPlay = data.optString("wmplay").takeIf { it.startsWith("http") }
+            val primaryVideo = hdPlay ?: sdPlay ?: wmPlay ?: return null
+            val thumb =
+                data.optString("cover").takeIf { it.startsWith("http") }
+                    ?: data.optString("origin_cover").takeIf { it.startsWith("http") }
+            val duration = data.optDouble("duration", 0.0).takeIf { it > 0.0 }
+            val formats = buildList {
+                if (hdPlay != null) {
+                    add(
+                        Format(
+                            formatId = "hd",
+                            formatNote = "HD",
+                            ext = "mp4",
+                            url = hdPlay,
+                            height = 1080.0,
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                        )
+                    )
+                }
+                if (sdPlay != null) {
+                    add(
+                        Format(
+                            formatId = "sd",
+                            formatNote = "SD",
+                            ext = "mp4",
+                            url = sdPlay,
+                            height = 720.0,
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                        )
+                    )
+                }
+                if (hdPlay == null && sdPlay == null && wmPlay != null) {
+                    add(
+                        Format(
+                            formatId = "wm",
+                            formatNote = "Standard",
+                            ext = "mp4",
+                            url = wmPlay,
+                            height = 720.0,
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                        )
+                    )
+                }
+            }
+
+            FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = data.optString("id").ifBlank { url.hashCode().toUInt().toString(16) },
                     title = title,
-                    author = author,
+                    uploader = author,
+                    thumbnail = thumb,
+                    duration = duration,
+                    originalUrl = primaryVideo,
+                    webpageUrl = url,
                     extractorKey = "TikTok",
-                    items = galleryItems,
-                    optionalAudioUrl = audioUrl,
-                    optionalAudioTitle = audioTitle,
+                    ext = "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats = formats,
                 )
             )
         }.getOrNull()
 
+    private fun pickPreferredImageUrl(urls: List<String>): String? {
+        if (urls.isEmpty()) return null
+        return urls.firstOrNull { u ->
+            val ext = extractPathExtension(u)
+            ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp"
+        } ?: urls.lastOrNull()
+    }
+
     private fun findTikTokItemStruct(root: JsonObject): JsonObject? {
         val defaultScope = root["__DEFAULT_SCOPE__"]?.asObjOrNull()
         if (defaultScope != null) {
-            val detailEntry =
-                defaultScope.entries
-                    .firstOrNull { (k, _) -> k.contains("video-detail", ignoreCase = true) }
-                    ?.value
-                    ?.asObjOrNull()
-            val struct =
-                detailEntry?.get("itemInfo")?.asObjOrNull()?.get("itemStruct")?.asObjOrNull()
-            if (struct != null) return struct
+            for ((k, v) in defaultScope.entries) {
+                if (k.contains("detail", ignoreCase = true)) {
+                    val obj = v.asObjOrNull() ?: continue
+                    val struct =
+                        obj["itemInfo"]?.asObjOrNull()?.get("itemStruct")?.asObjOrNull()
+                            ?: obj["itemDetail"]?.asObjOrNull()
+                    if (struct != null) return struct
+                }
+            }
         }
         val itemModule = root["ItemModule"]?.asObjOrNull()
         return itemModule?.values?.firstOrNull()?.asObjOrNull()
@@ -803,34 +1142,232 @@ object FastMediaExtractor {
             )
         }.getOrNull()
 
-    private fun extractInstagramOrThreads(
+    private suspend fun extractInstagramOrThreads(
         url: String,
+        userAgent: String,
+        cookieHeader: String,
+        allowVideoFallback: Boolean,
+    ): FastExtractResult? {
+        val isThreads =
+            url.contains("threads.net", ignoreCase = true) ||
+                url.contains("threads.com", ignoreCase = true)
+        val cleanUrl = url.substringBefore('?').trimEnd('/')
+        val shortcode =
+            Regex("""/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)""")
+                .find(cleanUrl)
+                ?.groupValues
+                ?.getOrNull(1)
+
+        if (!isThreads && shortcode != null) {
+            return raceFirstNonNull(
+                { extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback) },
+                { extractInstagramViaGraphQL(url, shortcode, cookieHeader, allowVideoFallback) },
+            )
+        }
+
+        return extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback)
+    }
+
+    private fun extractInstagramViaGraphQL(
+        sourceUrl: String,
+        shortcode: String,
+        cookieHeader: String,
+        allowVideoFallback: Boolean,
+    ): FastExtractResult? {
+        val docIds =
+            if (cookieHeader.isNotBlank()) {
+                listOf("24368985919464652", "8845758582119845")
+            } else {
+                listOf("8845758582119845")
+            }
+        val variablesEncoded = urlEncodeSafe("""{"shortcode":"$shortcode"}""")
+        for (docId in docIds) {
+            val parsed =
+                runCatching {
+                    val formBody =
+                        "variables=$variablesEncoded&doc_id=$docId"
+                            .toRequestBody("application/x-www-form-urlencoded".toMediaType())
+                    val req =
+                        Request.Builder()
+                            .url("https://www.instagram.com/graphql/query")
+                            .post(formBody)
+                            .header("User-Agent", DESKTOP_USER_AGENT)
+                            .header("X-IG-App-ID", "936619743392459")
+                            .header("Accept", "application/json")
+                            .header("Referer", "https://www.instagram.com/")
+                            .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
+                            .build()
+                    val body =
+                        httpClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) return@runCatching null
+                            resp.body?.string()
+                        } ?: return@runCatching null
+                    val data = JSONObject(body).optJSONObject("data") ?: return@runCatching null
+                    val media =
+                        data.optJSONObject("xdt_shortcode_media")
+                            ?: data.optJSONObject("shortcode_media")
+                            ?: return@runCatching null
+
+                    val owner = media.optJSONObject("owner")?.optString("username")?.takeIf { it.isNotBlank() }
+                        ?: "Instagram"
+                    val caption =
+                        media.optJSONObject("edge_media_to_caption")
+                            ?.optJSONArray("edges")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("node")
+                            ?.optString("text")
+                            ?.trim()
+                            .orEmpty()
+                    val title = caption.take(80).ifBlank { "Instagram ($owner)" }
+
+                    val galleryItems = mutableListOf<GalleryMediaItem>()
+                    val sidecarEdges =
+                        media.optJSONObject("edge_sidecar_to_children")?.optJSONArray("edges")
+                    if (sidecarEdges != null && sidecarEdges.length() > 0) {
+                        for (i in 0 until sidecarEdges.length()) {
+                            val node = sidecarEdges.optJSONObject(i)?.optJSONObject("node") ?: continue
+                            val isVid = node.optBoolean("is_video", false)
+                            val videoUrl = node.optString("video_url").takeIf { it.startsWith("http") }
+                            val displayUrl = node.optString("display_url").takeIf { it.startsWith("http") }
+                            if (isVid && videoUrl != null) {
+                                galleryItems.add(
+                                    GalleryMediaItem(
+                                        id = galleryItems.size.toString(),
+                                        mediaUrl = videoUrl,
+                                        thumbnailUrl = displayUrl ?: videoUrl,
+                                        fileExtension = "mp4",
+                                        isVideo = true,
+                                        refererUrl = "https://www.instagram.com/",
+                                        userAgent = DESKTOP_USER_AGENT,
+                                    )
+                                )
+                            } else if (displayUrl != null) {
+                                val ext = guessImageExtFromUrl(displayUrl, fallback = "jpg")
+                                galleryItems.add(
+                                    GalleryMediaItem(
+                                        id = galleryItems.size.toString(),
+                                        mediaUrl = displayUrl,
+                                        thumbnailUrl = displayUrl,
+                                        fileExtension = ext,
+                                        isGif = ext == "gif",
+                                        refererUrl = "https://www.instagram.com/",
+                                        userAgent = DESKTOP_USER_AGENT,
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (galleryItems.isNotEmpty()) {
+                        return@runCatching FastExtractResult.Gallery(
+                            MediaGalleryResult(
+                                sourceUrl = sourceUrl,
+                                title = title,
+                                author = owner,
+                                extractorKey = "Instagram",
+                                items = galleryItems,
+                            )
+                        )
+                    }
+
+                    val isVideo = media.optBoolean("is_video", false)
+                    val videoUrl = media.optString("video_url").takeIf { it.startsWith("http") }
+                    val displayUrl = media.optString("display_url").takeIf { it.startsWith("http") }
+
+                    if (isVideo && videoUrl != null) {
+                        if (!allowVideoFallback) return@runCatching null
+                        return@runCatching FastExtractResult.SingleInfo(
+                            VideoInfo(
+                                id = shortcode,
+                                title = title,
+                                uploader = owner,
+                                thumbnail = displayUrl,
+                                originalUrl = videoUrl,
+                                webpageUrl = sourceUrl,
+                                extractorKey = "Instagram",
+                                ext = "mp4",
+                                vcodec = "avc1",
+                                acodec = "mp4a",
+                                formats =
+                                    listOf(
+                                        Format(
+                                            formatId = "direct",
+                                            ext = "mp4",
+                                            url = videoUrl,
+                                            vcodec = "avc1",
+                                            acodec = "mp4a",
+                                        )
+                                    ),
+                            )
+                        )
+                    }
+
+                    if (displayUrl != null) {
+                        val ext = guessImageExtFromUrl(displayUrl, fallback = "jpg")
+                        return@runCatching FastExtractResult.Gallery(
+                            MediaGalleryResult(
+                                sourceUrl = sourceUrl,
+                                title = title,
+                                author = owner,
+                                extractorKey = "Instagram",
+                                items =
+                                    listOf(
+                                        GalleryMediaItem(
+                                            id = "0",
+                                            mediaUrl = displayUrl,
+                                            thumbnailUrl = displayUrl,
+                                            fileExtension = ext,
+                                            isGif = ext == "gif",
+                                            refererUrl = "https://www.instagram.com/",
+                                            userAgent = DESKTOP_USER_AGENT,
+                                        )
+                                    ),
+                            )
+                        )
+                    }
+                    null
+                }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
+    private fun extractInstagramFromEmbedHtml(
+        url: String,
+        cleanUrl: String,
         userAgent: String,
         cookieHeader: String,
         allowVideoFallback: Boolean,
     ): FastExtractResult? =
         runCatching {
-            val isReel = url.contains("/reel/", ignoreCase = true) || url.contains("/reels/", ignoreCase = true)
-            if (isReel && !allowVideoFallback) return null
-
-            val isThreads = url.contains("threads.net", ignoreCase = true) || url.contains("threads.com", ignoreCase = true)
+            val isThreads =
+                url.contains("threads.net", ignoreCase = true) ||
+                    url.contains("threads.com", ignoreCase = true)
             val embedUrl =
-                if (!isThreads && url.contains("/p/", ignoreCase = true)) {
-                    val base = url.substringBefore('?').trimEnd('/')
-                    "$base/embed/captioned/"
+                if (!isThreads && (cleanUrl.contains("/p/") || cleanUrl.contains("/reel/"))) {
+                    "$cleanUrl/embed/captioned/"
                 } else {
-                    url
+                    cleanUrl
                 }
 
             val html =
-                fetchTextOnly(embedUrl, userAgent, cookieHeader, url)
-                    ?: (if (embedUrl != url) fetchTextOnly(url, userAgent, cookieHeader, url) else null)
+                fetchTextOnly(embedUrl, MOBILE_SAFARI_USER_AGENT, cookieHeader, "https://www.instagram.com/")
+                    ?: (if (embedUrl != cleanUrl) fetchTextOnly(cleanUrl, userAgent, cookieHeader, cleanUrl) else null)
                     ?: return null
 
-            val imageUrls = LinkedHashSet<String>()
+            if (!isThreads) {
+                extractInstagramMediaFromEmbedContextJson(
+                    html = html,
+                    sourceUrl = url,
+                    allowVideoFallback = allowVideoFallback,
+                )?.let { return@runCatching it }
+            }
 
-            // Parse Instagram embed / page JSON blocks if present
-            val displayUrlRegex = Regex(""""display_url"\s*:\s*"(https?:\\?/\\?/[^"]+)"""")
+            val imageUrls = LinkedHashSet<String>()
+            val videoUrls = LinkedHashSet<String>()
+
+            // Collect unescaped OR single-escaped display_url & video_url anywhere in embed JSON blocks
+            val displayUrlRegex = Regex("""\\?"display_url\\?"\s*:\s*\\?"(https?:[^"\\]+(?:\\.[^"\\]+)*)\\?"""")
             displayUrlRegex.findAll(html).forEach { match ->
                 val raw = unescapeJsonUrl(match.groupValues[1])
                 if (raw.startsWith("http") && !isInstagramAvatarOrUi(raw)) {
@@ -838,23 +1375,69 @@ object FastMediaExtractor {
                 }
             }
 
-            // Parse EmbedMedia img tags on /embed/captioned/
-            val embedImgRegex = Regex("""<img[^>]+class="[^"]*EmbeddedMediaImage[^"]*"[^>]+src="([^"]+)"""")
-            embedImgRegex.findAll(html).forEach { match ->
-                val decoded = decodeHtmlEntities(match.groupValues[1])
-                if (decoded.startsWith("http") && !isInstagramAvatarOrUi(decoded)) {
-                    imageUrls.add(decoded)
+            val videoUrlRegex = Regex("""\\?"video_url\\?"\s*:\s*\\?"(https?:[^"\\]+(?:\\.[^"\\]+)*)\\?"""")
+            videoUrlRegex.findAll(html).forEach { match ->
+                val raw = unescapeJsonUrl(match.groupValues[1])
+                if (raw.startsWith("http")) {
+                    videoUrls.add(raw)
                 }
             }
 
-            if (imageUrls.isEmpty() && allowVideoFallback) {
+            // Order-independent EmbeddedMediaImage parsing (<img ... class="...EmbeddedMediaImage..." ... src="...">)
+            val imgTagRegex = Regex("""<img\b([^>]+)>""", RegexOption.IGNORE_CASE)
+            val srcAttrRegex = Regex("""\bsrc=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            imgTagRegex.findAll(html).forEach { tagMatch ->
+                val attrs = tagMatch.groupValues[1]
+                if (attrs.contains("EmbeddedMediaImage", ignoreCase = true) ||
+                    attrs.contains("cdninstagram.com", ignoreCase = true) ||
+                    attrs.contains("fbcdn.net", ignoreCase = true)
+                ) {
+                    val src = srcAttrRegex.find(attrs)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
+                    if (!src.isNullOrBlank() && src.startsWith("http") && !isInstagramAvatarOrUi(src)) {
+                        imageUrls.add(src)
+                    }
+                }
+            }
+
+            if (imageUrls.isEmpty() && videoUrls.isEmpty()) {
+                val ogVideo = extractMetaContent(html, "og:video")
+                if (!ogVideo.isNullOrBlank() && ogVideo.startsWith("http")) {
+                    videoUrls.add(ogVideo)
+                }
                 val ogImg = extractMetaContent(html, "og:image")
                 if (!ogImg.isNullOrBlank() && ogImg.startsWith("http") && !isInstagramAvatarOrUi(ogImg)) {
                     imageUrls.add(ogImg)
                 }
             }
 
-            if (imageUrls.isEmpty()) return null
+            if (videoUrls.size == 1 && imageUrls.isEmpty()) {
+                if (!allowVideoFallback) return null
+                val vidUrl = videoUrls.first()
+                return@runCatching FastExtractResult.SingleInfo(
+                    VideoInfo(
+                        id = cleanUrl.hashCode().toUInt().toString(16),
+                        title = extractMetaContent(html, "og:title") ?: "Instagram Video",
+                        originalUrl = vidUrl,
+                        webpageUrl = url,
+                        extractorKey = if (isThreads) "Threads" else "Instagram",
+                        ext = "mp4",
+                        vcodec = "avc1",
+                        acodec = "mp4a",
+                        formats =
+                            listOf(
+                                Format(
+                                    formatId = "direct",
+                                    ext = "mp4",
+                                    url = vidUrl,
+                                    vcodec = "avc1",
+                                    acodec = "mp4a",
+                                )
+                            ),
+                    )
+                )
+            }
+
+            if (imageUrls.isEmpty() && videoUrls.isEmpty()) return null
 
             val title =
                 extractMetaContent(html, "og:title")
@@ -862,20 +1445,34 @@ object FastMediaExtractor {
                     ?: if (isThreads) "Threads post" else "Instagram post"
             val extractorKey = if (isThreads) "Threads" else "Instagram"
 
-            val items =
-                imageUrls.mapIndexed { idx, imgUrl ->
-                    val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+            val items = mutableListOf<GalleryMediaItem>()
+            imageUrls.forEach { imgUrl ->
+                val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                items.add(
                     GalleryMediaItem(
-                        id = idx.toString(),
+                        id = items.size.toString(),
                         mediaUrl = imgUrl,
                         thumbnailUrl = imgUrl,
                         fileExtension = ext,
                         isGif = ext == "gif",
-                        refererUrl = url,
-                        cookieHeader = cookieHeader,
-                        userAgent = userAgent,
+                        refererUrl = "https://www.instagram.com/",
+                        userAgent = MOBILE_SAFARI_USER_AGENT,
                     )
-                }
+                )
+            }
+            videoUrls.forEach { vidUrl ->
+                items.add(
+                    GalleryMediaItem(
+                        id = items.size.toString(),
+                        mediaUrl = vidUrl,
+                        thumbnailUrl = imageUrls.firstOrNull() ?: vidUrl,
+                        fileExtension = "mp4",
+                        isVideo = true,
+                        refererUrl = "https://www.instagram.com/",
+                        userAgent = MOBILE_SAFARI_USER_AGENT,
+                    )
+                )
+            }
 
             FastExtractResult.Gallery(
                 MediaGalleryResult(
@@ -887,6 +1484,685 @@ object FastMediaExtractor {
                 )
             )
         }.getOrNull()
+
+    internal fun parseInstagramContextJson(html: String): JsonObject? {
+        val marker = "\"contextJSON\":"
+        var searchIdx = 0
+        while (true) {
+            val idx = html.indexOf(marker, startIndex = searchIdx)
+            if (idx < 0) return null
+            var quoteStart = idx + marker.length
+            while (quoteStart < html.length && html[quoteStart].isWhitespace()) {
+                quoteStart++
+            }
+            if (quoteStart >= html.length || html[quoteStart] != '"') {
+                searchIdx = idx + marker.length
+                continue
+            }
+            var cursor = quoteStart + 1
+            var escaped = false
+            while (cursor < html.length) {
+                val c = html[cursor]
+                if (escaped) {
+                    escaped = false
+                } else if (c == '\\') {
+                    escaped = true
+                } else if (c == '"') {
+                    break
+                }
+                cursor++
+            }
+            if (cursor < html.length && html[cursor] == '"') {
+                val rawStringLiteral = html.substring(quoteStart, cursor + 1)
+                val parsed =
+                    runCatching {
+                        val decodedStr = json.decodeFromString<String>(rawStringLiteral)
+                        json.parseToJsonElement(decodedStr).jsonObject
+                    }.getOrNull()
+                if (parsed != null && (parsed.containsKey("gql_data") || parsed.containsKey("context"))) {
+                    return parsed
+                }
+            }
+            searchIdx = cursor + 1
+        }
+    }
+
+    internal fun extractInstagramMediaFromEmbedContextJson(
+        html: String,
+        sourceUrl: String,
+        allowVideoFallback: Boolean,
+    ): FastExtractResult? {
+        val contextObj = parseInstagramContextJson(html) ?: return null
+        val gqlData = contextObj["gql_data"]?.asObjOrNull() ?: return null
+        val media =
+            gqlData["shortcode_media"]?.asObjOrNull()
+                ?: gqlData["xdt_shortcode_media"]?.asObjOrNull()
+                ?: return null
+
+        val shortcode =
+            media["shortcode"]?.asStringOrNull()?.takeIf { it.isNotBlank() }
+                ?: sourceUrl.hashCode().toUInt().toString(16)
+        val owner =
+            media["owner"]?.asObjOrNull()?.get("username")?.asStringOrNull()?.takeIf { it.isNotBlank() }
+                ?: "Instagram"
+        val caption =
+            media["edge_media_to_caption"]
+                ?.asObjOrNull()
+                ?.get("edges")
+                ?.asArrOrNull()
+                ?.firstOrNull()
+                ?.asObjOrNull()
+                ?.get("node")
+                ?.asObjOrNull()
+                ?.get("text")
+                ?.asStringOrNull()
+                ?.trim()
+                .orEmpty()
+        val title = caption.take(80).ifBlank { "Instagram ($owner)" }
+
+        val sidecarEdges =
+            media["edge_sidecar_to_children"]
+                ?.asObjOrNull()
+                ?.get("edges")
+                ?.asArrOrNull()
+        if (sidecarEdges != null && sidecarEdges.isNotEmpty()) {
+            val galleryItems = mutableListOf<GalleryMediaItem>()
+            for (edgeEl in sidecarEdges) {
+                val node = edgeEl.asObjOrNull()?.get("node")?.asObjOrNull() ?: continue
+                val isVid = (node["is_video"] as? JsonPrimitive)?.booleanOrNull == true
+                val videoUrl = node["video_url"]?.asStringOrNull()?.takeIf { it.startsWith("http") }
+                val displayUrl = node["display_url"]?.asStringOrNull()?.takeIf { it.startsWith("http") }
+                if (isVid && videoUrl != null) {
+                    galleryItems.add(
+                        GalleryMediaItem(
+                            id = galleryItems.size.toString(),
+                            mediaUrl = videoUrl,
+                            thumbnailUrl = displayUrl ?: videoUrl,
+                            fileExtension = "mp4",
+                            isVideo = true,
+                            refererUrl = "https://www.instagram.com/",
+                            userAgent = MOBILE_SAFARI_USER_AGENT,
+                        )
+                    )
+                } else if (displayUrl != null && !isInstagramAvatarOrUi(displayUrl)) {
+                    val ext = guessImageExtFromUrl(displayUrl, fallback = "jpg")
+                    galleryItems.add(
+                        GalleryMediaItem(
+                            id = galleryItems.size.toString(),
+                            mediaUrl = displayUrl,
+                            thumbnailUrl = displayUrl,
+                            fileExtension = ext,
+                            isGif = ext == "gif",
+                            refererUrl = "https://www.instagram.com/",
+                            userAgent = MOBILE_SAFARI_USER_AGENT,
+                        )
+                    )
+                }
+            }
+            if (galleryItems.isNotEmpty()) {
+                return FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = sourceUrl,
+                        title = title,
+                        author = owner,
+                        extractorKey = "Instagram",
+                        items = galleryItems,
+                    )
+                )
+            }
+        }
+
+        val isVideo = (media["is_video"] as? JsonPrimitive)?.booleanOrNull == true
+        val videoUrl = media["video_url"]?.asStringOrNull()?.takeIf { it.startsWith("http") }
+        val displayUrl = media["display_url"]?.asStringOrNull()?.takeIf { it.startsWith("http") }
+
+        if (isVideo && videoUrl != null) {
+            if (!allowVideoFallback) return null
+            return FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = shortcode,
+                    title = title,
+                    uploader = owner,
+                    thumbnail = displayUrl,
+                    originalUrl = videoUrl,
+                    webpageUrl = sourceUrl,
+                    extractorKey = "Instagram",
+                    ext = "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats =
+                        listOf(
+                            Format(
+                                formatId = "direct",
+                                ext = "mp4",
+                                url = videoUrl,
+                                vcodec = "avc1",
+                                acodec = "mp4a",
+                            )
+                        ),
+                )
+            )
+        }
+
+        if (displayUrl != null && !isInstagramAvatarOrUi(displayUrl)) {
+            val ext = guessImageExtFromUrl(displayUrl, fallback = "jpg")
+            return FastExtractResult.Gallery(
+                MediaGalleryResult(
+                    sourceUrl = sourceUrl,
+                    title = title,
+                    author = owner,
+                    extractorKey = "Instagram",
+                    items =
+                        listOf(
+                            GalleryMediaItem(
+                                id = "0",
+                                mediaUrl = displayUrl,
+                                thumbnailUrl = displayUrl,
+                                fileExtension = ext,
+                                isGif = ext == "gif",
+                                refererUrl = "https://www.instagram.com/",
+                                userAgent = MOBILE_SAFARI_USER_AGENT,
+                            )
+                        ),
+                )
+            )
+        }
+
+        return null
+    }
+
+    private fun extractRedditFast(
+        url: String,
+        userAgent: String,
+        cookieHeader: String,
+    ): FastExtractResult? =
+        runCatching {
+            val host = extractHost(url)
+            if (host == "i.redd.it") {
+                val ext = guessImageExtFromUrl(url, fallback = "jpg")
+                return@runCatching FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = url,
+                        title = deriveFileTitle(url, "Reddit"),
+                        author = "Reddit",
+                        extractorKey = "Reddit",
+                        items =
+                            listOf(
+                                GalleryMediaItem(
+                                    id = "0",
+                                    mediaUrl = url,
+                                    thumbnailUrl = url,
+                                    fileExtension = ext,
+                                    isGif = ext == "gif",
+                                    refererUrl = "https://www.reddit.com/",
+                                    userAgent = userAgent,
+                                )
+                            ),
+                    )
+                )
+            }
+
+            // Resolve short links (/r/.../s/..., redd.it/...) first without triggering tracking domains
+            val resolvedUrl =
+                if (host == "redd.it" || url.contains("/s/", ignoreCase = true)) {
+                    resolveRedirectChainSafely(
+                        startUrl = url,
+                        userAgent = DESKTOP_USER_AGENT,
+                        stopIfPathContains = listOf("/comments/"),
+                    )
+                } else {
+                    url
+                }
+
+            val cleanPathUrl =
+                resolvedUrl.substringBefore('?')
+                    .trimEnd('/')
+                    .replace("://old.reddit.com", "://www.reddit.com")
+                    .replace("://reddit.com", "://www.reddit.com")
+                    .replace("://m.reddit.com", "://www.reddit.com")
+
+            val postId =
+                Regex("""/comments/([A-Za-z0-9]+)""")
+                    .find(cleanPathUrl)
+                    ?.groupValues
+                    ?.getOrNull(1)
+
+            val jsonEndpoints =
+                buildList {
+                    add("$cleanPathUrl.json?raw_json=1")
+                    add("${cleanPathUrl.replace("://www.reddit.com", "://old.reddit.com")}.json?raw_json=1")
+                    if (!postId.isNullOrBlank()) {
+                        add("https://api.reddit.com/api/info/?id=t3_$postId&raw_json=1")
+                    }
+                }
+
+            var postData: JSONObject? = null
+            for (endpoint in jsonEndpoints) {
+                val body =
+                    runCatching {
+                        val req =
+                            Request.Builder()
+                                .url(endpoint)
+                                .get()
+                                .header("User-Agent", DESKTOP_USER_AGENT)
+                                .header("Accept", "application/json,text/plain;q=0.9,*/*;q=0.8")
+                                .header("Accept-Language", "en-US,en;q=0.9")
+                                .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
+                                .build()
+                        httpClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) return@runCatching null
+                            val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+                            if (contentType.contains("html")) return@runCatching null
+                            resp.body?.string()
+                        }
+                    }.getOrNull() ?: continue
+
+                val trimmedBody = body.trimStart()
+                val child =
+                    when {
+                        trimmedBody.startsWith("[") -> {
+                            runCatching { JSONArray(trimmedBody) }.getOrNull()
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("data")
+                                ?.optJSONArray("children")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("data")
+                        }
+                        trimmedBody.startsWith("{") -> {
+                            runCatching { JSONObject(trimmedBody) }.getOrNull()
+                                ?.optJSONObject("data")
+                                ?.optJSONArray("children")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("data")
+                        }
+                        else -> null
+                    }
+                if (child != null) {
+                    postData = child
+                    break
+                }
+            }
+
+            if (postData == null) {
+                // HTML fallback for Shreddit (<shreddit-post>, <gallery-carousel>, packaged-media-json)
+                val htmlUrls =
+                    listOf(
+                        cleanPathUrl,
+                        cleanPathUrl.replace("://www.reddit.com", "://old.reddit.com"),
+                    ).distinct()
+                for (htmlTarget in htmlUrls) {
+                    val html = fetchTextOnly(htmlTarget, DESKTOP_USER_AGENT, cookieHeader, "https://www.reddit.com/")
+                    if (!html.isNullOrBlank()) {
+                        extractRedditFromHtml(html, cleanPathUrl, userAgent)?.let { return@runCatching it }
+                    }
+                }
+                return@runCatching null
+            }
+
+            // Follow crosspost if current wrapper has no media directly
+            val effectivePost =
+                if (!postData.has("media_metadata") &&
+                    !postData.optBoolean("is_video", false) &&
+                    postData.optJSONArray("crosspost_parent_list")?.length() ?: 0 > 0
+                ) {
+                    postData.optJSONArray("crosspost_parent_list")?.optJSONObject(0) ?: postData
+                } else {
+                    postData
+                }
+
+            val title = effectivePost.optString("title").trim().ifBlank { "Reddit Post" }
+            val author =
+                effectivePost.optString("author").takeIf { it.isNotBlank() }?.let { "u/$it" }
+                    ?: "Reddit"
+            val galleryItems = mutableListOf<GalleryMediaItem>()
+
+            // 1. Multi-image / GIF Reddit Gallery
+            val mediaMeta = effectivePost.optJSONObject("media_metadata")
+            val galleryOrder = effectivePost.optJSONObject("gallery_data")?.optJSONArray("items")
+            if (mediaMeta != null && galleryOrder != null && galleryOrder.length() > 0) {
+                for (i in 0 until galleryOrder.length()) {
+                    val mediaId = galleryOrder.optJSONObject(i)?.optString("media_id") ?: continue
+                    val entry = mediaMeta.optJSONObject(mediaId) ?: continue
+                    val s = entry.optJSONObject("s") ?: continue
+                    val gifUrl = s.optString("gif").takeIf { it.startsWith("http") }
+                    val imgUrl = s.optString("u").takeIf { it.startsWith("http") }
+                    val mp4Url = s.optString("mp4").takeIf { it.startsWith("http") }
+                    val pickedUrl = gifUrl ?: imgUrl ?: mp4Url ?: continue
+                    val ext =
+                        when {
+                            gifUrl != null -> "gif"
+                            mp4Url != null && imgUrl == null -> "mp4"
+                            else -> guessImageExtFromUrl(pickedUrl, fallback = "jpg")
+                        }
+                    galleryItems.add(
+                        GalleryMediaItem(
+                            id = galleryItems.size.toString(),
+                            mediaUrl = pickedUrl,
+                            thumbnailUrl = imgUrl ?: pickedUrl,
+                            fileExtension = ext,
+                            isGif = ext == "gif" || (gifUrl == null && mp4Url != null && imgUrl == null),
+                            refererUrl = "https://www.reddit.com/",
+                            userAgent = userAgent,
+                        )
+                    )
+                }
+            }
+
+            if (galleryItems.isNotEmpty()) {
+                return@runCatching FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = resolvedUrl,
+                        title = title,
+                        author = author,
+                        extractorKey = "Reddit",
+                        items = galleryItems,
+                    )
+                )
+            }
+
+            // 2. Reddit hosted video (v.redd.it) -> SingleInfo with HLS + direct fallback URL
+            val redditVideo =
+                effectivePost.optJSONObject("secure_media")?.optJSONObject("reddit_video")
+                    ?: effectivePost.optJSONObject("media")?.optJSONObject("reddit_video")
+            if (redditVideo != null) {
+                val hlsUrl = redditVideo.optString("hls_url").takeIf { it.startsWith("http") }
+                val fallbackUrl = redditVideo.optString("fallback_url").takeIf { it.startsWith("http") }
+                val videoStream = hlsUrl ?: fallbackUrl
+                if (videoStream != null) {
+                    val isGifVideo = redditVideo.optBoolean("is_gif", false)
+                    val height = redditVideo.optDouble("height", 0.0).takeIf { it > 0.0 }
+                    val width = redditVideo.optDouble("width", 0.0).takeIf { it > 0.0 }
+                    val duration = redditVideo.optDouble("duration", 0.0).takeIf { it > 0.0 }
+                    val thumb =
+                        effectivePost.optJSONObject("preview")
+                            ?.optJSONArray("images")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("source")
+                            ?.optString("url")
+                            ?.takeIf { it.startsWith("http") }
+                    if (isGifVideo && fallbackUrl != null) {
+                        return@runCatching FastExtractResult.Gallery(
+                            MediaGalleryResult(
+                                sourceUrl = resolvedUrl,
+                                title = title,
+                                author = author,
+                                extractorKey = "Reddit",
+                                items =
+                                    listOf(
+                                        GalleryMediaItem(
+                                            id = "0",
+                                            mediaUrl = fallbackUrl,
+                                            thumbnailUrl = thumb ?: fallbackUrl,
+                                            fileExtension = "mp4",
+                                            isGif = true,
+                                            isMotionGif = true,
+                                            refererUrl = "https://www.reddit.com/",
+                                            userAgent = userAgent,
+                                        )
+                                    ),
+                            )
+                        )
+                    }
+                    val formats = buildList {
+                        if (fallbackUrl != null) {
+                            add(
+                                Format(
+                                    formatId = "mp4",
+                                    formatNote = height?.let { "${it.toInt()}p" } ?: "MP4",
+                                    ext = "mp4",
+                                    url = fallbackUrl,
+                                    width = width,
+                                    height = height,
+                                    vcodec = "avc1",
+                                    acodec = "mp4a",
+                                )
+                            )
+                        }
+                        if (hlsUrl != null) {
+                            add(
+                                Format(
+                                    formatId = "hls",
+                                    formatNote = "HLS",
+                                    ext = "mp4",
+                                    url = hlsUrl,
+                                    width = width,
+                                    height = height,
+                                    vcodec = "avc1",
+                                    acodec = "mp4a",
+                                )
+                            )
+                        }
+                    }
+                    return@runCatching FastExtractResult.SingleInfo(
+                        VideoInfo(
+                            id = effectivePost.optString("id").ifBlank { resolvedUrl.hashCode().toUInt().toString(16) },
+                            title = title,
+                            uploader = author,
+                            thumbnail = thumb,
+                            duration = duration,
+                            originalUrl = resolvedUrl,
+                            webpageUrl = resolvedUrl,
+                            extractorKey = "Reddit",
+                            ext = "mp4",
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                            formats = formats,
+                        )
+                    )
+                }
+            }
+
+            // 3. Single image / GIF post
+            val destUrl = effectivePost.optString("url_overridden_by_dest").ifBlank {
+                effectivePost.optString("url")
+            }
+            val destExt = extractPathExtension(destUrl)
+            if (destUrl.startsWith("http") && destExt in IMAGE_EXTENSIONS) {
+                val cleanExt = if (destExt == "jpeg") "jpg" else destExt
+                return@runCatching FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = resolvedUrl,
+                        title = title,
+                        author = author,
+                        extractorKey = "Reddit",
+                        items =
+                            listOf(
+                                GalleryMediaItem(
+                                    id = "0",
+                                    mediaUrl = destUrl,
+                                    thumbnailUrl = destUrl,
+                                    fileExtension = cleanExt,
+                                    isGif = cleanExt == "gif",
+                                    refererUrl = "https://www.reddit.com/",
+                                    userAgent = userAgent,
+                                )
+                            ),
+                    )
+                )
+            }
+
+            val previewSource =
+                effectivePost.optJSONObject("preview")
+                    ?.optJSONArray("images")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("source")
+                    ?.optString("url")
+                    ?.takeIf { it.startsWith("http") }
+            if (previewSource != null) {
+                val ext = guessImageExtFromUrl(previewSource, fallback = "jpg")
+                return@runCatching FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = resolvedUrl,
+                        title = title,
+                        author = author,
+                        extractorKey = "Reddit",
+                        items =
+                            listOf(
+                                GalleryMediaItem(
+                                    id = "0",
+                                    mediaUrl = previewSource,
+                                    thumbnailUrl = previewSource,
+                                    fileExtension = ext,
+                                    isGif = ext == "gif",
+                                    refererUrl = "https://www.reddit.com/",
+                                    userAgent = userAgent,
+                                )
+                            ),
+                    )
+                )
+            }
+
+            null
+        }.getOrNull()
+
+    internal fun extractRedditFromHtml(
+        html: String,
+        resolvedUrl: String,
+        userAgent: String,
+    ): FastExtractResult? {
+        val rawTitle =
+            Regex("""<shreddit-post[^>]*\bpost-title=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
+                ?: extractMetaContent(html, "og:title")
+                ?: "Reddit Post"
+        val author =
+            Regex("""<shreddit-post[^>]*\bauthor=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { "u/$it" }
+                ?: "Reddit"
+
+        // 1. Check packaged-media-json (Shreddit hosted video / gif)
+        val packagedAttr =
+            Regex("""packaged-media-json=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
+        if (!packagedAttr.isNullOrBlank()) {
+            val mp4Url =
+                runCatching {
+                    val root = json.parseToJsonElement(packagedAttr).jsonObject
+                    val perms =
+                        root["playbackMp4s"]?.asObjOrNull()?.get("permutations")?.asArrOrNull()
+                    var bestWidth = -1
+                    var bestUrl: String? = null
+                    if (perms != null) {
+                        for (permEl in perms) {
+                            val src = permEl.asObjOrNull()?.get("source")?.asObjOrNull() ?: continue
+                            val srcUrl = src["url"]?.asStringOrNull()?.takeIf { it.startsWith("http") } ?: continue
+                            val dims = src["dimensions"]?.asObjOrNull()
+                            val w = (dims?.get("width") as? JsonPrimitive)?.intOrNull ?: 0
+                            if (w >= bestWidth) {
+                                bestWidth = w
+                                bestUrl = srcUrl
+                            }
+                        }
+                    }
+                    bestUrl
+                }.getOrNull()
+            if (mp4Url != null) {
+                return FastExtractResult.SingleInfo(
+                    VideoInfo(
+                        id = resolvedUrl.hashCode().toUInt().toString(16),
+                        title = rawTitle,
+                        uploader = author,
+                        originalUrl = resolvedUrl,
+                        webpageUrl = resolvedUrl,
+                        extractorKey = "Reddit",
+                        ext = "mp4",
+                        vcodec = "avc1",
+                        acodec = "mp4a",
+                        formats =
+                            listOf(
+                                Format(
+                                    formatId = "mp4",
+                                    formatNote = "MP4",
+                                    ext = "mp4",
+                                    url = mp4Url,
+                                    vcodec = "avc1",
+                                    acodec = "mp4a",
+                                )
+                            ),
+                    )
+                )
+            }
+        }
+
+        // 2. Check Shreddit video src
+        val vredditSrc =
+            Regex("""https://v\.redd\.it/[A-Za-z0-9]+/(?:HLSPlaylist\.m3u8|DASH_\d+\.mp4)(?:\?[^"'\s<&]*)?""")
+                .find(html)?.value?.let(::decodeHtmlEntities)
+        if (!vredditSrc.isNullOrBlank()) {
+            return FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = resolvedUrl.hashCode().toUInt().toString(16),
+                    title = rawTitle,
+                    uploader = author,
+                    originalUrl = resolvedUrl,
+                    webpageUrl = resolvedUrl,
+                    extractorKey = "Reddit",
+                    ext = "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats =
+                        listOf(
+                            Format(
+                                formatId = "direct",
+                                ext = "mp4",
+                                url = vredditSrc,
+                                vcodec = "avc1",
+                                acodec = "mp4a",
+                            )
+                        ),
+                )
+            )
+        }
+
+        // 3. Collect gallery/post images (i.redd.it / preview.redd.it from gallery-carousel or post content-href)
+        val imageUrls = LinkedHashSet<String>()
+        val contentHref =
+            Regex("""<shreddit-post[^>]*\bcontent-href=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
+        if (!contentHref.isNullOrBlank() && extractHost(contentHref) == "i.redd.it") {
+            imageUrls.add(contentHref)
+        }
+        val reddImgRegex =
+            Regex("""https://(?:i|preview)\.redd\.it/[A-Za-z0-9_.-]+(?:\.(?:jpg|jpeg|png|webp|gif))?(?:\?[^"'\s<]*)?""", RegexOption.IGNORE_CASE)
+        reddImgRegex.findAll(html).forEach { m ->
+            val candidate = decodeHtmlEntities(m.value)
+            val lower = candidate.lowercase(Locale.US)
+            if (!lower.contains("avatar") &&
+                !lower.contains("award") &&
+                !lower.contains("snoovatar") &&
+                !lower.contains("emoji")
+            ) {
+                imageUrls.add(candidate)
+            }
+        }
+
+        if (imageUrls.isNotEmpty()) {
+            val items =
+                imageUrls.take(30).mapIndexed { index, imgUrl ->
+                    val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                    GalleryMediaItem(
+                        id = index.toString(),
+                        mediaUrl = imgUrl,
+                        thumbnailUrl = imgUrl,
+                        fileExtension = ext,
+                        isGif = ext == "gif",
+                        refererUrl = "https://www.reddit.com/",
+                        userAgent = userAgent,
+                    )
+                }
+            return FastExtractResult.Gallery(
+                MediaGalleryResult(
+                    sourceUrl = resolvedUrl,
+                    title = rawTitle,
+                    author = author,
+                    extractorKey = "Reddit",
+                    items = items,
+                )
+            )
+        }
+
+        return null
+    }
 
     private fun extractGenericWebMedia(
         url: String,
@@ -1221,11 +2497,64 @@ object FastMediaExtractor {
         return bestUrl
     }
 
+    private fun resolveRedirectChainSafely(
+        startUrl: String,
+        userAgent: String,
+        maxHops: Int = 5,
+        stopIfPathContains: List<String> = emptyList(),
+    ): String {
+        var current = startUrl
+        for (hop in 0 until maxHops) {
+            val req =
+                Request.Builder()
+                    .url(current)
+                    .get()
+                    .header("User-Agent", userAgent)
+                    .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                    .build()
+            val location =
+                runCatching {
+                    noRedirectHttpClient.newCall(req).execute().use { resp ->
+                        if (resp.code in 300..399) resp.header("Location") else null
+                    }
+                }.getOrNull() ?: break
+            val nextUrl = resolveAbsoluteUrl(current, location) ?: break
+            if (isTrackerRedirectHost(nextUrl)) break
+            if (stopIfPathContains.any { nextUrl.contains(it, ignoreCase = true) }) {
+                // Keep /comments/ target cleanly, stop before /login redirects
+                if (nextUrl.contains("/login", ignoreCase = true)) break
+                current = nextUrl
+                if (nextUrl.contains("/comments/", ignoreCase = true)) break
+                continue
+            }
+            current = nextUrl
+        }
+        return current
+    }
+
+    private fun isTrackerRedirectHost(url: String): Boolean {
+        val host = extractHost(url)
+        if (host.isBlank()) return false
+        return host == "rlcdn.com" ||
+            host.endsWith(".rlcdn.com") ||
+            host.endsWith(".doubleclick.net") ||
+            host.endsWith(".googlesyndication.com") ||
+            host.endsWith(".google-analytics.com") ||
+            host.contains("adservice.") ||
+            host.endsWith(".taboola.com") ||
+            host.endsWith(".outbrain.com")
+    }
+
     private fun isInstagramAvatarOrUi(url: String): Boolean {
         val lower = url.lowercase(Locale.US)
         return lower.contains("s150x150") ||
             lower.contains("s100x100") ||
+            lower.contains("p150x150") ||
+            lower.contains("t51.82787-19") ||
+            lower.contains("t51.2885-19") ||
+            lower.contains("profile_pic") ||
             lower.contains("/static/") ||
+            lower.contains("static.cdninstagram.com") ||
             lower.contains("rsrc.php")
     }
 
@@ -1254,14 +2583,27 @@ object FastMediaExtractor {
         }.getOrNull()
     }
 
-    private fun extractHost(url: String): String =
-        runCatching { Uri.parse(url).host.orEmpty().removePrefix("www.").lowercase(Locale.US) }
+    private fun extractHost(url: String): String {
+        val androidHost = runCatching { Uri.parse(url).host }.getOrNull()
+        if (!androidHost.isNullOrBlank()) {
+            return androidHost.removePrefix("www.").lowercase(Locale.US)
+        }
+        return runCatching { java.net.URI(url).host.orEmpty() }
             .getOrDefault("")
+            .removePrefix("www.")
+            .lowercase(Locale.US)
+    }
 
     private fun extractPathExtension(url: String): String {
-        val path = runCatching { Uri.parse(url).path }.getOrNull().orEmpty()
+        val path =
+            runCatching { Uri.parse(url).path }.getOrNull()
+                ?: runCatching { java.net.URI(url).path }.getOrNull().orEmpty()
         return path.substringAfterLast('/', "").substringAfterLast('.', "").lowercase(Locale.US)
     }
+
+    private fun urlEncodeSafe(value: String): String =
+        runCatching { Uri.encode(value) }.getOrNull()
+            ?: java.net.URLEncoder.encode(value, "UTF-8")
 
     private fun guessImageExtFromUrl(url: String, fallback: String): String {
         val ext = extractPathExtension(url)
@@ -1272,7 +2614,9 @@ object FastMediaExtractor {
     }
 
     private fun deriveFileTitle(url: String, fallback: String): String {
-        val last = runCatching { Uri.parse(url).lastPathSegment }.getOrNull().orEmpty()
+        val last =
+            runCatching { Uri.parse(url).lastPathSegment }.getOrNull()
+                ?: url.substringBefore('?').substringAfterLast('/')
         val stem = last.substringBeforeLast('.').trim()
         return stem.takeIf { it.length in 2..80 } ?: fallback
     }
@@ -1282,12 +2626,262 @@ object FastMediaExtractor {
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
+            .replace("&#x27;", "'")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("\\u0026", "&")
 
     private fun unescapeJsonUrl(raw: String): String =
-        raw.replace("\\/", "/").replace("\\u0026", "&")
+        raw
+            .replace("\\\\/", "/")
+            .replace("\\\\u002F", "/")
+            .replace("\\\\u002f", "/")
+            .replace("\\\\u0026", "&")
+            .replace("\\u002F", "/")
+            .replace("\\u002f", "/")
+            .replace("\\/", "/")
+            .replace("\\u0026", "&")
+            .replace("&amp;", "&")
+
+    private fun extractYouTubeMetadataFast(url: String): VideoInfo? {
+        val videoId = extractYouTubeVideoId(url) ?: return null
+        val isMusic = url.contains("music.youtube.com", ignoreCase = true)
+        val canonicalUrl =
+            if (isMusic) "https://music.youtube.com/watch?v=$videoId"
+            else "https://www.youtube.com/watch?v=$videoId"
+
+        return fetchYouTubeInnertubePlayer(
+            videoId = videoId,
+            canonicalUrl = canonicalUrl,
+            clientName = "ANDROID",
+            clientVersion = "19.29.37",
+            clientNameHeader = "3",
+            userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
+            androidSdkVersion = 34,
+        ) ?: fetchYouTubeInnertubePlayer(
+            videoId = videoId,
+            canonicalUrl = canonicalUrl,
+            clientName = "IOS",
+            clientVersion = "19.29.1",
+            clientNameHeader = "5",
+            userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
+            androidSdkVersion = null,
+        )
+    }
+
+    private fun fetchYouTubeInnertubePlayer(
+        videoId: String,
+        canonicalUrl: String,
+        clientName: String,
+        clientVersion: String,
+        clientNameHeader: String,
+        userAgent: String,
+        androidSdkVersion: Int?,
+    ): VideoInfo? =
+        runCatching {
+
+            val payload =
+                JSONObject().apply {
+                    put("videoId", videoId)
+                    put(
+                        "context",
+                        JSONObject().apply {
+                            put(
+                                "client",
+                                JSONObject().apply {
+                                    put("clientName", clientName)
+                                    put("clientVersion", clientVersion)
+                                    if (androidSdkVersion != null) {
+                                        put("androidSdkVersion", androidSdkVersion)
+                                    }
+                                    put("hl", "en")
+                                    put("gl", "US")
+                                },
+                            )
+                        },
+                    )
+                }
+
+            val req =
+                Request.Builder()
+                    .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .header("User-Agent", userAgent)
+                    .header("X-YouTube-Client-Name", clientNameHeader)
+                    .header("X-YouTube-Client-Version", clientVersion)
+                    .header("Origin", "https://www.youtube.com")
+                    .build()
+
+            val body =
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return null
+                    resp.body?.string()
+                } ?: return null
+
+            val root = JSONObject(body)
+            val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            if (!status.equals("OK", ignoreCase = true)) return null
+
+            val videoDetails = root.optJSONObject("videoDetails") ?: return null
+            if (videoDetails.optBoolean("isLiveContent", false) || videoDetails.optBoolean("isLive", false)) {
+                return null
+            }
+
+            val streamingData = root.optJSONObject("streamingData") ?: return null
+            val parsedFormats = mutableListOf<Format>()
+            parseInnertubeFormats(streamingData.optJSONArray("formats"), isAdaptive = false, out = parsedFormats)
+            parseInnertubeFormats(streamingData.optJSONArray("adaptiveFormats"), isAdaptive = true, out = parsedFormats)
+
+            val hasDirectPlayable =
+                parsedFormats.any { !it.url.isNullOrBlank() && (it.containsVideo() || it.isAudioOnly()) }
+            if (!hasDirectPlayable) return null
+
+            val title = videoDetails.optString("title").trim().ifBlank { "YouTube Video" }
+            val author = videoDetails.optString("author").trim().takeIf { it.isNotBlank() }
+            val durationSec = videoDetails.optString("lengthSeconds").toDoubleOrNull()
+            val viewCount = videoDetails.optString("viewCount").toLongOrNull()
+            val thumbsArr = videoDetails.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            val bestThumb =
+                if (thumbsArr != null && thumbsArr.length() > 0) {
+                    thumbsArr.optJSONObject(thumbsArr.length() - 1)?.optString("url")
+                } else {
+                    "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                }
+
+            val manualSubs = LinkedHashMap<String, List<SubtitleFormat>>()
+            val autoSubs = LinkedHashMap<String, List<SubtitleFormat>>()
+            val captionTracks =
+                root.optJSONObject("captions")
+                    ?.optJSONObject("playerCaptionsTracklistRenderer")
+                    ?.optJSONArray("captionTracks")
+            if (captionTracks != null) {
+                for (i in 0 until captionTracks.length()) {
+                    val track = captionTracks.optJSONObject(i) ?: continue
+                    val langCode = track.optString("languageCode").takeIf { it.isNotBlank() } ?: continue
+                    val trackUrl = track.optString("baseUrl").takeIf { it.startsWith("http") } ?: continue
+                    val trackName =
+                        track.optJSONObject("name")?.optString("simpleText")?.takeIf { it.isNotBlank() }
+                            ?: track.optJSONObject("name")
+                                ?.optJSONArray("runs")
+                                ?.optJSONObject(0)
+                                ?.optString("text")
+                            ?: langCode
+                    val entry = listOf(SubtitleFormat(ext = "vtt", url = trackUrl, name = trackName))
+                    if (track.optString("kind").equals("asr", ignoreCase = true)) {
+                        autoSubs[langCode] = entry
+                    } else {
+                        manualSubs[langCode] = entry
+                    }
+                }
+            }
+
+            VideoInfo(
+                id = videoId,
+                title = title,
+                formats = parsedFormats,
+                thumbnail = bestThumb,
+                uploader = author,
+                channel = author,
+                subtitles = manualSubs,
+                automaticCaptions = autoSubs,
+                duration = durationSec,
+                viewCount = viewCount,
+                webpageUrl = canonicalUrl,
+                originalUrl = canonicalUrl,
+                extractor = "youtube",
+                extractorKey = "Youtube",
+                ext = "mp4",
+            )
+        }.getOrNull()
+
+    private fun parseInnertubeFormats(
+        arr: JSONArray?,
+        isAdaptive: Boolean,
+        out: MutableList<Format>,
+    ) {
+        if (arr == null) return
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val itag = obj.optInt("itag", 0)
+            if (itag <= 0) continue
+            val mimeType = obj.optString("mimeType")
+            val baseMime = mimeType.substringBefore(';').trim().lowercase(Locale.US)
+            val codecsRaw =
+                Regex("""codecs="([^"]+)"""")
+                    .find(mimeType)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    .orEmpty()
+            val codecParts = codecsRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+            val isAudioMime = baseMime.startsWith("audio/")
+            val isVideoMime = baseMime.startsWith("video/")
+            if (!isAudioMime && !isVideoMime) continue
+
+            val ext =
+                when {
+                    baseMime == "audio/mp4" -> "m4a"
+                    baseMime == "video/mp4" -> "mp4"
+                    baseMime.endsWith("/webm") -> "webm"
+                    else -> baseMime.substringAfter('/', "mp4")
+                }
+
+            val vcodec: String?
+            val acodec: String?
+            if (isAudioMime) {
+                vcodec = "none"
+                acodec = codecParts.firstOrNull() ?: if (ext == "m4a") "mp4a" else "opus"
+            } else if (isAdaptive) {
+                vcodec = codecParts.firstOrNull() ?: "avc1"
+                acodec = "none"
+            } else {
+                vcodec = codecParts.getOrNull(0) ?: "avc1"
+                acodec = codecParts.getOrNull(1) ?: "mp4a"
+            }
+
+            val contentLength = obj.optString("contentLength").toDoubleOrNull()
+            val bitrateKbps = obj.optDouble("averageBitrate", obj.optDouble("bitrate", 0.0)) / 1000.0
+            val width = obj.optDouble("width", 0.0).takeIf { it > 0.0 }
+            val height = obj.optDouble("height", 0.0).takeIf { it > 0.0 }
+            val fps = obj.optDouble("fps", 0.0).takeIf { it > 0.0 }
+
+            out.add(
+                Format(
+                    formatId = itag.toString(),
+                    formatNote = obj.optString("qualityLabel").takeIf { it.isNotBlank() },
+                    ext = ext,
+                    acodec = acodec,
+                    vcodec = vcodec,
+                    url = obj.optString("url").takeIf { it.startsWith("http") },
+                    width = width,
+                    height = height,
+                    fps = fps,
+                    audioExt = if (isAudioMime) ext else null,
+                    videoExt = if (isVideoMime) ext else null,
+                    tbr = bitrateKbps.takeIf { it > 0.0 },
+                    vbr = if (isVideoMime) bitrateKbps.takeIf { it > 0.0 } else null,
+                    abr = if (isAudioMime) bitrateKbps.takeIf { it > 0.0 } else null,
+                    fileSize = contentLength,
+                    fileSizeApprox = contentLength,
+                )
+            )
+        }
+    }
+
+    private fun extractYouTubeVideoId(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        val host = uri.host.orEmpty().removePrefix("www.").lowercase(Locale.US)
+        val segments = uri.pathSegments.orEmpty()
+        val rawId =
+            when {
+                host == "youtu.be" -> segments.firstOrNull()
+                segments.firstOrNull() == "shorts" ||
+                    segments.firstOrNull() == "live" ||
+                    segments.firstOrNull() == "embed" -> segments.getOrNull(1)
+                else -> uri.getQueryParameter("v")
+            }
+        return rawId?.trim()?.takeIf { it.length == 11 }
+    }
 
     private fun JsonElement.asObjOrNull(): JsonObject? = this as? JsonObject
 

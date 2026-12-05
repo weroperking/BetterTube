@@ -180,7 +180,7 @@ fun AboutScreen(
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .heightIn(min = 60.dp)
+                        .heightIn(min = 64.dp)
                         .clickable(role = Role.Button) {
                             if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
                                 showUpdateDialog = true
@@ -188,16 +188,32 @@ fun AboutScreen(
                                 onCheckForUpdates()
                             }
                         }
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                         .testTag("about_check_updates_row"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.about_check_for_updates),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.about_check_for_updates),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = updateStatusLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
+                                MaterialTheme.betterTubeColors.accent
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (updateCheckResult is UpdateUtil.UpdateCheckResult.Checking) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
@@ -206,19 +222,6 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(
-                    text = updateStatusLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
-                            MaterialTheme.betterTubeColors.accent
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = stringResource(R.string.cd_chevron_right),
@@ -265,6 +268,9 @@ fun AboutScreen(
                         Text(
                             text = stringResource(R.string.about_updating_ytdlp),
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Icon(
@@ -276,6 +282,9 @@ fun AboutScreen(
                         Text(
                             text = stringResource(R.string.about_update_ytdlp),
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

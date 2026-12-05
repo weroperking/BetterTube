@@ -97,6 +97,7 @@ import coil.compose.AsyncImage
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.ExtendedFab
 import com.bettertube.app.ui.components.FabOption
+import com.bettertube.app.ui.components.InternalMediaViewerDialog
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.SelectionCircle
 import com.bettertube.app.ui.components.SettingsRow
@@ -138,6 +139,7 @@ fun VaultRouteScreen(
     var showForgotPinDialog by rememberSaveable { mutableStateOf(false) }
     var showSecurityEmailDialog by rememberSaveable { mutableStateOf(false) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
+    var activeViewerItem by remember { mutableStateOf<VaultMediaItem?>(null) }
 
     val biometricAvailable = remember(context) { VaultSecurityUtil.canAuthenticateBiometric(context) }
 
@@ -305,14 +307,7 @@ fun VaultRouteScreen(
                 onUnlockSelected = viewModel::unlockSelected,
                 onDeleteSelected = viewModel::moveSelectedToTrash,
                 onOpenItem = { item ->
-                    FileUtil.openFile(item.info.videoPath) {
-                        Toast.makeText(
-                                context,
-                                context.getString(R.string.file_unavailable),
-                                Toast.LENGTH_SHORT,
-                            )
-                            .show()
-                    }
+                    activeViewerItem = item
                 },
                 onUnlockItem = viewModel::unlockItem,
                 onShareItem = { item ->
@@ -358,6 +353,16 @@ fun VaultRouteScreen(
                 modifier = modifier,
             )
         }
+    }
+
+    activeViewerItem?.let { item ->
+        InternalMediaViewerDialog(
+            mediaPath = item.info.videoPath,
+            title = item.info.videoTitle,
+            subtitle = item.info.videoAuthor.takeIf { it.isNotBlank() },
+            category = item.category,
+            onDismiss = { activeViewerItem = null },
+        )
     }
 
     if (showForgotPinDialog) {

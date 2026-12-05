@@ -42,28 +42,46 @@ data class LocalMediaMetadata(
 object MediaLibraryActions {
     private val videoExtensions = setOf("mp4", "mkv", "webm", "mov", "avi", "flv", "3gp", "m4v", "ts")
     private val audioExtensions = setOf("mp3", "m4a", "opus", "aac", "flac", "wav", "ogg", "wma")
-    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "avif")
     private val subtitleExtensions = setOf("srt", "vtt", "ass", "ssa", "lrc", "ttml")
 
     fun DownloadedVideoInfo.mediaCategory(): MediaItemCategory {
         val ext = extractExtension(videoPath)
+        val tagLower = qualityTag.trim().lowercase(Locale.US)
         return when {
             ext in audioExtensions -> MediaItemCategory.Music
             ext in imageExtensions -> MediaItemCategory.Picture
-            qualityTag.equals("MP3", ignoreCase = true) ||
-                qualityTag.equals("M4A", ignoreCase = true) -> MediaItemCategory.Music
+            tagLower in audioExtensions -> MediaItemCategory.Music
+            tagLower in imageExtensions -> MediaItemCategory.Picture
+            videoPath.startsWith("content://") -> {
+                val mime = runCatching { App.context.contentResolver.getType(Uri.parse(videoPath)) }.getOrNull().orEmpty()
+                when {
+                    mime.startsWith("image/") -> MediaItemCategory.Picture
+                    mime.startsWith("audio/") -> MediaItemCategory.Music
+                    else -> MediaItemCategory.Video
+                }
+            }
             else -> MediaItemCategory.Video
         }
     }
 
     fun DownloadedVideoInfo.recoverCategory(): RecoverItemCategory {
         val ext = extractExtension(videoPath)
+        val tagLower = qualityTag.trim().lowercase(Locale.US)
         return when {
             ext in audioExtensions -> RecoverItemCategory.Audio
             ext in imageExtensions -> RecoverItemCategory.Photo
             ext in videoExtensions -> RecoverItemCategory.Video
-            qualityTag.equals("MP3", ignoreCase = true) ||
-                qualityTag.equals("M4A", ignoreCase = true) -> RecoverItemCategory.Audio
+            tagLower in audioExtensions -> RecoverItemCategory.Audio
+            tagLower in imageExtensions -> RecoverItemCategory.Photo
+            videoPath.startsWith("content://") -> {
+                val mime = runCatching { App.context.contentResolver.getType(Uri.parse(videoPath)) }.getOrNull().orEmpty()
+                when {
+                    mime.startsWith("audio/") -> RecoverItemCategory.Audio
+                    mime.startsWith("image/") -> RecoverItemCategory.Photo
+                    else -> RecoverItemCategory.Video
+                }
+            }
             ext.isBlank() -> RecoverItemCategory.Video
             else -> RecoverItemCategory.Other
         }
@@ -668,16 +686,20 @@ object MediaLibraryActions {
 
         if (sourcePath.startsWith("content://")) {
             val uri = Uri.parse(sourcePath)
-            val doc = DocumentFile.fromSingleUri(context, uri)
-            val docName = doc?.name.orEmpty()
-            val base = docName.substringBeforeLast('.', fallbackTitle).ifBlank { "media" }
-            val ext = docName.substringAfterLast('.', "")
+            val resolvedName = resolveDisplayName(context, uri)
+            val base = resolvedName.substringBeforeLast('.', fallbackTitle).ifBlank { fallbackTitle.ifBlank { "media" } }
+            val extFromName = resolvedName.substringAfterLast('.', "")
+            val extFromMime =
+                context.contentResolver.getType(uri)?.let { mime ->
+                    MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                }.orEmpty()
+            val ext = extFromName.ifBlank { extFromMime }
             val destFile = uniqueFile(destDir, sanitizeFileName(base), ext)
             return runCatching {
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         destFile.outputStream().use { output -> input.copyTo(output) }
                     } ?: return null
-                    doc?.delete()
+                    FileUtil.deleteFile(sourcePath)
                     destFile.absolutePath
                 }
                 .getOrNull()

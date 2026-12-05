@@ -32,12 +32,13 @@ data class AccountSessionState(
 )
 
 object AccountAuthManager {
-    private val authCookieNames = setOf("SAPISID", "SID", "__Secure-3PSID", "HSID", "SSID")
+    private val authCookieNames = setOf("SAPISID", "__Secure-3PAPISID", "SID", "__Secure-3PSID", "HSID", "SSID")
     private val cookieDomains =
         listOf(
             "https://www.youtube.com",
             "https://m.youtube.com",
             "https://youtube.com",
+            "https://accounts.youtube.com",
             "https://accounts.google.com",
             "https://www.google.com",
         )
@@ -58,15 +59,16 @@ object AccountAuthManager {
 
     fun hasYouTubeAuthCookiesInWebView(): Boolean {
         val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return false
-        val rawYoutube = manager.getCookie("https://www.youtube.com").orEmpty()
-        val rawMobile = manager.getCookie("https://m.youtube.com").orEmpty()
+        val rawYoutube = runCatching { manager.getCookie("https://www.youtube.com") }.getOrNull().orEmpty()
+        val rawMobile = runCatching { manager.getCookie("https://m.youtube.com") }.getOrNull().orEmpty()
         val combined = "$rawYoutube; $rawMobile"
-        val parsedNames =
-            combined.split(';').mapNotNull { entry ->
-                val idx = entry.indexOf('=')
-                if (idx > 0) entry.substring(0, idx).trim() else null
-            }
-        return parsedNames.any { it in authCookieNames }
+        return combined.split(';').any { entry ->
+            val idx = entry.indexOf('=')
+            if (idx <= 0) return@any false
+            val name = entry.substring(0, idx).trim()
+            val value = entry.substring(idx + 1).trim()
+            name in authCookieNames && value.isNotEmpty()
+        }
     }
 
     suspend fun exportCookiesAndCompleteSignIn(
@@ -79,15 +81,15 @@ object AccountAuthManager {
                 runCatching { CookieManager.getInstance().flush() }
                 syncRestrictedModeCookieToWebView(_accountState.value.restrictedModeEnabled)
 
-                val dbContent = DownloadUtil.getCookiesContentFromDatabase().getOrNull()
+                val managerContent = buildNetscapeCookiesFromManager()
+                val dbContent = DownloadUtil.getCookiesContentFromDatabase().getOrNull().orEmpty()
                 val rawContent =
-                    if (!dbContent.isNullOrBlank() && hasAuthTokensInNetscape(dbContent)) {
-                        dbContent
-                    } else {
-                        buildNetscapeCookiesFromManager()
-                    }
+                    mergeNetscapeCookieSources(
+                        primary = managerContent,
+                        secondary = dbContent,
+                    )
 
-                check(rawContent.isNotBlank()) {
+                check(rawContent.isNotBlank() && hasAuthTokensInNetscape(rawContent)) {
                     context.getString(R.string.account_no_cookies_found)
                 }
 
@@ -370,7 +372,34 @@ object AccountAuthManager {
     }
 
     private fun hasAuthTokensInNetscape(content: String): Boolean =
-        authCookieNames.any { token -> content.contains("\t$token\t") }
+        content.lineSequence().any { line ->
+            if (line.isBlank() || line.startsWith("#")) return@any false
+            val cols = line.split('\t')
+            cols.size >= 7 && cols[5].trim() in authCookieNames && cols[6].trim().isNotEmpty()
+        }
+
+    private fun mergeNetscapeCookieSources(primary: String, secondary: String): String {
+        val merged = LinkedHashMap<String, String>()
+        fun absorb(content: String) {
+            content.lineSequence().forEach { line ->
+                if (line.isBlank() || line.startsWith("#")) return@forEach
+                val cols = line.split('\t')
+                if (cols.size >= 7 && cols[5].isNotBlank() && cols[6].trim().isNotEmpty()) {
+                    val key = "${cols[0]}|${cols[5]}"
+                    if (!merged.containsKey(key)) {
+                        merged[key] = line
+                    }
+                }
+            }
+        }
+        absorb(primary)
+        absorb(secondary)
+        if (merged.isEmpty()) return ""
+        return buildString {
+            append(COOKIE_HEADER)
+            merged.values.forEach { append(it).append('\n') }
+        }
+    }
 
     private fun buildNetscapeCookiesFromManager(): String {
         val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return ""
@@ -380,17 +409,18 @@ object AccountAuthManager {
         cookieDomains.forEach { domainUrl ->
             val domainHost =
                 when {
+                    domainUrl.contains("accounts.youtube.com") -> "accounts.youtube.com"
                     domainUrl.contains("accounts.google.com") -> "accounts.google.com"
                     domainUrl.contains("google.com") -> ".google.com"
                     else -> ".youtube.com"
                 }
-            val rawCookieHeader = manager.getCookie(domainUrl).orEmpty()
+            val rawCookieHeader = runCatching { manager.getCookie(domainUrl) }.getOrNull().orEmpty()
             rawCookieHeader.split(';').forEach { pair ->
                 val idx = pair.indexOf('=')
                 if (idx <= 0) return@forEach
                 val name = pair.substring(0, idx).trim()
                 val value = pair.substring(idx + 1).trim()
-                if (name.isEmpty()) return@forEach
+                if (name.isEmpty() || value.isEmpty()) return@forEach
                 val subdomainFlag = if (domainHost.startsWith(".")) "TRUE" else "FALSE"
                 val isSecure = if (domainUrl.startsWith("https")) "TRUE" else "FALSE"
                 val line = "$domainHost\t$subdomainFlag\t/\t$isSecure\t$expiry\t$name\t$value"

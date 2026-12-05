@@ -520,6 +520,9 @@
     <string name="account_signed_out_toast">Signed out</string>
     <string name="account_signin_failed">Unable to complete sign-in</string>
     <string name="account_no_cookies_found">No YouTube session cookies found yet. Finish signing in before tapping Done.</string>
+    <string name="account_signin_page_crashed_title">Sign-in page interrupted</string>
+    <string name="account_signin_page_crashed_desc">The browser renderer closed temporarily. Your entered progress is safe—reload to continue signing in.</string>
+    <string name="account_signin_reload">Reload sign-in</string>
     <string name="account_library_error">Unable to load YouTube library items</string>
     <string name="account_feed_unavailable_title">Couldn\'t load feed</string>
     <string name="cd_account_avatar">Account avatar</string>
@@ -600,4 +603,29 @@
     <string name="gallery_convert_gif_desc">Convert silent motion clips to shareable GIF files</string>
     <string name="gallery_include_audio_toggle">Also download background audio</string>
     <string name="gallery_slide_cd">Media item %1$d</string>
+
+    <!-- In-app integrated video, audio & image player -->
+    <string name="player_title">Media player</string>
+    <string name="player_replay_10">10s back</string>
+    <string name="player_forward_10">10s forward</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_fill_screen">Fill screen</string>
+    <string name="player_fit_screen">Fit screen</string>
+    <string name="player_open_external">Open in external app</string>
+    <string name="player_audio_now_playing">Audio playback</string>
+    <string name="player_image_viewer">Image viewer</string>
+    <string name="player_unable_to_play">Unable to play this media file</string>
+
+    <!-- Dedicated search layout -->
+    <string name="search_to_download">Search to download</string>
+    <string name="search_hot_searches">Hot searches</string>
+    <string name="search_view_sites">View sites</string>
+    <string name="site_youtube">YouTube</string>
+    <string name="site_instagram">Instagram</string>
+    <string name="site_status_saver">Status Saver</string>
+    <string name="site_facebook">Facebook</string>
+    <string name="site_view_all">View all</string>
+    <string name="search_navigate_back">Navigate back</string>
 </resources>
+

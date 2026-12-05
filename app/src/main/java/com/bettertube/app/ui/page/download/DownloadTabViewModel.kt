@@ -129,11 +129,18 @@ class DownloadTabViewModel(
     val selectedSubtitleCodes = qualityCoordinator.selectedSubtitleCodes
     val showDownloadStartedDialog = qualityCoordinator.showDownloadStartedDialog
 
+    private val _isSearchActive = MutableStateFlow(false)
+    val isSearchActive = _isSearchActive.asStateFlow()
+
+    private val _hotSearches = MutableStateFlow<List<String>>(emptyList())
+    val hotSearches = _hotSearches.asStateFlow()
+
     private var dismissedClipboardUrl: String? = null
     private var lastAutoPromptedClipboardUrl: String? = null
     private var searchJob: Job? = null
 
     init {
+        loadHotSearches()
         viewModelScope.launch {
             AccountAuthManager.accountState
                 .map { it.isSignedIn to it.restrictedModeEnabled }
@@ -143,6 +150,27 @@ class DownloadTabViewModel(
                     _selectedSubChannelId.value = null
                     refreshSubFeed()
                     refreshMusicFeed()
+                }
+        }
+    }
+
+    fun activateSearch() {
+        _isSearchActive.value = true
+        if (_hotSearches.value.isEmpty()) {
+            loadHotSearches()
+        }
+    }
+
+    fun deactivateSearch() {
+        _isSearchActive.value = false
+        clearSearch()
+    }
+
+    fun loadHotSearches() {
+        viewModelScope.launch {
+            feedRepository.hotSearches()
+                .onSuccess { list ->
+                    _hotSearches.value = list
                 }
         }
     }
@@ -164,6 +192,7 @@ class DownloadTabViewModel(
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return
 
+        _isSearchActive.value = true
         val extractedUrl = extractSupportedUrl(trimmed)
         if (extractedUrl != null) {
             fetchAndOpenQualitySheet(extractedUrl)

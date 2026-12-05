@@ -16,6 +16,8 @@ object BrokenSiteReportUtil {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return "unknown"
         val normalized = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        val javaHost = runCatching { java.net.URI(normalized).host }.getOrNull()?.trim()
+        if (!javaHost.isNullOrEmpty()) return javaHost
         val host = runCatching { Uri.parse(normalized).host }.getOrNull()?.trim()
         return host?.takeIf { it.isNotEmpty() } ?: "unknown"
     }
