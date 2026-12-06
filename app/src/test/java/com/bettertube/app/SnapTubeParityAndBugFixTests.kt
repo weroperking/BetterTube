@@ -7,9 +7,12 @@ import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.FastPlaylistAndAudioExtractor
 import com.bettertube.app.util.FastSocialExtractors
 import com.bettertube.app.util.Format
+import com.bettertube.app.util.HeadlessWebViewExtractor
 import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.WebViewCapturedPage
 import com.bettertube.app.util.extractUrlFromSharedText
-import org.json.JSONObject
+import java.nio.file.Files
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -203,5 +206,84 @@ class SnapTubeParityAndBugFixTests {
             "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
             extractUrlFromSharedText("Listen: open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"),
         )
+    }
+
+    @Test
+    fun testJsRuntimeResolution_andEjsYouTubeDetection() {
+        val tempDir = Files.createTempDirectory("bt_native_libs").toFile()
+        try {
+            assertEquals("quickjs", DownloadUtil.resolveJsRuntimeArg(tempDir.absolutePath))
+
+            val qjsFile = java.io.File(tempDir, "libqjs.so").apply { writeText("stub") }
+            assertEquals("quickjs:${qjsFile.absolutePath}", DownloadUtil.resolveJsRuntimeArg(tempDir.absolutePath))
+
+            val denoFile = java.io.File(tempDir, "libdeno.so").apply { writeText("stub") }
+            assertEquals("deno:${denoFile.absolutePath}", DownloadUtil.resolveJsRuntimeArg(tempDir.absolutePath))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+
+        assertTrue(DownloadUtil.shouldAttachEjsRemoteComponent("https://youtu.be/8_BKSGoA3Ho?si=fVlpAhu-PEmqWhvH"))
+        assertTrue(DownloadUtil.shouldAttachEjsRemoteComponent("ytsearch10:lofi beats"))
+        assertFalse(DownloadUtil.shouldAttachEjsRemoteComponent("https://www.instagram.com/reel/abc/"))
+    }
+
+    @Test
+    fun testHeadlessWebViewHelpers_andPinterestFacebookCaptureParsing() {
+        val sanitizedUa =
+            HeadlessWebViewExtractor.sanitizeWebViewUserAgent(
+                "Mozilla/5.0 (Linux; Android 11; CPH1911; wv) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
+            )
+        assertFalse(sanitizedUa.contains("; wv"))
+
+        assertTrue(HeadlessWebViewExtractor.isLikelyMediaVideoUrl("https://v1.pinimg.com/videos/mc/720p/a/b/c.mp4"))
+        assertTrue(HeadlessWebViewExtractor.isLikelyMediaVideoUrl("https://video.xx.fbcdn.net/v/t42.1790-2/test.mp4?efg=1"))
+        assertFalse(HeadlessWebViewExtractor.isLikelyMediaVideoUrl("https://example.com/chunk.ts"))
+
+        assertTrue(HeadlessWebViewExtractor.isLikelySocialImageUrl("https://i.pinimg.com/736x/ab/cd/ef/pic.jpg"))
+        assertFalse(HeadlessWebViewExtractor.isLikelySocialImageUrl("https://i.pinimg.com/75x75_RS/avatar.jpg"))
+
+        val domRaw =
+            """{"finalUrl":"https://www.pinterest.com/pin/12345/","title":"Wallpaper Pin","videos":[],"images":["https://i.pinimg.com/736x/aa/bb/cc/wallpaper.jpg"],"html":"<html></html>"}"""
+        val escapedRaw = JsonPrimitive(domRaw).toString()
+        val parsedDom = HeadlessWebViewExtractor.parseCapturedDomJson(escapedRaw)
+        assertNotNull(parsedDom)
+        assertEquals("https://www.pinterest.com/pin/12345/", parsedDom?.finalUrl)
+        assertEquals("Wallpaper Pin", parsedDom?.title)
+
+        // Verify pin.it captured page upgrades image to /originals/
+        val pinRes =
+            FastMediaExtractor.parsePinterestPage(
+                finalUrl = "https://www.pinterest.com/pin/12345/",
+                html = "<html><head><title>Pinterest</title></head></html>",
+                userAgent = sanitizedUa,
+                cookieHeader = "",
+                allowVideoFallback = true,
+                extraImages = listOf("https://i.pinimg.com/736x/aa/bb/cc/wallpaper.jpg"),
+                fallbackTitle = "Aesthetic Sky",
+            )
+        assertTrue(pinRes is FastExtractResult.Gallery)
+        val pinGallery = (pinRes as FastExtractResult.Gallery).gallery
+        assertEquals("Aesthetic Sky", pinGallery.title)
+        assertEquals("https://i.pinimg.com/originals/aa/bb/cc/wallpaper.jpg", pinGallery.items.first().mediaUrl)
+
+        // Verify Facebook captured page with intercepted .mp4 when static HTML had Relay shell only
+        val fbCapture =
+            WebViewCapturedPage(
+                finalUrl = "https://www.facebook.com/watch/?v=555666",
+                html = "<html><head><title>Funny Cat | Facebook</title></head><body></body></html>",
+                title = "Funny Cat | Facebook",
+                interceptedVideos = listOf("https://video.xx.fbcdn.net/v/t42.1790-2/hd.mp4?token=abc"),
+                interceptedImages = emptyList(),
+                domVideos = emptyList(),
+                domImages = emptyList(),
+                cookieHeader = "c_user=1; xs=2",
+                userAgent = sanitizedUa,
+            )
+        val fbRes = FastSocialExtractors.extractFacebookFromCapturedPage(fbCapture)
+        assertTrue(fbRes is FastExtractResult.SingleInfo)
+        val fbInfo = (fbRes as FastExtractResult.SingleInfo).info
+        assertEquals("Funny Cat", fbInfo.title)
+        assertEquals("https://video.xx.fbcdn.net/v/t42.1790-2/hd.mp4?token=abc", fbInfo.formats?.firstOrNull()?.url)
     }
 }

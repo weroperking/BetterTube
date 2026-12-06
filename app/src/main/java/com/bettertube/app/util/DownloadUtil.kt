@@ -117,6 +117,7 @@ object DownloadUtil {
                     skipTranslatedSubs = false,
                     forInfoFetch = true,
                 )?.let { addOption("--extractor-args", it) }
+                applyJsRuntimeAndEjs(playlistURL)
                 addOption("--dump-single-json")
                 addOption("--trim-filenames", 150)
                 addOption("-o", BASENAME)
@@ -176,6 +177,7 @@ object DownloadUtil {
                 addOption("--dump-single-json")
                 addOption("-R", "1")
                 addOption("--socket-timeout", "10")
+                applyJsRuntimeAndEjs(searchTarget)
                 downloadPreferences.run {
                     if (proxy) enableProxy(proxyUrl)
                     if (forceIpv4) addOption("-4")
@@ -203,6 +205,7 @@ object DownloadUtil {
                 addOption("--playlist-end", limit)
                 addOption("-R", "1")
                 addOption("--socket-timeout", "12")
+                applyJsRuntimeAndEjs(feedUrl)
                 downloadPreferences.run {
                     if (proxy) enableProxy(proxyUrl)
                     if (forceIpv4) addOption("-4")
@@ -263,6 +266,7 @@ object DownloadUtil {
                         skipTranslatedSubs = autoSubtitle && !autoTranslatedSubtitles,
                         forInfoFetch = true,
                     )?.let { addOption("--extractor-args", it) }
+                    applyJsRuntimeAndEjs(url)
                     if (playlistIndex != null) {
                         addOption("--playlist-items", playlistIndex)
                         addOption("--dump-json")
@@ -871,6 +875,7 @@ object DownloadUtil {
                             downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles,
                         forInfoFetch = false,
                     )?.let { addOption("--extractor-args", it) }
+                    applyJsRuntimeAndEjs(url)
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
@@ -1120,6 +1125,7 @@ object DownloadUtil {
                     if (cookies) {
                         enableCookies(userAgentString)
                     }
+                    applyJsRuntimeAndEjs(urlList.firstOrNull().orEmpty())
                 }
             }
 
@@ -1161,6 +1167,7 @@ object DownloadUtil {
                     if (cookies) {
                         enableCookies(userAgentString)
                     }
+                    applyJsRuntimeAndEjs(url)
                 }
 
             onProcessStarted()
@@ -1698,7 +1705,38 @@ object DownloadUtil {
         }
     }
 
-    private fun buildYouTubeExtractorArgs(
+    internal fun resolveJsRuntimeArg(nativeLibraryDir: String?): String {
+        val dir = nativeLibraryDir?.trim().orEmpty()
+        if (dir.isNotEmpty()) {
+            val denoBinary = File(dir, "libdeno.so")
+            if (denoBinary.exists()) {
+                return "deno:${denoBinary.absolutePath}"
+            }
+            val qjsBinary = File(dir, "libqjs.so")
+            if (qjsBinary.exists()) {
+                return "quickjs:${qjsBinary.absolutePath}"
+            }
+        }
+        return "quickjs"
+    }
+
+    internal fun shouldAttachEjsRemoteComponent(targetUrl: String): Boolean {
+        val trimmed = targetUrl.trim()
+        if (trimmed.isEmpty()) return false
+        return FastMediaExtractor.isLikelyYouTubeUrl(trimmed) ||
+            trimmed.startsWith("ytsearch", ignoreCase = true)
+    }
+
+    private fun YoutubeDLRequest.applyJsRuntimeAndEjs(targetUrl: String): YoutubeDLRequest =
+        apply {
+            val nativeDir = runCatching { context.applicationInfo.nativeLibraryDir }.getOrNull()
+            addOption("--js-runtimes", resolveJsRuntimeArg(nativeDir))
+            if (shouldAttachEjsRemoteComponent(targetUrl)) {
+                addOption("--remote-components", "ejs:github")
+            }
+        }
+
+    internal fun buildYouTubeExtractorArgs(
         url: String,
         skipTranslatedSubs: Boolean,
         forInfoFetch: Boolean,
@@ -1713,13 +1751,16 @@ object DownloadUtil {
                 runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
         if (isShorts) {
             args.add("player_client=android_vr,web")
-        } else if (forInfoFetch && !isSignedIn) {
-            args.add("player_skip=webpage")
+        } else if (!isSignedIn) {
+            // Try android_vr first for direct streams, then JS-enabled web clients via QuickJS + EJS
+            args.add("player_client=android_vr,web_safari,web")
         }
         if (isSignedIn) {
             args.add("data_sync_id=$syncId")
         }
-        if (skipTranslatedSubs) {
+        if (skipTranslatedSubs && forInfoFetch) {
+            args.add("skip=translated_subs")
+        } else if (skipTranslatedSubs) {
             args.add("skip=translated_subs")
         }
         return args.takeIf { it.isNotEmpty() }?.joinToString(";")?.let { "youtube:$it" }

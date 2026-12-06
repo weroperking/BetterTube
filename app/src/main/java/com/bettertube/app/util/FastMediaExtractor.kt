@@ -545,12 +545,56 @@ object FastMediaExtractor {
             // Skip repeating dedicated extractors that already ran right before yt-dlp;
             // only fall back to lightweight generic HTML/OpenGraph media extraction.
             if (!isDedicatedSocialFastHost(cleanUrl)) {
-                return@withContext extractGenericWebMedia(
+                extractGenericWebMedia(
                     url = cleanUrl,
                     userAgent = ua,
                     cookieHeader = cookies,
                     referer = refererOverride.ifBlank { cleanUrl },
-                ) ?: FastExtractResult.None
+                )?.let { return@withContext it }
+
+                HeadlessWebViewExtractor.loadAndCapture(cleanUrl)?.let { captured ->
+                    val capturedVideos =
+                        (captured.interceptedVideos + captured.domVideos)
+                            .map(::unescapeJsonUrl)
+                            .filter { it.startsWith("http") }
+                            .distinct()
+                    if (capturedVideos.isNotEmpty()) {
+                        val primaryVid =
+                            capturedVideos.firstOrNull { !it.contains(".m3u8", ignoreCase = true) }
+                                ?: capturedVideos.first()
+                        val host = extractHost(captured.finalUrl).ifBlank { "Web" }
+                        return@withContext FastExtractResult.SingleInfo(
+                            VideoInfo(
+                                id = captured.finalUrl.hashCode().toUInt().toString(16),
+                                title = captured.title.trim().ifBlank { deriveFileTitle(captured.finalUrl, host) },
+                                thumbnail = (captured.interceptedImages + captured.domImages).firstOrNull(),
+                                originalUrl = captured.finalUrl,
+                                webpageUrl = captured.finalUrl,
+                                extractorKey = host,
+                                ext = if (primaryVid.contains(".m3u8", ignoreCase = true)) "m3u8" else "mp4",
+                                vcodec = "avc1",
+                                acodec = "mp4a",
+                                formats =
+                                    capturedVideos.take(4).mapIndexed { idx, vidUrl ->
+                                        Format(
+                                            formatId = if (idx == 0) "direct" else "alt_$idx",
+                                            ext = if (vidUrl.contains(".m3u8", ignoreCase = true)) "m3u8" else "mp4",
+                                            url = vidUrl,
+                                            vcodec = "avc1",
+                                            acodec = "mp4a",
+                                        )
+                                    },
+                            )
+                        )
+                    }
+                    parseGenericWebMediaHtml(
+                        finalUrl = captured.finalUrl,
+                        html = captured.html,
+                        userAgent = captured.userAgent.ifBlank { ua },
+                        cookieHeader = captured.cookieHeader.ifBlank { cookies },
+                        extraImages = captured.interceptedImages + captured.domImages,
+                    )?.let { return@withContext it }
+                }
             }
 
             FastExtractResult.None
@@ -954,18 +998,55 @@ object FastMediaExtractor {
         return itemModule?.values?.firstOrNull()?.asObjOrNull()
     }
 
-    private fun extractPinterest(
+    private suspend fun extractPinterest(
         url: String,
         userAgent: String,
         cookieHeader: String,
         allowVideoFallback: Boolean,
+    ): FastExtractResult? {
+        val fetched = runCatching { fetchTextWithFinalUrl(url, userAgent, cookieHeader, url) }.getOrNull()
+        if (fetched != null) {
+            parsePinterestPage(
+                finalUrl = fetched.first,
+                html = fetched.second,
+                userAgent = userAgent,
+                cookieHeader = cookieHeader,
+                allowVideoFallback = allowVideoFallback,
+            )?.let { return it }
+        }
+
+        // Fallback to Chromium WebView: bypasses pin.it / Pinterest Cloudflare TLS 403 and executes JS hydration
+        val captured = HeadlessWebViewExtractor.loadAndCapture(url) ?: return null
+        return parsePinterestPage(
+            finalUrl = captured.finalUrl,
+            html = captured.html,
+            userAgent = captured.userAgent.ifBlank { userAgent },
+            cookieHeader = captured.cookieHeader.ifBlank { cookieHeader },
+            allowVideoFallback = allowVideoFallback,
+            extraVideos = captured.interceptedVideos + captured.domVideos,
+            extraImages = captured.interceptedImages + captured.domImages,
+            fallbackTitle = captured.title,
+        )
+    }
+
+    internal fun parsePinterestPage(
+        finalUrl: String,
+        html: String,
+        userAgent: String,
+        cookieHeader: String,
+        allowVideoFallback: Boolean,
+        extraVideos: List<String> = emptyList(),
+        extraImages: List<String> = emptyList(),
+        fallbackTitle: String = "",
     ): FastExtractResult? =
         runCatching {
-            val (finalUrl, html) = fetchTextWithFinalUrl(url, userAgent, cookieHeader, url) ?: return null
             val pwsJson = extractScriptTagJson(html, "__PWS_DATA__")
 
             val discoveredImages = LinkedHashSet<String>()
-            var title = extractMetaContent(html, "og:title") ?: "Pinterest Pin"
+            var title =
+                extractMetaContent(html, "og:title")
+                    ?: fallbackTitle.takeIf { it.isNotBlank() && !it.equals("Pinterest", ignoreCase = true) }
+                    ?: "Pinterest Pin"
             var author = "Pinterest"
             var rootObj: JSONObject? = null
 
@@ -998,9 +1079,15 @@ object FastMediaExtractor {
                 }
             }
 
-            // Always inspect videos (regular video pins, story_pin_data, v.pinimg.com, og:video)
+            // Always inspect videos (regular video pins, story_pin_data, v.pinimg.com, og:video, WebView intercepted)
             // BEFORE concluding it's an image pin (fixes #15).
-            val discoveredVideos = FastSocialExtractors.extractPinterestVideoUrlsDeep(rootObj, html)
+            val deepVideos = FastSocialExtractors.extractPinterestVideoUrlsDeep(rootObj, html)
+            val discoveredVideos =
+                (deepVideos + extraVideos)
+                    .map(::unescapeJsonUrl)
+                    .filter { it.startsWith("http") && (it.contains(".mp4", ignoreCase = true) || it.contains(".m3u8", ignoreCase = true) || it.contains("pinimg.com/videos", ignoreCase = true)) }
+                    .sortedBy { if (it.contains(".m3u8", ignoreCase = true)) 1 else 0 }
+                    .distinct()
             if (discoveredVideos.isNotEmpty() && !allowVideoFallback) {
                 return null
             }
@@ -1012,18 +1099,18 @@ object FastMediaExtractor {
                         id = finalUrl.hashCode().toUInt().toString(16),
                         title = title,
                         uploader = author,
-                        thumbnail = discoveredImages.firstOrNull(),
+                        thumbnail = discoveredImages.firstOrNull() ?: extraImages.firstOrNull(),
                         originalUrl = finalUrl,
                         webpageUrl = finalUrl,
                         extractorKey = "Pinterest",
-                        ext = "mp4",
+                        ext = if (videoStreamUrl.contains(".m3u8", ignoreCase = true)) "m3u8" else "mp4",
                         vcodec = "avc1",
                         acodec = "mp4a",
                         formats =
                             listOf(
                                 Format(
                                     formatId = "direct",
-                                    ext = "mp4",
+                                    ext = if (videoStreamUrl.contains(".m3u8", ignoreCase = true)) "m3u8" else "mp4",
                                     url = videoStreamUrl,
                                     vcodec = "avc1",
                                     acodec = "mp4a",
@@ -1036,11 +1123,12 @@ object FastMediaExtractor {
             if (discoveredVideos.size > 1 && allowVideoFallback) {
                 val galleryItems =
                     discoveredVideos.mapIndexed { idx, vidUrl ->
+                        val isHls = vidUrl.contains(".m3u8", ignoreCase = true)
                         GalleryMediaItem(
                             id = idx.toString(),
                             mediaUrl = vidUrl,
-                            thumbnailUrl = discoveredImages.firstOrNull() ?: vidUrl,
-                            fileExtension = "mp4",
+                            thumbnailUrl = discoveredImages.firstOrNull() ?: extraImages.firstOrNull() ?: vidUrl,
+                            fileExtension = if (isHls) "m3u8" else "mp4",
                             isVideo = true,
                             refererUrl = finalUrl,
                             cookieHeader = cookieHeader,
@@ -1062,9 +1150,23 @@ object FastMediaExtractor {
                 val metaImg =
                     extractMetaContent(html, "og:image")
                         ?: extractMetaContent(html, "twitter:image")
-                if (!metaImg.isNullOrBlank() && metaImg.startsWith("http")) {
+                if (!metaImg.isNullOrBlank() && metaImg.startsWith("http") && !isJunkWebImageUrl(metaImg)) {
                     discoveredImages.add(upgradePinimgToOriginal(metaImg))
                 }
+            }
+
+            if (discoveredImages.isEmpty() && extraImages.isNotEmpty()) {
+                extraImages
+                    .map(::unescapeJsonUrl)
+                    .filter { img ->
+                        val lower = img.lowercase(Locale.US)
+                        lower.startsWith("http") &&
+                            !isJunkWebImageUrl(img) &&
+                            !lower.contains("/75x75") &&
+                            !lower.contains("/60x60") &&
+                            !lower.contains("/30x30")
+                    }
+                    .forEach { img -> discoveredImages.add(upgradePinimgToOriginal(img)) }
             }
 
             if (discoveredImages.isEmpty()) return null
@@ -1392,15 +1494,97 @@ object FastMediaExtractor {
                 ?.groupValues
                 ?.getOrNull(1)
 
-        if (!isThreads && shortcode != null) {
-            return raceFirstNonNull(
-                { extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback) },
-                { FastSocialExtractors.extractInstagramViaApiA1(url, cleanUrl, shortcode, cookieHeader, allowVideoFallback) },
-                { extractInstagramViaGraphQL(url, shortcode, cookieHeader, allowVideoFallback) },
+        val fastResult =
+            if (!isThreads && shortcode != null) {
+                raceFirstNonNull(
+                    { extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback) },
+                    { FastSocialExtractors.extractInstagramViaApiA1(url, cleanUrl, shortcode, cookieHeader, allowVideoFallback) },
+                    { extractInstagramViaGraphQL(url, shortcode, cookieHeader, allowVideoFallback) },
+                )
+            } else {
+                extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback)
+            }
+        if (fastResult != null) return fastResult
+
+        // Fallback to Chromium WebView if OkHttp was blocked/gated
+        val captured = HeadlessWebViewExtractor.loadAndCapture(cleanUrl) ?: return null
+        if (!isThreads) {
+            extractInstagramMediaFromEmbedContextJson(
+                html = captured.html,
+                sourceUrl = url,
+                allowVideoFallback = allowVideoFallback,
+            )?.let { return it }
+        }
+        val videos =
+            (captured.interceptedVideos + captured.domVideos)
+                .map(::unescapeJsonUrl)
+                .filter { it.startsWith("http") }
+                .distinct()
+        val images =
+            (captured.interceptedImages + captured.domImages)
+                .map(::unescapeJsonUrl)
+                .filter { it.startsWith("http") && !isInstagramAvatarOrUi(it) }
+                .distinct()
+        val extractorKey = if (isThreads) "Threads" else "Instagram"
+        val title = captured.title.trim().ifBlank { "$extractorKey post" }
+        if (videos.size == 1 && images.isEmpty() && allowVideoFallback) {
+            val vidUrl = videos.first()
+            return FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = cleanUrl.hashCode().toUInt().toString(16),
+                    title = title,
+                    originalUrl = url,
+                    webpageUrl = url,
+                    extractorKey = extractorKey,
+                    ext = "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats = listOf(Format(formatId = "direct", ext = "mp4", url = vidUrl, vcodec = "avc1", acodec = "mp4a")),
+                )
             )
         }
-
-        return extractInstagramFromEmbedHtml(url, cleanUrl, userAgent, cookieHeader, allowVideoFallback)
+        val items = mutableListOf<GalleryMediaItem>()
+        images.forEach { imgUrl ->
+            val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+            items.add(
+                GalleryMediaItem(
+                    id = items.size.toString(),
+                    mediaUrl = imgUrl,
+                    thumbnailUrl = imgUrl,
+                    fileExtension = ext,
+                    isGif = ext == "gif",
+                    refererUrl = captured.finalUrl,
+                    cookieHeader = captured.cookieHeader,
+                    userAgent = captured.userAgent,
+                )
+            )
+        }
+        if (allowVideoFallback) {
+            videos.forEach { vidUrl ->
+                items.add(
+                    GalleryMediaItem(
+                        id = items.size.toString(),
+                        mediaUrl = vidUrl,
+                        thumbnailUrl = images.firstOrNull() ?: vidUrl,
+                        fileExtension = "mp4",
+                        isVideo = true,
+                        refererUrl = captured.finalUrl,
+                        cookieHeader = captured.cookieHeader,
+                        userAgent = captured.userAgent,
+                    )
+                )
+            }
+        }
+        if (items.isEmpty()) return null
+        return FastExtractResult.Gallery(
+            MediaGalleryResult(
+                sourceUrl = url,
+                title = title,
+                author = extractorKey,
+                extractorKey = extractorKey,
+                items = items,
+            )
+        )
     }
 
     private fun extractInstagramViaGraphQL(
@@ -2501,83 +2685,100 @@ object FastMediaExtractor {
                     source.buffer.clone().readUtf8()
                 } ?: return@runCatching null
 
-                val pageTitle =
-                    extractMetaContent(html, "og:title")
-                        ?: extractHtmlTitle(html)
-                        ?: deriveFileTitle(finalUrl, host)
-
-                val items = mutableListOf<GalleryMediaItem>()
-                val seen = HashSet<String>()
-
-                fun addImageCandidate(raw: String?, isGifHint: Boolean = false, isMotionHint: Boolean = false) {
-                    val resolved = resolveAbsoluteUrl(finalUrl, raw) ?: return
-                    if (!seen.add(resolved) || isJunkWebImageUrl(resolved)) return
-                    val ext =
-                        if (isMotionHint) {
-                            "mp4"
-                        } else {
-                            guessImageExtFromUrl(resolved, fallback = if (isGifHint) "gif" else "jpg")
-                        }
-                    items.add(
-                        GalleryMediaItem(
-                            id = items.size.toString(),
-                            mediaUrl = resolved,
-                            thumbnailUrl = resolved,
-                            fileExtension = ext,
-                            isGif = isGifHint || ext == "gif",
-                            isMotionGif = isMotionHint,
-                            refererUrl = finalUrl,
-                            cookieHeader = cookieHeader,
-                            userAgent = userAgent,
-                        )
-                    )
-                }
-
-                // GIF platforms (Tenor / Giphy / Imgur) often expose mp4/gif via og:video / contentUrl
-                val ogVideo = extractMetaContent(html, "og:video") ?: extractMetaContent(html, "og:video:url")
-                if (!ogVideo.isNullOrBlank() && (ogVideo.contains(".mp4", true) || ogVideo.contains(".gif", true))) {
-                    val isMp4 = ogVideo.substringBefore('?').endsWith(".mp4", ignoreCase = true)
-                    val thumb = extractMetaContent(html, "og:image")
-                    val resolvedVideo = resolveAbsoluteUrl(finalUrl, ogVideo)
-                    if (resolvedVideo != null && seen.add(resolvedVideo)) {
-                        items.add(
-                            GalleryMediaItem(
-                                id = items.size.toString(),
-                                mediaUrl = resolvedVideo,
-                                thumbnailUrl = resolveAbsoluteUrl(finalUrl, thumb) ?: resolvedVideo,
-                                fileExtension = if (isMp4) "mp4" else "gif",
-                                isGif = true,
-                                isMotionGif = isMp4,
-                                refererUrl = finalUrl,
-                                cookieHeader = cookieHeader,
-                                userAgent = userAgent,
-                            )
-                        )
-                    }
-                }
-
-                addImageCandidate(extractMetaContent(html, "og:image"))
-                addImageCandidate(extractMetaContent(html, "twitter:image"))
-                addImageCandidate(extractLinkHref(html, "image_src"))
-
-                val imgRegex = Regex("""<img[^>]+(?:src|data-src)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                imgRegex.findAll(html).take(24).forEach { match ->
-                    addImageCandidate(match.groupValues[1])
-                }
-
-                if (items.isEmpty()) return@runCatching null
-
-                FastExtractResult.Gallery(
-                    MediaGalleryResult(
-                        sourceUrl = finalUrl,
-                        title = pageTitle,
-                        author = host,
-                        extractorKey = host,
-                        items = items.take(30),
-                    )
+                parseGenericWebMediaHtml(
+                    finalUrl = finalUrl,
+                    html = html,
+                    userAgent = userAgent,
+                    cookieHeader = cookieHeader,
                 )
             }
         }.getOrNull()
+
+    internal fun parseGenericWebMediaHtml(
+        finalUrl: String,
+        html: String,
+        userAgent: String,
+        cookieHeader: String,
+        extraImages: List<String> = emptyList(),
+    ): FastExtractResult? {
+        val host = extractHost(finalUrl).ifBlank { "Web" }
+        val pageTitle =
+            extractMetaContent(html, "og:title")
+                ?: extractHtmlTitle(html)
+                ?: deriveFileTitle(finalUrl, host)
+
+        val items = mutableListOf<GalleryMediaItem>()
+        val seen = HashSet<String>()
+
+        fun addImageCandidate(raw: String?, isGifHint: Boolean = false, isMotionHint: Boolean = false) {
+            val resolved = resolveAbsoluteUrl(finalUrl, raw) ?: return
+            if (!seen.add(resolved) || isJunkWebImageUrl(resolved)) return
+            val ext =
+                if (isMotionHint) {
+                    "mp4"
+                } else {
+                    guessImageExtFromUrl(resolved, fallback = if (isGifHint) "gif" else "jpg")
+                }
+            items.add(
+                GalleryMediaItem(
+                    id = items.size.toString(),
+                    mediaUrl = resolved,
+                    thumbnailUrl = resolved,
+                    fileExtension = ext,
+                    isGif = isGifHint || ext == "gif",
+                    isMotionGif = isMotionHint,
+                    refererUrl = finalUrl,
+                    cookieHeader = cookieHeader,
+                    userAgent = userAgent,
+                )
+            )
+        }
+
+        // GIF platforms (Tenor / Giphy / Imgur) often expose mp4/gif via og:video / contentUrl
+        val ogVideo = extractMetaContent(html, "og:video") ?: extractMetaContent(html, "og:video:url")
+        if (!ogVideo.isNullOrBlank() && (ogVideo.contains(".mp4", true) || ogVideo.contains(".gif", true))) {
+            val isMp4 = ogVideo.substringBefore('?').endsWith(".mp4", ignoreCase = true)
+            val thumb = extractMetaContent(html, "og:image")
+            val resolvedVideo = resolveAbsoluteUrl(finalUrl, ogVideo)
+            if (resolvedVideo != null && seen.add(resolvedVideo)) {
+                items.add(
+                    GalleryMediaItem(
+                        id = items.size.toString(),
+                        mediaUrl = resolvedVideo,
+                        thumbnailUrl = resolveAbsoluteUrl(finalUrl, thumb) ?: resolvedVideo,
+                        fileExtension = if (isMp4) "mp4" else "gif",
+                        isGif = true,
+                        isMotionGif = isMp4,
+                        refererUrl = finalUrl,
+                        cookieHeader = cookieHeader,
+                        userAgent = userAgent,
+                    )
+                )
+            }
+        }
+
+        addImageCandidate(extractMetaContent(html, "og:image"))
+        addImageCandidate(extractMetaContent(html, "twitter:image"))
+        addImageCandidate(extractLinkHref(html, "image_src"))
+
+        val imgRegex = Regex("""<img[^>]+(?:src|data-src)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        imgRegex.findAll(html).take(24).forEach { match ->
+            addImageCandidate(match.groupValues[1])
+        }
+        extraImages.forEach { addImageCandidate(it) }
+
+        if (items.isEmpty()) return null
+
+        return FastExtractResult.Gallery(
+            MediaGalleryResult(
+                sourceUrl = finalUrl,
+                title = pageTitle,
+                author = host,
+                extractorKey = host,
+                items = items.take(30),
+            )
+        )
+    }
 
     internal fun fetchTextOnly(
         url: String,
@@ -2889,27 +3090,15 @@ object FastMediaExtractor {
                 else -> "https://www.youtube.com/watch?v=$videoId"
             }
 
-        if (isShorts) {
-            fetchYouTubeInnertubePlayer(
-                videoId = videoId,
-                canonicalUrl = canonicalUrl,
-                clientName = "ANDROID_VR",
-                clientVersion = "1.60.19",
-                clientNameHeader = "28",
-                userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                androidSdkVersion = 32,
-                cookieHeader = cookieHeader,
-            )?.let { return it }
-        }
-
+        // Try ANDROID_VR first (most reliable non-ciphered streamingData without PO-token), then IOS, then ANDROID
         return fetchYouTubeInnertubePlayer(
             videoId = videoId,
             canonicalUrl = canonicalUrl,
-            clientName = "ANDROID",
-            clientVersion = "19.29.37",
-            clientNameHeader = "3",
-            userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
-            androidSdkVersion = 34,
+            clientName = "ANDROID_VR",
+            clientVersion = "1.60.19",
+            clientNameHeader = "28",
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            androidSdkVersion = 32,
             cookieHeader = cookieHeader,
         ) ?: fetchYouTubeInnertubePlayer(
             videoId = videoId,
@@ -2923,11 +3112,11 @@ object FastMediaExtractor {
         ) ?: fetchYouTubeInnertubePlayer(
             videoId = videoId,
             canonicalUrl = canonicalUrl,
-            clientName = "ANDROID_VR",
-            clientVersion = "1.60.19",
-            clientNameHeader = "28",
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            androidSdkVersion = 32,
+            clientName = "ANDROID",
+            clientVersion = "19.29.37",
+            clientNameHeader = "3",
+            userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
+            androidSdkVersion = 34,
             cookieHeader = cookieHeader,
         )
     }

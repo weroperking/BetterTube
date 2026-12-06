@@ -37,41 +37,132 @@ internal object FastSocialExtractors {
             }
 
         val cleanUrl = resolvedUrl.trim()
-        val mbasicUrl = toFacebookSubdomain(cleanUrl, "mbasic.facebook.com")
         val mobileUrl = toFacebookSubdomain(cleanUrl, "m.facebook.com")
         val wwwUrl = toFacebookSubdomain(cleanUrl, "www.facebook.com")
 
-        return FastMediaExtractor.raceFirstNonNull(
-            {
-                val (finalUrl, html) =
-                    FastMediaExtractor.fetchTextWithFinalUrl(
-                        mbasicUrl,
-                        MOBILE_CHROME_UA,
-                        cookieHeader,
-                        "https://mbasic.facebook.com/",
-                    ) ?: return@raceFirstNonNull null
-                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
-            },
-            {
-                val (finalUrl, html) =
-                    FastMediaExtractor.fetchTextWithFinalUrl(
-                        mobileUrl,
-                        MOBILE_CHROME_UA,
-                        cookieHeader,
-                        "https://m.facebook.com/",
-                    ) ?: return@raceFirstNonNull null
-                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
-            },
-            {
-                val (finalUrl, html) =
-                    FastMediaExtractor.fetchTextWithFinalUrl(
-                        wwwUrl,
-                        DESKTOP_UA,
-                        cookieHeader,
-                        "https://www.facebook.com/",
-                    ) ?: return@raceFirstNonNull null
-                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, DESKTOP_UA, cookieHeader)
-            },
+        val fastOkHttpResult =
+            FastMediaExtractor.raceFirstNonNull(
+                {
+                    val (finalUrl, html) =
+                        FastMediaExtractor.fetchTextWithFinalUrl(
+                            mobileUrl,
+                            MOBILE_CHROME_UA,
+                            cookieHeader,
+                            "https://m.facebook.com/",
+                        ) ?: return@raceFirstNonNull null
+                    extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
+                },
+                {
+                    val (finalUrl, html) =
+                        FastMediaExtractor.fetchTextWithFinalUrl(
+                            wwwUrl,
+                            DESKTOP_UA,
+                            cookieHeader,
+                            "https://www.facebook.com/",
+                        ) ?: return@raceFirstNonNull null
+                    extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, DESKTOP_UA, cookieHeader)
+                },
+            )
+        if (fastOkHttpResult != null) return fastOkHttpResult
+
+        // Fallback to Chromium WebView: real Chrome TLS + JS Relay hydration + WebView login cookies
+        val captured = HeadlessWebViewExtractor.loadAndCapture(wwwUrl) ?: return null
+        return extractFacebookFromCapturedPage(captured)
+    }
+
+    internal fun extractFacebookFromCapturedPage(captured: WebViewCapturedPage): FastExtractResult? {
+        val cleanSourceUrl = toFacebookSubdomain(captured.finalUrl, "www.facebook.com")
+        val capturedVideos =
+            (captured.interceptedVideos + captured.domVideos)
+                .map { FastMediaExtractor.unescapeJsonUrl(it) }
+                .filter { it.startsWith("http") }
+                .distinct()
+
+        // Try HTML/JSON extractor first (yields HD/SD labels + title + og:image)
+        extractFacebookFromHtml(
+            html = captured.html,
+            sourceUrl = cleanSourceUrl,
+            userAgent = captured.userAgent.ifBlank { MOBILE_CHROME_UA },
+            cookieHeader = captured.cookieHeader,
+        )?.let { result ->
+            // Prefer VideoInfo if we got it, OR upgrade gallery if a video stream was also intercepted
+            if (result is FastExtractResult.SingleInfo || capturedVideos.isEmpty()) {
+                return result
+            }
+        }
+
+        val rawTitle =
+            captured.title
+                .replace(" | Facebook", "")
+                .replace(" - Facebook", "")
+                .trim()
+                .take(100)
+                .ifBlank { "Facebook Media" }
+
+        if (capturedVideos.isNotEmpty()) {
+            val mp4Candidates =
+                capturedVideos.filter { it.substringBefore('?').endsWith(".mp4", ignoreCase = true) || !it.contains(".m3u8", ignoreCase = true) }
+            val primaryUrl = mp4Candidates.firstOrNull() ?: capturedVideos.first()
+            val thumb =
+                FastMediaExtractor.extractMetaContent(captured.html, "og:image")?.takeIf { it.startsWith("http") }
+                    ?: (captured.interceptedImages + captured.domImages).firstOrNull { !isFacebookStaticOrTinyImage(it) }
+            return FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = cleanSourceUrl.hashCode().toUInt().toString(16),
+                    title = rawTitle,
+                    uploader = "Facebook",
+                    thumbnail = thumb,
+                    originalUrl = cleanSourceUrl,
+                    webpageUrl = cleanSourceUrl,
+                    extractor = "facebook",
+                    extractorKey = "Facebook",
+                    ext = if (primaryUrl.contains(".m3u8", ignoreCase = true)) "m3u8" else "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats =
+                        capturedVideos.take(4).mapIndexed { idx, vidUrl ->
+                            Format(
+                                formatId = if (idx == 0) "hd" else "alt_$idx",
+                                formatNote = if (idx == 0) "HD" else "Stream ${idx + 1}",
+                                ext = if (vidUrl.contains(".m3u8", ignoreCase = true)) "m3u8" else "mp4",
+                                url = vidUrl,
+                                vcodec = "avc1",
+                                acodec = "mp4a",
+                            )
+                        },
+                )
+            )
+        }
+
+        val fallbackImages =
+            (captured.interceptedImages + captured.domImages)
+                .map { FastMediaExtractor.unescapeJsonUrl(it) }
+                .filter { it.startsWith("http") && !isFacebookStaticOrTinyImage(it) }
+                .distinct()
+                .take(30)
+        if (fallbackImages.isEmpty()) return null
+        val items =
+            fallbackImages.mapIndexed { idx, imgUrl ->
+                val ext = FastMediaExtractor.guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                GalleryMediaItem(
+                    id = idx.toString(),
+                    mediaUrl = imgUrl,
+                    thumbnailUrl = imgUrl,
+                    fileExtension = ext,
+                    isGif = ext == "gif",
+                    refererUrl = cleanSourceUrl,
+                    cookieHeader = captured.cookieHeader,
+                    userAgent = captured.userAgent.ifBlank { MOBILE_CHROME_UA },
+                )
+            }
+        return FastExtractResult.Gallery(
+            MediaGalleryResult(
+                sourceUrl = cleanSourceUrl,
+                title = rawTitle,
+                author = "Facebook",
+                extractorKey = "Facebook",
+                items = items,
+            )
         )
     }
 
