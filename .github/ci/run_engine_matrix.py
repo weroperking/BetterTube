@@ -265,6 +265,8 @@ def run_cmd(cmd: list[str], timeout_sec: int = 120) -> tuple[int, str, str]:
             check=False,
         )
         return proc.returncode, proc.stdout, proc.stderr
+    except FileNotFoundError as exc:
+        return 127, "", f"Command not found: {exc}"
     except subprocess.TimeoutExpired as exc:
         out = exc.stdout if isinstance(exc.stdout, str) else ""
         err = exc.stderr if isinstance(exc.stderr, str) else ""
@@ -382,6 +384,7 @@ def download_media_urls(
     user_agent: str = DEFAULT_USER_AGENT,
     default_ext: str = "bin",
     limit: int = 15,
+    timeout: int = 45,
 ) -> list[Path]:
     downloaded: list[Path] = []
     seen: set[str] = set()
@@ -394,7 +397,7 @@ def download_media_urls(
             continue
         seen.add(clean)
         try:
-            st, ctype, blob = http_get_bytes(clean, headers=headers, timeout=20)
+            st, ctype, blob = http_get_bytes(clean, headers=headers, timeout=timeout)
             if st == 200 and blob and len(blob) > 256 and "text/html" not in ctype.lower():
                 ext = default_ext
                 if "mp4" in ctype.lower() or ".mp4" in clean.lower():
@@ -1057,10 +1060,10 @@ def try_okru_fallback(url: str, case_dir: Path) -> tuple[bool, str, list[Path], 
             meta_raw = (opts.get("flashvars") or {}).get("metadata")
             if not meta_raw:
                 continue
-            meta = json.loads(meta_raw)
+            meta = meta_raw if isinstance(meta_raw, dict) else json.loads(meta_raw)
             title = ((meta.get("movie") or {}).get("title") or "OK.ru Video").strip()[:100]
             vid_urls = [v["url"] for v in (meta.get("videos") or []) if isinstance(v, dict) and str(v.get("url", "")).startswith("http")]
-            dl = download_media_urls(vid_urls, case_dir, "okru", referer=final_url, default_ext="mp4")
+            dl = download_media_urls(vid_urls, case_dir, "okru", referer=final_url, default_ext="mp4", limit=1, timeout=60)
             if dl:
                 return True, title, dl, ""
         except Exception as exc:

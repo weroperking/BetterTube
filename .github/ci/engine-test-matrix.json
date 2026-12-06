@@ -387,7 +387,7 @@
       "url": "https://ok.ru/video/7681093339859",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp+fast-okru"
     },
     {
       "id": "okru_video_alt",
@@ -396,7 +396,7 @@
       "url": "https://ok.ru/video/17168814443041",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp+fast-okru"
     },
     {
       "id": "kwai_video",

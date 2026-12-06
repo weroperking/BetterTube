@@ -793,10 +793,8 @@ internal object FastShortFormExtractors {
                     ?: return@runCatching null
 
             val root = parseJsonObject(dataOptionsRaw) ?: return@runCatching null
-            val metadataRaw =
-                root["flashvars"].asObj()?.get("metadata").asStr()
-                    ?: return@runCatching null
-            val meta = parseJsonObject(metadataRaw) ?: return@runCatching null
+            val metadataEl = root["flashvars"].asObj()?.get("metadata") ?: return@runCatching null
+            val meta = metadataEl.asObj() ?: metadataEl.asStr()?.let(::parseJsonObject) ?: return@runCatching null
             val movie = meta["movie"].asObj()
             val title =
                 movie?.get("title").asStr()?.takeIf { it.isNotBlank() }
