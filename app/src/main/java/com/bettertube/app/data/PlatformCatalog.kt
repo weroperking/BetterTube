@@ -17,6 +17,9 @@ enum class PlatformId {
     SoundCloud,
     BlueSky,
     OkRu,
+    Reddit,
+    Vimeo,
+    Twitch,
 }
 
 data class PlatformInfo(
@@ -42,5 +45,8 @@ object PlatformCatalog {
             PlatformInfo(PlatformId.SoundCloud, R.string.platform_soundcloud, "com.soundcloud.android", "https://soundcloud.com"),
             PlatformInfo(PlatformId.BlueSky, R.string.platform_bluesky, "xyz.blueskyweb.app", "https://bsky.app"),
             PlatformInfo(PlatformId.OkRu, R.string.platform_okru, "ru.ok.android", "https://ok.ru"),
+            PlatformInfo(PlatformId.Reddit, R.string.platform_reddit, "com.reddit.frontpage", "https://www.reddit.com"),
+            PlatformInfo(PlatformId.Vimeo, R.string.platform_vimeo, "com.vimeo.android.videoapp", "https://vimeo.com"),
+            PlatformInfo(PlatformId.Twitch, R.string.platform_twitch, "tv.twitch.android.app", "https://www.twitch.tv"),
         )
 }

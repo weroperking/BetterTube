@@ -397,44 +397,6 @@ class PlayTabViewModel(
         }
     }
 
-    fun rescanLocalFolders() {
-        if (_isRestoring.value) return
-        _isRestoring.value = true
-        viewModelScope.launch {
-            val res = runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(appContext) }.getOrNull()
-            _isRestoring.value = false
-            if (res != null && res.restoredCount > 0) {
-                _uiMessages.tryEmit(
-                    appContext.resources.getQuantityString(
-                        R.plurals.play_restored_items_count,
-                        res.restoredCount,
-                        res.restoredCount,
-                    )
-                )
-            }
-        }
-    }
-
-    fun restoreFromFolder(treeUri: Uri) {
-        if (_isRestoring.value) return
-        _isRestoring.value = true
-        viewModelScope.launch {
-            val res = runCatching { MediaLibraryRestoreUtil.restoreFromTreeUri(appContext, treeUri) }.getOrNull()
-            _isRestoring.value = false
-            val msg =
-                when {
-                    res != null && res.restoredCount > 0 ->
-                        appContext.resources.getQuantityString(
-                            R.plurals.play_restored_items_count,
-                            res.restoredCount,
-                            res.restoredCount,
-                        )
-                    else -> appContext.getString(R.string.play_restore_nothing_new)
-                }
-            _uiMessages.tryEmit(msg)
-        }
-    }
-
     private fun mapTaskToUiItem(task: Task, state: Task.State): DownloadingUiItem {
         val displayTitle = state.viewState.title.ifBlank { task.url }
         val thumb = state.viewState.thumbnailUrl

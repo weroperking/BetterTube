@@ -231,7 +231,7 @@
       "id": "soundcloud_short_link",
       "platform": "SoundCloud",
       "content_type": "Short link",
-      "url": "https://on.soundcloud.com/dNVwVsAMRdchnaJF6O",
+      "url": "https://on.soundcloud.com/VUrbxMmUMKulzdoC5S",
       "expected_kind": "audio",
       "min_files": 1,
       "engine": "yt-dlp"
@@ -311,8 +311,8 @@
     {
       "id": "threads_post_net",
       "platform": "Threads",
-      "content_type": "Post (threads.net)",
-      "url": "https://www.threads.net/@roux_en_kai/post/DIUVU5NPGL9",
+      "content_type": "Post",
+      "url": "https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr",
       "expected_kind": "media_or_gallery",
       "min_files": 1,
       "engine": "yt-dlp+fast-threads"
@@ -329,8 +329,8 @@
     {
       "id": "threads_post_com",
       "platform": "Threads",
-      "content_type": "Post (threads.com)",
-      "url": "https://www.threads.com/@xxaz1arw/post/DaaIMeACKvC",
+      "content_type": "Post (alt)",
+      "url": "https://www.threads.com/@n.jarakhar/post/DOEOxfrk3jP",
       "expected_kind": "media_or_gallery",
       "min_files": 1,
       "engine": "yt-dlp+fast-threads"
@@ -348,7 +348,7 @@
       "id": "snapchat_short_link",
       "platform": "Snapchat",
       "content_type": "Short link",
-      "url": "https://t.snapchat.com/AYfk4lIq",
+      "url": "https://t.snapchat.com/eEfU5ljk",
       "expected_kind": "video",
       "min_files": 1,
       "engine": "yt-dlp+fast-snapchat"

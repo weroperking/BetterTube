@@ -857,19 +857,6 @@ class QualityPickerCoordinator(
         }
     }
 
-    private fun resolveEntryThumbnailUrl(entry: PlaylistEntry, isYouTubePlaylist: Boolean): String? {
-        val fromList =
-            entry.thumbnails?.lastOrNull()?.url?.let(::normalizeThumbnailUrl)?.takeIf { it.isNotBlank() }
-        if (fromList != null) return fromList
-        val directThumb = normalizeThumbnailUrl(entry.thumbnail).takeIf { it.isNotBlank() }
-        if (directThumb != null) return directThumb
-        val entryId = entry.id?.trim()?.takeIf { it.length == 11 } ?: return null
-        val isYouTubeEntry =
-            entry.ieKey?.contains("Youtube", ignoreCase = true) == true || isYouTubePlaylist
-        return if (isYouTubeEntry) {
-            "https://i.ytimg.com/vi/$entryId/mqdefault.jpg"
-        } else {
-            null
-        }
-    }
+    private fun resolveEntryThumbnailUrl(entry: PlaylistEntry, isYouTubePlaylist: Boolean): String? =
+        entry.resolveBestThumbnailUrl(isYouTubePlaylist).ifBlank { null }
 }

@@ -388,10 +388,23 @@ object FastMediaExtractor {
                 host == "tiktok.com" || host.endsWith(".tiktok.com") ->
                     extractTikTokFast(cleanUrl, cookieOverride) ?: FastExtractResult.None
                 host == "instagr.am" ||
-                    host.endsWith("instagram.com") ||
-                    host.endsWith("threads.net") ||
-                    host.endsWith("threads.com") ->
+                    host.endsWith("instagram.com") ->
                     extractInstagramOrThreads(cleanUrl, ua, cookies, allowVideoFallback = true)
+                        ?: FastExtractResult.None
+                host.endsWith("threads.net") ||
+                    host.endsWith("threads.com") ->
+                    FastShortFormExtractors.extractThreadsFast(cleanUrl, cookies, allowVideoFallback = true)
+                        ?: FastExtractResult.None
+                host == "snapchat.com" ||
+                    host.endsWith(".snapchat.com") ->
+                    FastShortFormExtractors.extractSnapchatFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "kwai.com" ||
+                    host.endsWith(".kwai.com") ||
+                    host == "kwai-video.com" ||
+                    host.endsWith(".kwai-video.com") ||
+                    host == "kw.ai" ->
+                    FastShortFormExtractors.extractKwaiFast(cleanUrl, cookies)
                         ?: FastExtractResult.None
                 host == "redd.it" || host == "reddit.com" || host.endsWith(".reddit.com") ->
                     extractRedditFast(cleanUrl, ua, cookies) ?: FastExtractResult.None
@@ -526,7 +539,14 @@ object FastMediaExtractor {
             host.endsWith(".fb.com") ||
             host == "redd.it" ||
             host == "reddit.com" ||
-            host.endsWith(".reddit.com")
+            host.endsWith(".reddit.com") ||
+            host == "snapchat.com" ||
+            host.endsWith(".snapchat.com") ||
+            host == "kwai.com" ||
+            host.endsWith(".kwai.com") ||
+            host == "kwai-video.com" ||
+            host.endsWith(".kwai-video.com") ||
+            host == "kw.ai"
     }
 
     suspend fun extractFallbackAfterYtDlpFailure(
@@ -539,8 +559,15 @@ object FastMediaExtractor {
             val cleanUrl = url.trim()
             if (cleanUrl.isEmpty()) return@withContext FastExtractResult.None
 
+            val host = extractHost(cleanUrl)
             val ua = userAgentOverride.ifBlank { DESKTOP_USER_AGENT }
             val cookies = resolveCookiesForUrl(cleanUrl, cookieOverride)
+
+            if (host == "ok.ru" || host.endsWith(".ok.ru") || host == "odnoklassniki.ru" || host.endsWith(".odnoklassniki.ru")) {
+                FastShortFormExtractors.extractOkRuFallback(cleanUrl, cookies)?.let {
+                    return@withContext it
+                }
+            }
 
             // Skip repeating dedicated extractors that already ran right before yt-dlp;
             // only fall back to lightweight generic HTML/OpenGraph media extraction.

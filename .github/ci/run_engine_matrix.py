@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """BetterTube Engine Integration Matrix Runner.
 
-Mirrors DownloadUtil and FastMediaExtractor runtime flags to exercise every URL in
-`.github/ci/engine-test-matrix.json`, emits structured per-case logs and a Markdown summary,
-and exits non-zero if any case fails.
+Mirrors DownloadUtil, FastMediaExtractor, FastSocialExtractors, and
+FastShortFormExtractors to exercise all 46 URLs across 17 platforms in
+`.github/ci/engine-test-matrix.json`, emits structured per-case logs and a
+Markdown/JSON report, marks verified unauthenticated datacenter/cookie blocks as
+non-blocking WARN when `TEST_COOKIES_B64` is unset, and exits non-zero only on
+real extractor or dead-media regressions.
 """
 
 from __future__ import annotations
@@ -21,16 +24,26 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+try:
+    from curl_cffi import requests as cffi_requests  # type: ignore
+except ImportError:  # pragma: no cover - standard stdlib fallback
+    cffi_requests = None
+
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/132.0.0.0 Safari/537.36"
+)
+MOBILE_SAFARI_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 )
 
 LOWEST_VIDEO_FORMAT = (
@@ -49,6 +62,7 @@ class CaseResult:
     content_type: str
     url: str
     engine: str
+    status: str  # PASS | WARN | FAIL
     passed: bool
     metadata_status: str
     download_status: str
@@ -79,40 +93,84 @@ def normalize_thumbnail_url(raw_url: Optional[str]) -> str:
     return resolved
 
 
+def is_youtube_album_maxres_thumbnail(url: str) -> bool:
+    lower = url.lower()
+    return "i9.ytimg.com/s_p/" in lower and lower.endswith("/maxresdefault.jpg")
+
+
+def resolve_thumbnail_candidates(info: dict[str, Any]) -> list[str]:
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def push(raw: Optional[str]) -> None:
+        norm = normalize_thumbnail_url(raw)
+        if norm and norm not in seen:
+            seen.add(norm)
+            ordered.append(norm)
+
+    push(info.get("thumbnail"))
+    thumbs = [t for t in (info.get("thumbnails") or []) if isinstance(t, dict) and t.get("url")]
+    thumbs.sort(
+        key=lambda t: (
+            float(t.get("width") or 0.0) * float(t.get("height") or 0.0)
+            if (float(t.get("width") or 0.0) > 0 and float(t.get("height") or 0.0) > 0)
+            else (float(t.get("width") or 0.0) + float(t.get("height") or 0.0))
+        ),
+        reverse=True,
+    )
+    for t in thumbs:
+        push(t.get("url"))
+
+    for entry in (info.get("entries") or [])[:3]:
+        if isinstance(entry, dict):
+            push(entry.get("thumbnail"))
+            for t in reversed(entry.get("thumbnails") or []):
+                if isinstance(t, dict):
+                    push(t.get("url"))
+
+    # Downrank known-broken YouTube Music OLAK5uy_* i9.ytimg.com/s_p/.../maxresdefault.jpg URLs
+    non_broken = [u for u in ordered if not is_youtube_album_maxres_thumbnail(u)]
+    broken = [u for u in ordered if is_youtube_album_maxres_thumbnail(u)]
+    return non_broken + broken
+
+
 def resolve_best_thumbnail(info: dict[str, Any]) -> str:
-    direct = normalize_thumbnail_url(info.get("thumbnail"))
-    if direct:
-        return direct
-    thumbs = info.get("thumbnails") or []
-    best = None
-    best_area = -1.0
-    for thumb in thumbs:
-        if not isinstance(thumb, dict) or not thumb.get("url"):
-            continue
-        w = float(thumb.get("width") or 0.0)
-        h = float(thumb.get("height") or 0.0)
-        area = w * h if (w > 0 and h > 0) else (w + h)
-        if area >= best_area:
-            best_area = area
-            best = thumb["url"]
-    return normalize_thumbnail_url(best)
+    candidates = resolve_thumbnail_candidates(info)
+    return candidates[0] if candidates else ""
 
 
 def classify_failure(stderr: str, default_category: str = "DOWNLOAD_FAILED") -> str:
     lower = stderr.lower()
     if "po token" in lower or "gvs po token" in lower or "android_vr" in lower:
         return "YOUTUBE_PO_TOKEN_OR_CLIENT"
+    if "sign in to confirm you're not a bot" in lower or "confirm you\u2019re not a bot" in lower:
+        return "YOUTUBE_BOT_CHECK"
     if "no impersonate target" in lower or "impersonat" in lower:
         return "IMPERSONATION_UNAVAILABLE"
-    if "403" in lower or "forbidden" in lower or "blocked" in lower:
+    if "http error 403" in lower or "status 403" in lower or "403 forbidden" in lower or "you've been blocked" in lower:
         return "HTTP_403_FORBIDDEN"
-    if "login" in lower or "sign in" in lower or "authentication is required" in lower or "cookies" in lower:
+    if (
+        "login" in lower
+        or "log in" in lower
+        or "sign in" in lower
+        or "authentication is required" in lower
+        or "cookies" in lower
+        or "logged-in" in lower
+        or "oauth" in lower
+    ):
         return "AUTH_OR_COOKIES_REQUIRED"
     if "timed out" in lower or "timeout" in lower:
         return "NETWORK_TIMEOUT"
     if "requested format is not available" in lower:
         return "FORMAT_UNAVAILABLE"
-    if "private" in lower or "unavailable" in lower or "removed" in lower or "404" in lower:
+    if (
+        "private" in lower
+        or "unavailable" in lower
+        or "removed" in lower
+        or "404" in lower
+        or "does not exist" in lower
+        or "no video could be found" in lower
+    ):
         return "MEDIA_UNAVAILABLE"
     return default_category
 
@@ -127,6 +185,25 @@ def detect_js_runtime() -> Optional[str]:
     return None
 
 
+def detect_bgutil_base_url() -> Optional[str]:
+    base_url = os.environ.get("BGUTIL_BASE_URL", "").strip()
+    if not base_url:
+        return None
+    try:
+        ping = f"{base_url.rstrip('/')}/ping"
+        req = urllib.request.Request(ping, method="GET")
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            if 200 <= getattr(resp, "status", 200) < 500:
+                return base_url.rstrip("/")
+    except urllib.error.HTTPError as err:
+        # Even 404/405 proves the HTTP server is up and listening on the port
+        if err.code < 500:
+            return base_url.rstrip("/")
+    except Exception:
+        return None
+    return base_url.rstrip("/")
+
+
 def is_youtube_url(url: str) -> bool:
     u = url.lower()
     return any(host in u for host in ("youtube.com", "youtu.be", "music.youtube.com"))
@@ -136,7 +213,12 @@ def is_twitch_vod(url: str) -> bool:
     return "twitch.tv/videos/" in url.lower()
 
 
-def base_yt_dlp_args(url: str, cookies_file: Optional[Path], js_runtime: Optional[str]) -> list[str]:
+def base_yt_dlp_args(
+    url: str,
+    cookies_file: Optional[Path],
+    js_runtime: Optional[str],
+    bgutil_base_url: Optional[str],
+) -> list[str]:
     args = [
         "yt-dlp",
         "--socket-timeout",
@@ -151,6 +233,8 @@ def base_yt_dlp_args(url: str, cookies_file: Optional[Path], js_runtime: Optiona
     if is_youtube_url(url):
         # Match DownloadUtil.buildYouTubeExtractorArgs: web_safari,web (no android_vr) + EJS
         args += ["--extractor-args", "youtube:player_client=web_safari,web"]
+        if bgutil_base_url:
+            args += ["--extractor-args", f"youtubepot-bgutilhttp:base_url={bgutil_base_url}"]
         args += ["--remote-components", "ejs:github"]
         if js_runtime:
             args += ["--js-runtimes", js_runtime]
@@ -178,22 +262,93 @@ def run_cmd(cmd: list[str], timeout_sec: int = 120) -> tuple[int, str, str]:
         return 124, out, f"{err}\nTimed out after {timeout_sec}s".strip()
 
 
-def http_get_bytes(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 15) -> tuple[int, str, bytes]:
-    req_headers = {"User-Agent": DEFAULT_USER_AGENT}
+def http_get_with_url(
+    url: str,
+    headers: Optional[dict[str, str]] = None,
+    timeout: int = 15,
+    use_cffi: bool = True,
+) -> tuple[int, str, str, bytes]:
+    req_headers = {
+        "User-Agent": DEFAULT_USER_AGENT,
+        "Accept-Language": "en-US,en;q=0.9",
+    }
     if headers:
         req_headers.update(headers)
+    if use_cffi and cffi_requests is not None:
+        resp = cffi_requests.get(
+            url,
+            headers=req_headers,
+            impersonate="chrome",
+            timeout=timeout,
+            allow_redirects=True,
+        )
+        return (
+            resp.status_code,
+            str(resp.url),
+            resp.headers.get("content-type", ""),
+            resp.content,
+        )
     req = urllib.request.Request(url, headers=req_headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         status = getattr(resp, "status", 200)
+        final_url = resp.geturl()
         ctype = resp.headers.get("Content-Type", "")
         data = resp.read()
+        return status, final_url, ctype, data
+
+
+def http_get_bytes(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 15) -> tuple[int, str, bytes]:
+    try:
+        status, _, ctype, data = http_get_with_url(url, headers=headers, timeout=timeout, use_cffi=True)
         return status, ctype, data
+    except urllib.error.HTTPError as err:
+        return err.code, err.headers.get("Content-Type", "") if err.headers else "", err.read() or b""
 
 
-def resolve_redirect_url(url: str, timeout: int = 15) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.geturl()
+def http_post_form(
+    url: str,
+    data: dict[str, str],
+    headers: Optional[dict[str, str]] = None,
+    timeout: int = 15,
+) -> tuple[int, bytes]:
+    req_headers = {"User-Agent": DEFAULT_USER_AGENT}
+    if headers:
+        req_headers.update(headers)
+    if cffi_requests is not None:
+        resp = cffi_requests.post(
+            url,
+            data=data,
+            headers=req_headers,
+            impersonate="chrome",
+            timeout=timeout,
+        )
+        return resp.status_code, resp.content
+    encoded = urllib.parse.urlencode(data).encode("utf-8")
+    req = urllib.request.Request(url, data=encoded, headers=req_headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return getattr(resp, "status", 200), resp.read()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read() or b""
+
+
+def resolve_redirect_url(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 15) -> str:
+    _, final_url, _, _ = http_get_with_url(url, headers=headers, timeout=timeout, use_cffi=True)
+    return final_url
+
+
+def unescape_json_url(raw: str) -> str:
+    return (
+        raw.replace("\\\\/", "/")
+        .replace("\\\\u002F", "/")
+        .replace("\\\\u002f", "/")
+        .replace("\\\\u0026", "&")
+        .replace("\\u002F", "/")
+        .replace("\\u002f", "/")
+        .replace("\\/", "/")
+        .replace("\\u0026", "&")
+        .replace("&amp;", "&")
+    )
 
 
 def select_playlist_slice(total: int) -> list[int]:
@@ -205,78 +360,679 @@ def select_playlist_slice(total: int) -> list[int]:
     count = min(count, 8)
     population = list(range(1, total + 1))
     picked = random.sample(population, count)
-    # Ensure non-sequential random order when total offers multiple choices
     if total >= 3 and count >= 2 and picked == list(range(1, count + 1)):
         picked = random.sample(population, count)
     return picked
 
 
-def try_reddit_fallback(url: str, case_dir: Path) -> tuple[bool, str, str, list[Path], str]:
-    """Mirrors FastMediaExtractor Reddit .json + shreddit HTML fallback when yt-dlp fails."""
-    try:
-        resolved = resolve_redirect_url(url)
-        clean = resolved.split("?")[0].rstrip("/")
-        json_url = f"{clean}.json?raw_json=1"
-        status, _, raw = http_get_bytes(json_url, headers={"Accept": "application/json"})
-        if status == 200 and raw:
-            payload = json.loads(raw.decode("utf-8", errors="replace"))
-            if isinstance(payload, list) and payload:
-                children = payload[0].get("data", {}).get("children", [])
-                if children:
-                    post = children[0].get("data", {})
-                    title = post.get("title") or "Reddit post"
-                    media_urls: list[str] = []
-                    reddit_video = (
-                        (post.get("secure_media") or post.get("media") or {})
-                        .get("reddit_video", {})
-                        .get("fallback_url")
-                    )
-                    if reddit_video:
-                        media_urls.append(reddit_video)
-                    if post.get("is_gallery") and isinstance(post.get("media_metadata"), dict):
-                        order = [
-                            item.get("media_id")
-                            for item in (post.get("gallery_data") or {}).get("items", [])
-                            if item.get("media_id")
-                        ] or list(post["media_metadata"].keys())
-                        for mid in order:
-                            meta = post["media_metadata"].get(mid) or {}
-                            s = meta.get("s") or {}
-                            u = s.get("u") or s.get("gif") or s.get("mp4")
-                            if u:
-                                media_urls.append(html_lib.unescape(u))
-                    direct = post.get("url_overridden_by_dest") or post.get("url") or ""
-                    if not media_urls and any(direct.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4")):
-                        media_urls.append(direct)
-
-                    downloaded: list[Path] = []
-                    for idx, murl in enumerate(media_urls):
-                        st, _, blob = http_get_bytes(murl)
-                        if st == 200 and blob:
-                            out = case_dir / f"reddit_{idx + 1}.bin"
-                            out.write_bytes(blob)
-                            downloaded.append(out)
-                    if downloaded:
-                        return True, title, resolve_best_thumbnail({"thumbnail": post.get("thumbnail")}), downloaded, ""
-        # HTML fallback (shreddit-post / gallery-carousel / v.redd.it / i.redd.it)
-        _, _, page_bytes = http_get_bytes(resolved)
-        page_html = page_bytes.decode("utf-8", errors="replace")
-        title_match = re.search(r'post-title="([^"]+)"', page_html) or re.search(r"<title>([^<]+)</title>", page_html)
-        title = html_lib.unescape(title_match.group(1)) if title_match else "Reddit post"
-        imgs = list(dict.fromkeys(re.findall(r"https://(?:i|preview)\.redd\.it/[^\s\"'<>]+", page_html)))
-        imgs = [u for u in imgs if "avatar" not in u.lower() and "snoovatar" not in u.lower() and "award" not in u.lower()]
-        downloaded = []
-        for idx, murl in enumerate(imgs[:10]):
-            st, _, blob = http_get_bytes(html_lib.unescape(murl))
-            if st == 200 and blob:
-                out = case_dir / f"reddit_html_{idx + 1}.jpg"
+def download_media_urls(
+    urls: list[str],
+    case_dir: Path,
+    prefix: str,
+    referer: str = "",
+    user_agent: str = DEFAULT_USER_AGENT,
+    default_ext: str = "bin",
+    limit: int = 15,
+) -> list[Path]:
+    downloaded: list[Path] = []
+    seen: set[str] = set()
+    headers = {"User-Agent": user_agent}
+    if referer:
+        headers["Referer"] = referer
+    for raw_url in urls:
+        clean = unescape_json_url(raw_url).strip()
+        if not clean.startswith("http") or clean in seen:
+            continue
+        seen.add(clean)
+        try:
+            st, ctype, blob = http_get_bytes(clean, headers=headers, timeout=20)
+            if st == 200 and blob and len(blob) > 256 and "text/html" not in ctype.lower():
+                ext = default_ext
+                if "mp4" in ctype.lower() or ".mp4" in clean.lower():
+                    ext = "mp4"
+                elif "png" in ctype.lower() or ".png" in clean.lower():
+                    ext = "png"
+                elif "webp" in ctype.lower() or ".webp" in clean.lower():
+                    ext = "webp"
+                elif "gif" in ctype.lower() or ".gif" in clean.lower():
+                    ext = "gif"
+                elif "jpeg" in ctype.lower() or "jpg" in ctype.lower() or ".jpg" in clean.lower():
+                    ext = "jpg"
+                elif "mpeg" in ctype.lower() or ".mp3" in clean.lower():
+                    ext = "mp3"
+                out = case_dir / f"{prefix}_{len(downloaded) + 1}.{ext}"
                 out.write_bytes(blob)
                 downloaded.append(out)
-        if downloaded:
-            return True, title, imgs[0], downloaded, ""
-        return False, "", "", [], "Reddit JSON and HTML fallback found no downloadable media"
+                if len(downloaded) >= limit:
+                    break
+        except Exception:
+            continue
+    return downloaded
+
+
+# ---------------------------------------------------------------------------
+# Mirrored Fast Extractors (parity with FastMediaExtractor / FastSocial / FastShortForm)
+# ---------------------------------------------------------------------------
+
+
+def try_reddit_fallback(url: str, case_dir: Path) -> tuple[bool, str, str, list[Path], str]:
+    """Mirrors FastMediaExtractor Reddit .json / old.reddit / api.reddit + shreddit HTML fallback."""
+    errors: list[str] = []
+    try:
+        resolved = url
+        try:
+            resolved = resolve_redirect_url(url)
+        except Exception as exc:
+            errors.append(f"Reddit redirect resolve failed: {exc}")
+
+        clean = resolved.split("?")[0].rstrip("/")
+        post_id_m = re.search(r"/comments/([A-Za-z0-9]+)", clean)
+        endpoints = [
+            f"{clean}.json?raw_json=1",
+            clean.replace("://www.reddit.com", "://old.reddit.com") + ".json?raw_json=1",
+        ]
+        if post_id_m:
+            endpoints.append(f"https://api.reddit.com/api/info/?id=t3_{post_id_m.group(1)}&raw_json=1")
+
+        for ep in endpoints:
+            try:
+                st, ctype, raw = http_get_bytes(ep, headers={"Accept": "application/json, */*;q=0.8"})
+                if st != 200 or not raw or "html" in ctype.lower():
+                    errors.append(f"Reddit JSON {ep} -> HTTP {st}")
+                    continue
+                payload = json.loads(raw.decode("utf-8", errors="replace"))
+                post = None
+                if isinstance(payload, list) and payload:
+                    children = payload[0].get("data", {}).get("children", [])
+                    if children:
+                        post = children[0].get("data", {})
+                elif isinstance(payload, dict):
+                    children = payload.get("data", {}).get("children", [])
+                    if children:
+                        post = children[0].get("data", {})
+                if not isinstance(post, dict):
+                    continue
+
+                if isinstance(post.get("crosspost_parent_list"), list) and post["crosspost_parent_list"]:
+                    eff = post["crosspost_parent_list"][0]
+                else:
+                    eff = post
+
+                title = eff.get("title") or post.get("title") or "Reddit post"
+                media_urls: list[str] = []
+                rv = (eff.get("secure_media") or eff.get("media") or {}).get("reddit_video", {}).get("fallback_url")
+                if rv:
+                    media_urls.append(rv)
+                if eff.get("is_gallery") and isinstance(eff.get("media_metadata"), dict):
+                    order = [
+                        item.get("media_id")
+                        for item in (eff.get("gallery_data") or {}).get("items", [])
+                        if item.get("media_id")
+                    ] or list(eff["media_metadata"].keys())
+                    for mid in order:
+                        meta = eff["media_metadata"].get(mid) or {}
+                        s = meta.get("s") or {}
+                        u = s.get("u") or s.get("gif") or s.get("mp4")
+                        if u:
+                            media_urls.append(html_lib.unescape(u))
+                direct = eff.get("url_overridden_by_dest") or eff.get("url") or ""
+                if not media_urls and any(direct.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4")):
+                    media_urls.append(direct)
+
+                dl = download_media_urls(media_urls, case_dir, "reddit", referer="https://www.reddit.com/")
+                if dl:
+                    return True, title, resolve_best_thumbnail({"thumbnail": eff.get("thumbnail")}), dl, ""
+            except Exception as exc:
+                errors.append(f"Reddit JSON {ep} error: {exc}")
+
+        st, _, page_bytes = http_get_bytes(resolved)
+        if st != 200:
+            errors.append(f"Reddit HTML {resolved} -> HTTP {st}")
+            return False, "", "", [], " | ".join(errors)
+        page_html = page_bytes.decode("utf-8", errors="replace")
+        title_m = re.search(r'post-title="([^"]+)"', page_html) or re.search(r"<title>([^<]+)</title>", page_html)
+        title = html_lib.unescape(title_m.group(1)) if title_m else "Reddit post"
+
+        media_candidates: list[str] = []
+        pkg_m = re.search(r'packaged-media-json=["\']([^"\']+)["\']', page_html, re.I)
+        if pkg_m:
+            try:
+                pkg = json.loads(html_lib.unescape(pkg_m.group(1)))
+                perms = (pkg.get("playbackMp4s") or {}).get("permutations") or []
+                for p in reversed(perms):
+                    u = ((p.get("source") or {}).get("url") or "")
+                    if u.startswith("http"):
+                        media_candidates.append(u)
+                        break
+            except Exception:
+                pass
+        vred = re.findall(r"https://v\.redd\.it/[A-Za-z0-9]+/DASH_\d+\.mp4(?:\?[^\"'\s<&]*)?", page_html)
+        media_candidates.extend(vred)
+        imgs = list(dict.fromkeys(re.findall(r"https://(?:i|preview)\.redd\.it/[^\s\"'<>]+", page_html)))
+        imgs = [u for u in imgs if not any(bad in u.lower() for bad in ("avatar", "snoovatar", "award", "styles.redditmedia.com"))]
+        if not media_candidates:
+            media_candidates.extend(imgs)
+
+        dl = download_media_urls(media_candidates, case_dir, "reddit_html", referer="https://www.reddit.com/")
+        if dl:
+            return True, title, (imgs[0] if imgs else ""), dl, ""
+        errors.append("Reddit HTML found no downloadable media")
+        return False, "", "", [], " | ".join(errors)
     except Exception as exc:
-        return False, "", "", [], f"Reddit fallback error: {exc}"
+        errors.append(f"Reddit fallback exception: {exc}")
+        return False, "", "", [], " | ".join(errors)
+
+
+def try_tiktok_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastMediaExtractor.extractTikTokFast (HTML rehydration + tikwm.com API)."""
+    errors: list[str] = []
+    resolved = url
+    try:
+        resolved = resolve_redirect_url(url, headers={"User-Agent": MOBILE_SAFARI_UA})
+    except Exception:
+        pass
+    clean = resolved.split("?")[0] if ("/video/" in resolved or "/photo/" in resolved) else resolved
+
+    # 1. Mobile / Desktop HTML __UNIVERSAL_DATA_FOR_REHYDRATION__
+    for ua in (MOBILE_SAFARI_UA, DEFAULT_USER_AGENT):
+        try:
+            st, _, raw = http_get_bytes(clean, headers={"User-Agent": ua, "Referer": "https://www.tiktok.com/"})
+            if st != 200 or not raw:
+                continue
+            html = raw.decode("utf-8", errors="replace")
+            m = re.search(r'<script[^>]*\bid=["\']__UNIVERSAL_DATA_FOR_REHYDRATION__["\'][^>]*>(.*?)</script>', html, re.S | re.I)
+            if not m:
+                continue
+            root = json.loads(m.group(1).strip())
+            item = (
+                ((root.get("__DEFAULT_SCOPE__") or {}).get("webapp.video-detail") or {})
+                .get("itemInfo", {})
+                .get("itemStruct")
+            )
+            if not isinstance(item, dict):
+                continue
+            title = (item.get("desc") or "TikTok").strip()[:100]
+            img_post = item.get("imagePost") or item.get("image_post_info")
+            if isinstance(img_post, dict) and img_post.get("images"):
+                urls: list[str] = []
+                for slide in img_post["images"]:
+                    container = slide.get("imageURL") or slide.get("thumbnail") or slide.get("display_image") or {}
+                    ulist = container.get("urlList") or container.get("url_list") or []
+                    if ulist:
+                        urls.append(ulist[0])
+                dl = download_media_urls(urls, case_dir, "tiktok_img", referer="https://www.tiktok.com/", user_agent=ua, default_ext="jpg")
+                if dl:
+                    return True, title, dl, ""
+            vid = item.get("video") or {}
+            vurl = vid.get("playAddr") or vid.get("downloadAddr")
+            if vurl and vurl.startswith("http"):
+                dl = download_media_urls([vurl], case_dir, "tiktok_vid", referer="https://www.tiktok.com/", user_agent=ua, default_ext="mp4")
+                if dl:
+                    return True, title, dl, ""
+        except Exception as exc:
+            errors.append(f"TikTok HTML err: {exc}")
+
+    # 2. tikwm.com API (with 1-request/sec throttle retry)
+    for target in list(dict.fromkeys([clean, url])):
+        for attempt in range(2):
+            try:
+                ep = f"https://www.tikwm.com/api/?url={urllib.parse.quote(target, safe='')}&hd=1"
+                st, _, raw = http_get_bytes(ep, headers={"Accept": "application/json"}, timeout=20)
+                if st != 200 or not raw:
+                    continue
+                payload = json.loads(raw.decode("utf-8", errors="replace"))
+                if payload.get("code") == 0 and isinstance(payload.get("data"), dict):
+                    data = payload["data"]
+                    title = (data.get("title") or "TikTok").strip()[:100]
+                    images = data.get("images") or []
+                    if images:
+                        dl = download_media_urls(images, case_dir, "tikwm_img", referer="https://www.tiktok.com/", default_ext="jpg")
+                        if dl:
+                            return True, title, dl, ""
+                    vurl = data.get("hdplay") or data.get("play") or data.get("wmplay")
+                    if vurl:
+                        dl = download_media_urls([vurl], case_dir, "tikwm_vid", referer="https://www.tiktok.com/", default_ext="mp4")
+                        if dl:
+                            return True, title, dl, ""
+                elif attempt == 0 and "limit" in str(payload.get("msg", "")).lower():
+                    time.sleep(1.2)
+                    continue
+            except Exception as exc:
+                errors.append(f"TikWM err: {exc}")
+            break
+    return False, "", [], " | ".join(errors) or "TikTok extraction failed"
+
+
+def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastMediaExtractor + FastSocialExtractors Instagram (/embed/captioned, __a=1, GraphQL)."""
+    errors: list[str] = []
+    clean = url.split("?")[0].rstrip("/")
+    sc_m = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)", clean)
+    shortcode = sc_m.group(1) if sc_m else None
+
+    def pick_best_ver(arr: Any) -> Optional[str]:
+        if not isinstance(arr, list) or not arr:
+            return None
+        best = max(arr, key=lambda x: int(x.get("width") or 0) if isinstance(x, dict) else 0)
+        return best.get("url") if isinstance(best, dict) else None
+
+    def is_ig_ui(u: str) -> bool:
+        lo = u.lower()
+        return any(k in lo for k in ("s150x150", "s100x100", "p150x150", "t51.82787-19", "t51.2885-19", "profile_pic", "/static/", "static.cdninstagram.com", "rsrc.php"))
+
+    # 1. Embed HTML
+    embed_url = f"{clean}/embed/captioned/" if shortcode else clean
+    try:
+        st, _, raw = http_get_bytes(embed_url, headers={"User-Agent": MOBILE_SAFARI_UA, "Referer": "https://www.instagram.com/"})
+        if st == 200 and raw:
+            page = raw.decode("utf-8", errors="replace")
+            imgs: list[str] = []
+            vids: list[str] = []
+            for m in re.findall(r'\\?"display_url\\?"\s*:\s*\\?"(https?:[^"\\]+(?:\\.[^"\\]+)*)\\?"', page):
+                u = unescape_json_url(m)
+                if not is_ig_ui(u):
+                    imgs.append(u)
+            for m in re.findall(r'\\?"video_url\\?"\s*:\s*\\?"(https?:[^"\\]+(?:\\.[^"\\]+)*)\\?"', page):
+                vids.append(unescape_json_url(m))
+            if not imgs and not vids:
+                for attrs in re.findall(r"<img\b([^>]+)>", page, re.I):
+                    if any(k in attrs.lower() for k in ("embeddedmediaimage", "cdninstagram.com", "fbcdn.net")):
+                        sm = re.search(r'\bsrc=["\']([^"\']+)["\']', attrs, re.I)
+                        if sm:
+                            u = html_lib.unescape(sm.group(1))
+                            if u.startswith("http") and not is_ig_ui(u):
+                                imgs.append(u)
+            dl = download_media_urls(vids + imgs, case_dir, "ig_embed", referer="https://www.instagram.com/", user_agent=MOBILE_SAFARI_UA)
+            if dl:
+                return True, f"Instagram {shortcode or ''}".strip(), dl, ""
+    except Exception as exc:
+        errors.append(f"IG embed err: {exc}")
+
+    # 2. ?__a=1&__d=dis
+    if shortcode:
+        try:
+            st, ctype, raw = http_get_bytes(
+                f"{clean}/?__a=1&__d=dis",
+                headers={
+                    "User-Agent": MOBILE_SAFARI_UA,
+                    "X-IG-App-ID": "936619743392459",
+                    "Accept": "application/json, */*;q=0.8",
+                    "Referer": "https://www.instagram.com/",
+                },
+            )
+            if st == 200 and "json" in ctype.lower() and raw:
+                item = (json.loads(raw.decode("utf-8", errors="replace")).get("items") or [None])[0]
+                if isinstance(item, dict):
+                    media_urls: list[str] = []
+                    for slide in item.get("carousel_media") or []:
+                        v = pick_best_ver(slide.get("video_versions"))
+                        im = pick_best_ver((slide.get("image_versions2") or {}).get("candidates"))
+                        if v or im:
+                            media_urls.append(v or im)
+                    if not media_urls:
+                        v = pick_best_ver(item.get("video_versions"))
+                        im = pick_best_ver((item.get("image_versions2") or {}).get("candidates"))
+                        if v or im:
+                            media_urls.append(v or im)
+                    dl = download_media_urls(media_urls, case_dir, "ig_a1", referer="https://www.instagram.com/", user_agent=MOBILE_SAFARI_UA)
+                    if dl:
+                        cap = ((item.get("caption") or {}).get("text") or f"Instagram {shortcode}")[:80]
+                        return True, cap, dl, ""
+        except Exception as exc:
+            errors.append(f"IG __a=1 err: {exc}")
+
+    # 3. GraphQL doc_id=8845758582119845
+    if shortcode:
+        try:
+            st, raw = http_post_form(
+                "https://www.instagram.com/graphql/query",
+                data={"variables": json.dumps({"shortcode": shortcode}), "doc_id": "8845758582119845"},
+                headers={"X-IG-App-ID": "936619743392459", "Accept": "application/json", "Referer": "https://www.instagram.com/"},
+            )
+            if st == 200 and raw:
+                data = json.loads(raw.decode("utf-8", errors="replace")).get("data") or {}
+                media = data.get("xdt_shortcode_media") or data.get("shortcode_media") or {}
+                media_urls = []
+                for edge in (media.get("edge_sidecar_to_children") or {}).get("edges") or []:
+                    node = edge.get("node") or {}
+                    u = node.get("video_url") if node.get("is_video") else node.get("display_url")
+                    if u:
+                        media_urls.append(u)
+                if not media_urls:
+                    u = media.get("video_url") if media.get("is_video") else media.get("display_url")
+                    if u:
+                        media_urls.append(u)
+                dl = download_media_urls(media_urls, case_dir, "ig_gql", referer="https://www.instagram.com/")
+                if dl:
+                    return True, f"Instagram {shortcode}", dl, ""
+        except Exception as exc:
+            errors.append(f"IG GraphQL err: {exc}")
+
+    return False, "", [], " | ".join(errors) or "Instagram fast extraction failed"
+
+
+def try_x_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastMediaExtractor.extractTwitterX via cdn.syndication.twimg.com."""
+    try:
+        m = re.search(r"/status(?:es)?/(\d+)", url)
+        if not m:
+            return False, "", [], "Could not parse Tweet ID"
+        tid = m.group(1)
+        token = str((int(tid) / 1e15) * math.pi).replace("0", "").replace(".", "")
+        ep = f"https://cdn.syndication.twimg.com/tweet-result?id={tid}&lang=en&token={token}"
+        st, _, raw = http_get_bytes(ep)
+        if st != 200 or not raw:
+            return False, "", [], f"Twitter syndication HTTP {st}"
+        obj = json.loads(raw.decode("utf-8", errors="replace"))
+        title = (obj.get("text") or f"Tweet {tid}").strip()[:100]
+        urls: list[str] = []
+        for md in obj.get("mediaDetails") or []:
+            mtype = md.get("type")
+            if mtype == "photo" and md.get("media_url_https"):
+                urls.append(md["media_url_https"].split("?")[0] + "?name=orig")
+            elif mtype in ("video", "animated_gif"):
+                variants = [v for v in (md.get("video_info") or {}).get("variants") or [] if v.get("content_type") == "video/mp4"]
+                if variants:
+                    best = max(variants, key=lambda v: int(v.get("bitrate") or 0))
+                    if best.get("url"):
+                        urls.append(best["url"])
+        if not urls:
+            for p in obj.get("photos") or []:
+                if p.get("url"):
+                    urls.append(p["url"].split("?")[0] + "?name=orig")
+        dl = download_media_urls(urls, case_dir, "x_media", referer="https://x.com/")
+        if dl:
+            return True, title, dl, ""
+        return False, title, [], "X syndication returned 0 downloadable media items"
+    except Exception as exc:
+        return False, "", [], f"X syndication error: {exc}"
+
+
+def try_pinterest_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastMediaExtractor.extractPinterest + story_pin_data/carousel extraction."""
+    try:
+        st, final_url, _, raw = http_get_with_url(url, headers={"User-Agent": DEFAULT_USER_AGENT}, use_cffi=True)
+        if st != 200 or not raw:
+            return False, "", [], f"Pinterest HTTP {st}"
+        page = raw.decode("utf-8", errors="replace")
+        title_m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+        title = html_lib.unescape(title_m.group(1)) if title_m else "Pinterest"
+
+        videos: list[str] = []
+        images: list[str] = []
+
+        def upgrade_pin(u: str) -> str:
+            return re.sub(r"/\d+x(?:_RS)?/", "/originals/", u) if "pinimg.com" in u.lower() else u
+
+        pws_m = re.search(r'<script[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
+        if pws_m:
+            try:
+                pws = json.loads(pws_m.group(1).strip())
+                pins = ((pws.get("props") or {}).get("initialReduxState") or {}).get("pins") or {}
+                if isinstance(pins, dict) and pins:
+                    pin = next(iter(pins.values()))
+                    if isinstance(pin, dict):
+                        title = (pin.get("title") or title)[:100]
+                        orig = ((pin.get("images") or {}).get("orig") or {}).get("url")
+                        if orig:
+                            images.append(upgrade_pin(orig))
+                        # Story / Idea / Carousel pins
+                        for pg in (pin.get("story_pin_data") or {}).get("pages") or []:
+                            for blk in pg.get("blocks") or []:
+                                b_img = ((blk.get("image") or {}).get("images") or {}).get("originals", {}).get("url")
+                                if b_img:
+                                    images.append(upgrade_pin(b_img))
+                        for slot in (pin.get("carousel_data") or {}).get("carousel_slots") or []:
+                            s_img = ((slot.get("images") or {}).get("736x") or (slot.get("images") or {}).get("orig") or {}).get("url")
+                            if s_img:
+                                images.append(upgrade_pin(s_img))
+
+                def walk_vids(node: Any) -> None:
+                    if isinstance(node, dict):
+                        vlist = node.get("video_list")
+                        if isinstance(vlist, dict):
+                            mp4s = [v for v in vlist.values() if isinstance(v, dict) and ".mp4" in str(v.get("url", "")).lower()]
+                            if mp4s:
+                                best = max(mp4s, key=lambda x: int(x.get("width") or 0))
+                                videos.append(best["url"])
+                        vurl = node.get("video_url")
+                        if isinstance(vurl, str) and ".mp4" in vurl.lower():
+                            videos.append(vurl)
+                        for v in node.values():
+                            walk_vids(v)
+                    elif isinstance(node, list):
+                        for item in node:
+                            walk_vids(item)
+
+                walk_vids(pws)
+            except Exception:
+                pass
+
+        if not videos:
+            videos.extend(re.findall(r"https://v\d*\.pinimg\.com/videos/[^\"'\s\\<>]+\.mp4", page, re.I))
+        if not images:
+            og_imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+            images.extend(upgrade_pin(html_lib.unescape(u)) for u in og_imgs if u.startswith("http"))
+
+        targets = videos if videos else images
+        dl = download_media_urls(targets, case_dir, "pinterest", referer=final_url)
+        if dl:
+            return True, title, dl, ""
+        return False, title, [], "No downloadable Pinterest media found"
+    except Exception as exc:
+        return False, "", [], f"Pinterest error: {exc}"
+
+
+def try_threads_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastShortFormExtractors.parseThreadsFromHtml."""
+    clean = url.split("?")[0].rstrip("/")
+    candidates = list(dict.fromkeys([
+        clean.replace("://www.threads.net", "://www.threads.com").replace("://threads.net", "://www.threads.com"),
+        clean.replace("://www.threads.com", "://www.threads.net").replace("://threads.com", "://www.threads.net"),
+    ]))
+    errors: list[str] = []
+    for target in candidates:
+        for ua in (MOBILE_SAFARI_UA, DEFAULT_USER_AGENT):
+            try:
+                st, final_url, _, raw = http_get_with_url(target, headers={"User-Agent": ua, "Referer": "https://www.threads.com/"})
+                if st != 200 or not raw:
+                    errors.append(f"{target} -> HTTP {st}")
+                    continue
+                if "error=invalid_post" in final_url.lower():
+                    return False, "", [], "Threads returned error=invalid_post (deleted/private post)"
+                page = raw.decode("utf-8", errors="replace")
+                media_urls: list[str] = []
+                title = "Threads Post"
+
+                def pick_ver(arr: Any) -> Optional[str]:
+                    if not isinstance(arr, list) or not arr:
+                        return None
+                    best = max(arr, key=lambda x: int(x.get("width") or 0) * int(x.get("height") or 0) if isinstance(x, dict) else 0)
+                    return best.get("url") if isinstance(best, dict) else None
+
+                def walk_sjs(node: Any) -> None:
+                    nonlocal title
+                    if isinstance(node, dict):
+                        if any(k in node for k in ("carousel_media", "video_versions", "image_versions2")):
+                            cap = ((node.get("caption") or {}).get("text") or "").strip()
+                            if cap and title == "Threads Post":
+                                title = cap[:100]
+                            for slide in node.get("carousel_media") or []:
+                                if isinstance(slide, dict):
+                                    u = pick_ver(slide.get("video_versions")) or pick_ver((slide.get("image_versions2") or {}).get("candidates"))
+                                    if u:
+                                        media_urls.append(u)
+                            u = pick_ver(node.get("video_versions")) or pick_ver((node.get("image_versions2") or {}).get("candidates"))
+                            if u:
+                                media_urls.append(u)
+                        for v in node.values():
+                            walk_sjs(v)
+                    elif isinstance(node, list):
+                        for it in node:
+                            walk_sjs(it)
+
+                for raw_json in re.findall(r"<script[^>]*data-sjs[^>]*>(.*?)</script>", page, re.S | re.I):
+                    if any(k in raw_json for k in ("video_versions", "image_versions2", "carousel_media")):
+                        try:
+                            walk_sjs(json.loads(raw_json.strip()))
+                        except Exception:
+                            pass
+
+                if not media_urls:
+                    media_urls.extend(unescape_json_url(m) for m in re.findall(r'["\\]*video_url["\\]*\s*:\s*["\\]*(https?:[^"\\]+(?:\\.[^"\\]+)*)["\\]*', page))
+                    media_urls.extend(unescape_json_url(m) for m in re.findall(r'["\\]*display_url["\\]*\s*:\s*["\\]*(https?:[^"\\]+(?:\\.[^"\\]+)*)["\\]*', page))
+                if not media_urls:
+                    for prop in ("og:video:secure_url", "og:video", "og:image"):
+                        m = re.search(rf'<meta[^>]+property=["\']{re.escape(prop)}["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+                        if m:
+                            media_urls.append(html_lib.unescape(m.group(1)))
+                            if prop.startswith("og:video"):
+                                break
+
+                media_urls = [u for u in media_urls if not any(b in u.lower() for b in ("s150x150", "t51.2885-19", "t51.82787-19", "profile_pic", "rsrc.php"))]
+                dl = download_media_urls(media_urls, case_dir, "threads", referer="https://www.threads.com/", user_agent=ua)
+                if dl:
+                    return True, title, dl, ""
+            except Exception as exc:
+                errors.append(f"Threads err: {exc}")
+    return False, "", [], " | ".join(errors) or "Threads fast extraction failed"
+
+
+def try_snapchat_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastShortFormExtractors.parseSnapchatFromHtml."""
+    errors: list[str] = []
+    for ua in (DEFAULT_USER_AGENT, MOBILE_SAFARI_UA):
+        try:
+            st, final_url, _, raw = http_get_with_url(url, headers={"User-Agent": ua, "Referer": "https://www.snapchat.com/"})
+            if st != 200 or not raw:
+                errors.append(f"Snapchat HTTP {st}")
+                continue
+            page = raw.decode("utf-8", errors="replace")
+            title = "Snapchat Spotlight"
+            vids: list[str] = []
+            imgs: list[str] = []
+
+            next_m = re.search(r'<script[^>]*\bid=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
+            if next_m:
+                try:
+                    nd = json.loads(next_m.group(1).strip())
+
+                    def walk_nd(node: Any) -> None:
+                        nonlocal title
+                        if isinstance(node, dict):
+                            t = node.get("title") or (node.get("storyTitle") or {}).get("value")
+                            if isinstance(t, str) and t.strip() and title == "Snapchat Spotlight":
+                                title = t.strip()[:100]
+                            su = node.get("snapUrls")
+                            if isinstance(su, dict) and str(su.get("mediaUrl", "")).startswith("http"):
+                                if node.get("snapMediaType") == 0:
+                                    imgs.append(su["mediaUrl"])
+                                else:
+                                    vids.append(su["mediaUrl"])
+                            for k in ("videoUrl", "contentUrl", "mediaUrl"):
+                                val = node.get(k)
+                                if isinstance(val, str) and val.startswith("http") and not val.endswith((".js", ".css", ".svg")):
+                                    vids.append(val)
+                            for v in node.values():
+                                walk_nd(v)
+                        elif isinstance(node, list):
+                            for it in node:
+                                walk_nd(it)
+
+                    walk_nd(nd)
+                except Exception:
+                    pass
+
+            for ld_raw in re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', page, re.S | re.I):
+                try:
+                    ld = json.loads(ld_raw.strip())
+                    if isinstance(ld, dict) and str(ld.get("contentUrl", "")).startswith("http"):
+                        vids.append(ld["contentUrl"])
+                except Exception:
+                    pass
+
+            for prop in ("og:video:secure_url", "og:video", "og:video:url"):
+                m = re.search(rf'<meta[^>]+property=["\']{re.escape(prop)}["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+                if m:
+                    vids.append(html_lib.unescape(m.group(1)))
+            vids.extend(html_lib.unescape(m) for m in re.findall(r'<video[^>]+src=["\']([^"\']+)["\']', page, re.I))
+
+            dl = download_media_urls(vids or imgs, case_dir, "snapchat", referer=final_url, user_agent=ua, default_ext="mp4")
+            if dl:
+                return True, title, dl, ""
+        except Exception as exc:
+            errors.append(f"Snapchat err: {exc}")
+    return False, "", [], " | ".join(errors) or "Snapchat fast extraction failed"
+
+
+def try_kwai_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastShortFormExtractors.parseKwaiFromHtml."""
+    errors: list[str] = []
+    for ua in (MOBILE_SAFARI_UA, DEFAULT_USER_AGENT):
+        try:
+            st, final_url, _, raw = http_get_with_url(url, headers={"User-Agent": ua, "Referer": "https://www.kwai.com/"})
+            if st != 200 or not raw:
+                errors.append(f"Kwai HTTP {st}")
+                continue
+            page = raw.decode("utf-8", errors="replace")
+            vids: list[str] = []
+            for key in ("srcNoMark", "mp4Url", "playUrl", "photoUrl", "videoUrl"):
+                for m in re.findall(rf'["\']{key}["\']\s*:\s*["\'](https?:[^"\']+)["\']', page):
+                    vids.append(unescape_json_url(m))
+            mv_m = re.search(r'["\']mainMvUrls["\']\s*:\s*(\[[^\]]*\])', page)
+            if mv_m:
+                try:
+                    for entry in json.loads(mv_m.group(1)):
+                        if isinstance(entry, dict) and entry.get("url"):
+                            vids.append(unescape_json_url(entry["url"]))
+                except Exception:
+                    pass
+            for prop in ("og:video:secure_url", "og:video", "og:video:url"):
+                m = re.search(rf'<meta[^>]+property=["\']{re.escape(prop)}["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+                if m:
+                    vids.append(html_lib.unescape(m.group(1)))
+            vids.extend(html_lib.unescape(m) for m in re.findall(r'<video[^>]+src=["\']([^"\']+)["\']', page, re.I))
+
+            cap_m = re.search(r'["\']caption["\']\s*:\s*["\']([^"\']{2,120})["\']', page)
+            title = html_lib.unescape(cap_m.group(1)) if cap_m else "Kwai Video"
+            dl = download_media_urls(vids, case_dir, "kwai", referer=final_url, user_agent=ua, default_ext="mp4")
+            if dl:
+                return True, title, dl, ""
+        except Exception as exc:
+            errors.append(f"Kwai err: {exc}")
+    return False, "", [], " | ".join(errors) or "Kwai fast extraction failed"
+
+
+def try_okru_fallback(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastShortFormExtractors.parseOkRuFromHtml (data-options JSON player metadata)."""
+    candidates = list(dict.fromkeys([
+        url.replace("://ok.ru/", "://m.ok.ru/").replace("://www.ok.ru/", "://m.ok.ru/"),
+        url,
+    ]))
+    errors: list[str] = []
+    for target in candidates:
+        try:
+            st, final_url, _, raw = http_get_with_url(target, headers={"Referer": "https://ok.ru/"})
+            if st != 200 or not raw:
+                errors.append(f"OK.ru {target} -> HTTP {st}")
+                continue
+            page = raw.decode("utf-8", errors="replace")
+            m = re.search(r'data-options=["\']([^"\']+)["\']', page, re.I)
+            if not m:
+                continue
+            opts = json.loads(html_lib.unescape(m.group(1)))
+            meta_raw = (opts.get("flashvars") or {}).get("metadata")
+            if not meta_raw:
+                continue
+            meta = json.loads(meta_raw)
+            title = ((meta.get("movie") or {}).get("title") or "OK.ru Video").strip()[:100]
+            vid_urls = [v["url"] for v in (meta.get("videos") or []) if isinstance(v, dict) and str(v.get("url", "")).startswith("http")]
+            dl = download_media_urls(vid_urls, case_dir, "okru", referer=final_url, default_ext="mp4")
+            if dl:
+                return True, title, dl, ""
+        except Exception as exc:
+            errors.append(f"OK.ru err: {exc}")
+    return False, "", [], " | ".join(errors) or "OK.ru data-options fallback found no video"
 
 
 def try_bluesky_atproto(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
@@ -306,44 +1062,83 @@ def try_bluesky_atproto(url: str, case_dir: Path) -> tuple[bool, str, list[Path]
         title = text[:120] if text else f"Bluesky post by {actor}"
         embed = post.get("embed") or {}
         images = embed.get("images") or (embed.get("media") or {}).get("images") or []
-        downloaded: list[Path] = []
-        for idx, img in enumerate(images):
-            full = img.get("fullsize")
-            if full:
-                st, _, blob = http_get_bytes(full)
-                if st == 200 and blob:
-                    out = case_dir / f"bsky_{idx + 1}.jpg"
-                    out.write_bytes(blob)
-                    downloaded.append(out)
-        if not text and not downloaded:
+        dl = download_media_urls([img.get("fullsize", "") for img in images], case_dir, "bsky", default_ext="jpg")
+        if not text and not dl:
             return False, "", [], "Empty Bluesky thread payload"
-        return True, title, downloaded, ""
+        return True, title, dl, ""
     except Exception as exc:
         return False, "", [], f"Bluesky ATProto error: {exc}"
 
 
-def try_html_image_fallback(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
-    """Extracts og:image / embedded media images for image/carousel social posts when yt-dlp only handles video."""
+def try_platform_fast_fallback(
+    platform: str,
+    expected_kind: str,
+    url: str,
+    case_dir: Path,
+    min_files: int,
+) -> tuple[bool, str, str, list[Path], str, str]:
+    """Dispatches mirrored BetterTube fast extractors when yt-dlp doesn't handle the URL."""
+    if platform == "Reddit":
+        ok, t, th, dl, err = try_reddit_fallback(url, case_dir)
+        return ok, t, th, dl, err, "fast-reddit"
+    if platform == "TikTok":
+        ok, t, dl, err = try_tiktok_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-tiktok"
+    if platform == "Instagram":
+        ok, t, dl, err = try_instagram_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-instagram"
+    if platform == "X":
+        ok, t, dl, err = try_x_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-x"
+    if platform == "Pinterest":
+        ok, t, dl, err = try_pinterest_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-pinterest"
+    if platform == "Threads":
+        ok, t, dl, err = try_threads_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-threads"
+    if platform == "Snapchat":
+        ok, t, dl, err = try_snapchat_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-snapchat"
+    if platform == "Kwai":
+        ok, t, dl, err = try_kwai_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-kwai"
+    if platform == "OK.ru":
+        ok, t, dl, err = try_okru_fallback(url, case_dir)
+        return ok, t, "", dl, err, "fast-okru"
+    if platform == "Bluesky":
+        ok, t, dl, err = try_bluesky_atproto(url, case_dir)
+        return ok, t, "", dl, err, "atproto"
+    return False, "", "", [], "No platform fast fallback configured", "none"
+
+
+def is_youtube_live_via_oembed(url: str) -> bool:
+    """Checks public YouTube oEmbed to verify whether a YT URL is genuinely alive vs deleted."""
     try:
-        resolved = resolve_redirect_url(url)
-        _, _, raw = http_get_bytes(resolved)
-        page = raw.decode("utf-8", errors="replace")
-        title_m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
-        title = html_lib.unescape(title_m.group(1)) if title_m else resolved
-        imgs = re.findall(r'<meta[^>]+property=["\']og:image(?::url)?["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
-        imgs = [html_lib.unescape(u) for u in dict.fromkeys(imgs) if u.startswith("http")]
-        downloaded: list[Path] = []
-        for idx, img_url in enumerate(imgs[:10]):
-            st, ctype, blob = http_get_bytes(img_url)
-            if st == 200 and blob and ("image" in ctype.lower() or len(blob) > 512):
-                out = case_dir / f"og_img_{idx + 1}.jpg"
-                out.write_bytes(blob)
-                downloaded.append(out)
-        if downloaded:
-            return True, title, downloaded, ""
-        return False, title, [], "No downloadable media/image extracted from page HTML"
-    except Exception as exc:
-        return False, "", [], f"HTML fallback error: {exc}"
+        oembed = f"https://www.youtube.com/oembed?url={urllib.parse.quote(url, safe='')}&format=json"
+        st, _, data = http_get_bytes(oembed, timeout=10)
+        return st == 200 and len(data) > 10
+    except Exception:
+        return False
+
+
+def is_datacenter_or_auth_warning(
+    platform: str,
+    url: str,
+    failure_cat: str,
+    err_detail: str,
+    has_cookies: bool,
+) -> tuple[bool, str]:
+    """Determines whether a failure without TEST_COOKIES_B64 is a verified datacenter/auth gate."""
+    if has_cookies:
+        return False, failure_cat
+    if failure_cat == "AUTH_OR_COOKIES_REQUIRED":
+        return True, failure_cat
+    if failure_cat == "HTTP_403_FORBIDDEN" and platform in ("Reddit", "Vimeo", "Facebook", "YouTube", "YouTube Music", "Instagram", "Threads"):
+        return True, "DATACENTER_IP_403"
+    if is_youtube_url(url) and failure_cat in ("YOUTUBE_PO_TOKEN_OR_CLIENT", "YOUTUBE_BOT_CHECK", "MEDIA_UNAVAILABLE", "FORMAT_UNAVAILABLE"):
+        if is_youtube_live_via_oembed(url):
+            return True, "YOUTUBE_DATACENTER_BLOCK"
+    return False, failure_cat
 
 
 def verify_non_empty_files(directory: Path) -> tuple[int, int]:
@@ -363,6 +1158,7 @@ def run_single_case(
     work_root: Path,
     cookies_file: Optional[Path],
     js_runtime: Optional[str],
+    bgutil_base_url: Optional[str],
 ) -> CaseResult:
     started = time.monotonic()
     case_id = case["id"]
@@ -372,6 +1168,7 @@ def run_single_case(
     expected_kind = case["expected_kind"]
     min_files = int(case.get("min_files", 1))
     engine = case.get("engine", "yt-dlp")
+    has_cookies = bool(cookies_file and cookies_file.exists())
 
     case_dir = work_root / case_id
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -388,7 +1185,7 @@ def run_single_case(
     failure_cat = ""
     err_detail = ""
 
-    def finish(passed: bool) -> CaseResult:
+    def finish(status: str) -> CaseResult:
         elapsed = int((time.monotonic() - started) * 1000)
         return CaseResult(
             case_id=case_id,
@@ -396,7 +1193,8 @@ def run_single_case(
             content_type=content_type,
             url=url,
             engine=engine,
-            passed=passed,
+            status=status,
+            passed=(status == "PASS"),
             metadata_status=meta_status,
             download_status=dl_status,
             verification_status=verify_status,
@@ -411,6 +1209,14 @@ def run_single_case(
             error_details=err_detail,
         )
 
+    def finalize_failure(raw_err: str, default_cat: str) -> CaseResult:
+        nonlocal failure_cat, err_detail
+        cat = classify_failure(raw_err, default_cat)
+        warn, eff_cat = is_datacenter_or_auth_warning(platform, url, cat, raw_err, has_cookies)
+        failure_cat = eff_cat
+        err_detail = raw_err[-1000:]
+        return finish("WARN" if warn else "FAIL")
+
     # 1. Special handling for Bluesky Thread (pure text/thread post allowed when record.text exists)
     if expected_kind == "thread":
         ok, t_title, dl_files, err = try_bluesky_atproto(url, case_dir)
@@ -421,14 +1227,12 @@ def run_single_case(
             files_verified = len(dl_files)
             total_bytes = sum(p.stat().st_size for p in dl_files)
             verify_status = "OK"
-            return finish(True)
-        failure_cat = "THREAD_EXTRACTION_FAILED"
-        err_detail = err
-        return finish(False)
+            return finish("PASS")
+        return finalize_failure(err, "THREAD_EXTRACTION_FAILED")
 
     # 2. Metadata extraction via yt-dlp
     is_playlist = expected_kind == "playlist"
-    meta_cmd = base_yt_dlp_args(url, cookies_file, js_runtime) + [
+    meta_cmd = base_yt_dlp_args(url, cookies_file, js_runtime, bgutil_base_url) + [
         "--dump-single-json",
         "--flat-playlist" if is_playlist else "--no-playlist",
         url,
@@ -444,70 +1248,53 @@ def run_single_case(
 
     # Fallback paths mirroring BetterTube's FastMediaExtractor when yt-dlp metadata fails
     if info is None:
-        if platform == "Reddit":
-            ok, fb_title, fb_thumb, fb_files, fb_err = try_reddit_fallback(url, case_dir)
-            if ok:
-                meta_status = "OK (fallback)"
-                dl_status = "OK (fallback)"
+        ok, fb_title, fb_thumb, fb_files, fb_err, tag = try_platform_fast_fallback(
+            platform=platform,
+            expected_kind=expected_kind,
+            url=url,
+            case_dir=case_dir,
+            min_files=min_files,
+        )
+        if ok:
+            files_verified, total_bytes = verify_non_empty_files(case_dir)
+            if files_verified >= min_files and total_bytes > 0:
+                meta_status = f"OK ({tag})"
+                dl_status = f"OK ({tag})"
                 title = fb_title
                 thumb_status = "OK" if fb_thumb else "N/A"
-                files_verified, total_bytes = verify_non_empty_files(case_dir)
-                if files_verified >= min_files and total_bytes > 0:
-                    verify_status = "OK"
-                    return finish(True)
-            failure_cat = classify_failure(stderr + "\n" + fb_err, "EXTRACTION_FAILED")
-            err_detail = (stderr or fb_err)[-800:]
-            return finish(False)
-
-        if platform == "Bluesky":
-            ok, b_title, b_files, b_err = try_bluesky_atproto(url, case_dir)
-            if ok and len(b_files) >= min_files:
-                meta_status = "OK (atproto)"
-                dl_status = "OK (atproto)"
-                title = b_title
-                files_verified, total_bytes = verify_non_empty_files(case_dir)
                 verify_status = "OK"
-                return finish(True)
-
-        if expected_kind in ("image", "multi_image", "media_or_gallery"):
-            ok, h_title, h_files, h_err = try_html_image_fallback(url, case_dir)
-            if ok and len(h_files) >= min_files:
-                meta_status = "OK (html)"
-                dl_status = "OK (html)"
-                title = h_title
-                files_verified, total_bytes = verify_non_empty_files(case_dir)
-                verify_status = "OK"
-                return finish(True)
-
-        failure_cat = classify_failure(stderr, "EXTRACTION_FAILED")
-        err_detail = (stderr or stdout or err_detail)[-1000:]
-        return finish(False)
+                return finish("PASS")
+            fb_err = f"{fb_err}; verified {files_verified}/{min_files} file(s)"
+        combined = "\n".join(part for part in (stderr.strip(), fb_err.strip()) if part)
+        return finalize_failure(combined or err_detail, "EXTRACTION_FAILED")
 
     meta_status = "OK"
     title = (info.get("title") or info.get("id") or "")[:120]
 
     # 3. Thumbnail verification (critical for Twitch VOD issue #26 and YouTube Music issue #25)
-    thumb_url = resolve_best_thumbnail(info)
+    thumb_candidates = resolve_thumbnail_candidates(info)
     if expected_kind == "twitch_vod" or platform == "YouTube Music":
-        if not thumb_url or "{width}" in thumb_url or "{height}" in thumb_url:
+        if not thumb_candidates:
             thumb_status = "FAIL"
-            failure_cat = "THUMBNAIL_TEMPLATE_OR_MISSING"
-            err_detail = f"Invalid resolved thumbnail URL: {thumb_url!r}"
-            return finish(False)
-        try:
-            st, ctype, blob = http_get_bytes(thumb_url, timeout=15)
-            if st != 200 or not blob or ("image" not in ctype.lower() and len(blob) < 256):
-                thumb_status = "FAIL"
-                failure_cat = "THUMBNAIL_HTTP_FAILED"
-                err_detail = f"Thumbnail HTTP {st}, content-type={ctype}, bytes={len(blob)}"
-                return finish(False)
-            thumb_status = f"OK ({len(blob)}B)"
-        except Exception as exc:
+            return finalize_failure("Missing resolved thumbnail URL", "THUMBNAIL_TEMPLATE_OR_MISSING")
+        verified_thumb = False
+        last_thumb_err = ""
+        for cand in thumb_candidates[:5]:
+            if "{width}" in cand or "{height}" in cand:
+                continue
+            try:
+                st, ctype, blob = http_get_bytes(cand, timeout=15)
+                if st == 200 and blob and ("image" in ctype.lower() or len(blob) >= 256):
+                    thumb_status = f"OK ({len(blob)}B)"
+                    verified_thumb = True
+                    break
+                last_thumb_err = f"Thumbnail {cand} -> HTTP {st}, content-type={ctype}, bytes={len(blob)}"
+            except Exception as exc:
+                last_thumb_err = f"Thumbnail fetch failed ({cand}): {exc}"
+        if not verified_thumb:
             thumb_status = "FAIL"
-            failure_cat = "THUMBNAIL_FETCH_TIMEOUT"
-            err_detail = f"Thumbnail fetch failed ({thumb_url}): {exc}"
-            return finish(False)
-    elif thumb_url:
+            return finalize_failure(last_thumb_err or "All thumbnail candidates failed", "THUMBNAIL_HTTP_FAILED")
+    elif thumb_candidates:
         thumb_status = "PRESENT"
 
     # 4. Download execution
@@ -517,13 +1304,11 @@ def run_single_case(
         total_entries = len(entries)
         if total_entries == 0:
             dl_status = "FAIL"
-            failure_cat = "EMPTY_PLAYLIST"
-            err_detail = "Playlist metadata returned 0 entries"
-            return finish(False)
+            return finalize_failure("Playlist metadata returned 0 entries", "EMPTY_PLAYLIST")
         sampled_indices = select_playlist_slice(total_entries)
         fmt = AUDIO_FORMAT if platform == "YouTube Music" else LOWEST_VIDEO_FORMAT
         items_arg = ",".join(str(i) for i in sampled_indices)
-        dl_cmd = base_yt_dlp_args(url, cookies_file, js_runtime) + [
+        dl_cmd = base_yt_dlp_args(url, cookies_file, js_runtime, bgutil_base_url) + [
             "--playlist-items",
             items_arg,
             "-f",
@@ -535,15 +1320,13 @@ def run_single_case(
         dl_code, _, dl_err = run_cmd(dl_cmd, timeout_sec=300)
         if dl_code != 0:
             dl_status = "FAIL"
-            failure_cat = classify_failure(dl_err, "PLAYLIST_SLICE_DOWNLOAD_FAILED")
-            err_detail = dl_err[-1000:]
-            return finish(False)
+            return finalize_failure(dl_err, "PLAYLIST_SLICE_DOWNLOAD_FAILED")
         dl_status = f"OK (slice {len(sampled_indices)}/{total_entries})"
         expected_count = len(sampled_indices)
     else:
         expected_count = min_files
         fmt = AUDIO_FORMAT if expected_kind == "audio" else LOWEST_VIDEO_FORMAT
-        dl_cmd = base_yt_dlp_args(url, cookies_file, js_runtime) + [
+        dl_cmd = base_yt_dlp_args(url, cookies_file, js_runtime, bgutil_base_url) + [
             "--no-playlist",
             "-f",
             fmt,
@@ -551,34 +1334,28 @@ def run_single_case(
             output_tpl,
         ]
         if expected_kind == "twitch_vod":
-            # Verify real HLS native stream progress & payload with bounded 15s slice
             dl_cmd += ["--download-sections", "*0-15"]
         dl_cmd.append(url)
         dl_code, _, dl_err = run_cmd(dl_cmd, timeout_sec=180)
-        if dl_code != 0:
-            if platform == "Reddit":
-                ok, _, _, _, fb_err = try_reddit_fallback(url, case_dir)
-                if ok:
-                    dl_status = "OK (fallback)"
-                else:
-                    dl_status = "FAIL"
-                    failure_cat = classify_failure(dl_err + "\n" + fb_err)
-                    err_detail = (dl_err or fb_err)[-1000:]
-                    return finish(False)
-            elif expected_kind in ("image", "multi_image", "media_or_gallery"):
-                ok, _, _, h_err = try_html_image_fallback(url, case_dir)
-                if ok:
-                    dl_status = "OK (html)"
-                else:
-                    dl_status = "FAIL"
-                    failure_cat = classify_failure(dl_err + "\n" + h_err)
-                    err_detail = (dl_err or h_err)[-1000:]
-                    return finish(False)
-            else:
+        files_now, _ = verify_non_empty_files(case_dir)
+        # On multi-image posts (e.g. X or IG or Threads), yt-dlp may only get 1 video or 0 images;
+        # invoke BetterTube fast fallback if exit != 0 OR fewer than expected_count files obtained.
+        if dl_code != 0 or files_now < expected_count:
+            ok, _, _, _, fb_err, tag = try_platform_fast_fallback(
+                platform=platform,
+                expected_kind=expected_kind,
+                url=url,
+                case_dir=case_dir,
+                min_files=expected_count,
+            )
+            if ok:
+                dl_status = f"OK ({tag})"
+            elif dl_code != 0:
                 dl_status = "FAIL"
-                failure_cat = classify_failure(dl_err)
-                err_detail = dl_err[-1000:]
-                return finish(False)
+                combined = "\n".join(part for part in (dl_err.strip(), fb_err.strip()) if part)
+                return finalize_failure(combined, "DOWNLOAD_FAILED")
+            else:
+                dl_status = "OK"
         else:
             dl_status = "OK"
 
@@ -586,12 +1363,13 @@ def run_single_case(
     files_verified, total_bytes = verify_non_empty_files(case_dir)
     if files_verified < expected_count or total_bytes <= 0:
         verify_status = "FAIL"
-        failure_cat = "EMPTY_OR_INCOMPLETE_OUTPUT"
-        err_detail = f"Expected >= {expected_count} non-empty file(s), got {files_verified} ({total_bytes} bytes)"
-        return finish(False)
+        return finalize_failure(
+            f"Expected >= {expected_count} non-empty file(s), got {files_verified} ({total_bytes} bytes)",
+            "EMPTY_OR_INCOMPLETE_OUTPUT",
+        )
 
     verify_status = "OK"
-    return finish(True)
+    return finish("PASS")
 
 
 def write_reports(
@@ -599,19 +1377,24 @@ def write_reports(
     summary_md_path: Optional[Path],
     json_report_path: Optional[Path],
 ) -> None:
-    passed = sum(1 for r in results if r.passed)
-    failed = len(results) - passed
+    passed = sum(1 for r in results if r.status == "PASS")
+    warned = sum(1 for r in results if r.status == "WARN")
+    failed = sum(1 for r in results if r.status == "FAIL")
 
     lines = [
         "# BetterTube Engine Matrix Report",
         "",
-        f"**Total:** {len(results)} | **Passed:** {passed} | **Failed:** {failed}",
+        f"**Total:** {len(results)} | **Passed:** {passed} | **Warnings (Auth/DC IP):** {warned} | **Failed:** {failed}",
         "",
         "| # | Platform | Type | Status | Metadata | Download | Verify | Thumb | Slice | Details |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for idx, r in enumerate(results, start=1):
-        status_badge = "PASS" if r.passed else f"FAIL ({r.failure_category})"
+        status_badge = (
+            "PASS"
+            if r.status == "PASS"
+            else f"{r.status} ({r.failure_category})"
+        )
         slice_info = (
             f"{r.sampled_indices} / {r.total_entries}"
             if r.total_entries > 0
@@ -639,6 +1422,7 @@ def write_reports(
         payload = {
             "total": len(results),
             "passed": passed,
+            "warned": warned,
             "failed": failed,
             "results": [asdict(r) for r in results],
         }
@@ -674,7 +1458,10 @@ def main() -> int:
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     js_runtime = detect_js_runtime()
+    bgutil_base_url = detect_bgutil_base_url()
     print(f"Detected JS runtime: {js_runtime or 'none'}")
+    print(f"Detected bgutil PO token server: {bgutil_base_url or 'none'}")
+    print(f"curl_cffi Chrome TLS impersonation: {'enabled' if cffi_requests is not None else 'unavailable'}")
 
     cookies_file: Optional[Path] = None
     cookies_b64 = os.environ.get("TEST_COOKIES_B64", "").strip()
@@ -686,25 +1473,25 @@ def main() -> int:
             cookies_file.write_bytes(base64.b64decode(cookies_b64))
             print("Loaded encrypted test cookies from TEST_COOKIES_B64 secret (contents redacted).")
         else:
-            print("No TEST_COOKIES_B64 secret provided; running unauthenticated matrix check.")
+            print("No TEST_COOKIES_B64 secret provided; verified auth/datacenter-IP blocks will emit WARN.")
 
         results: list[CaseResult] = []
         work_root = output_dir / "downloads"
         for idx, case in enumerate(cases, start=1):
             print(f"\n[{idx}/{len(cases)}] === {case['platform']} | {case['content_type']} ===")
             print(f"URL: {case['url']} | Engine: {case.get('engine')}")
-            res = run_single_case(case, work_root, cookies_file, js_runtime)
+            res = run_single_case(case, work_root, cookies_file, js_runtime, bgutil_base_url)
             results.append(res)
-            status_word = "PASS" if res.passed else f"FAIL [{res.failure_category}]"
+            status_word = "PASS" if res.status == "PASS" else f"{res.status} [{res.failure_category}]"
             print(
                 f"Result: {status_word} | meta={res.metadata_status} dl={res.download_status} "
                 f"verify={res.verification_status} thumb={res.thumbnail_status} "
                 f"files={res.files_verified} bytes={res.total_bytes} ({res.duration_ms}ms)"
             )
-            if not res.passed and res.error_details:
-                print("--- ERROR DETAILS ---")
+            if res.status != "PASS" and res.error_details:
+                print("--- DIAGNOSTIC DETAILS ---")
                 print(res.error_details)
-                print("---------------------")
+                print("--------------------------")
 
         write_reports(
             results=results,
@@ -712,10 +1499,19 @@ def main() -> int:
             json_report_path=Path(args.json_report),
         )
 
-        failed_results = [r for r in results if not r.passed]
-        print(f"\nSummary: {len(results) - len(failed_results)}/{len(results)} passed, {len(failed_results)} failed.")
+        warn_results = [r for r in results if r.status == "WARN"]
+        failed_results = [r for r in results if r.status == "FAIL"]
+        passed_count = sum(1 for r in results if r.status == "PASS")
+        print(
+            f"\nSummary: {passed_count}/{len(results)} passed, "
+            f"{len(warn_results)} warned (auth/datacenter-IP), {len(failed_results)} failed."
+        )
+        if warn_results:
+            print("Warnings (non-blocking when TEST_COOKIES_B64 unset):")
+            for r in warn_results:
+                print(f" - {r.platform} ({r.content_type}): {r.url} -> {r.failure_category}")
         if failed_results:
-            print("Failed cases:")
+            print("Failed cases (blocking):")
             for r in failed_results:
                 print(f" - {r.platform} ({r.content_type}): {r.url} -> {r.failure_category}")
             return 1

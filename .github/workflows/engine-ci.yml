@@ -65,22 +65,46 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Install yt-dlp and ffmpeg
+      - name: Install yt-dlp, bgutil PO token plugin, and ffmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python3 -m pip install --upgrade pip
-          python3 -m pip install --pre "yt-dlp[default,curl-cffi]"
+          python3 -m pip install --pre "yt-dlp[default,curl-cffi]" bgutil-ytdlp-pot-provider
+
+      - name: Start bgutil PO Token provider server
+        run: |
+          if command -v docker >/dev/null 2>&1; then
+            docker rm -f bgutil-provider >/dev/null 2>&1 || true
+            if docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:latest; then
+              for i in $(seq 1 15); do
+                if curl -fsS http://127.0.0.1:4416/ping >/dev/null 2>&1 || nc -z 127.0.0.1 4416 >/dev/null 2>&1; then
+                  echo "bgutil PO token server ready on 127.0.0.1:4416"
+                  break
+                fi
+                sleep 1
+              done
+            else
+              echo "::warning::Failed to start bgutil Docker container; continuing without PO token server."
+            fi
+          else
+            echo "::warning::Docker not available; continuing without bgutil PO token server."
+          fi
 
       - name: Validate matrix schema and run full 46-URL matrix
         env:
           TEST_COOKIES_B64: ${{ secrets.TEST_COOKIES_B64 }}
+          BGUTIL_BASE_URL: "http://127.0.0.1:4416"
         run: |
           python3 .github/ci/run_engine_matrix.py \
             --matrix .github/ci/engine-test-matrix.json \
             --output-dir ci-engine-artifacts \
             --summary-md ci-engine-artifacts/summary.md \
             --json-report ci-engine-artifacts/report.json
+
+      - name: Stop bgutil PO Token provider server
+        if: always()
+        run: docker rm -f bgutil-provider >/dev/null 2>&1 || true
 
       - name: Upload Engine CI diagnostics & summary
         if: always()
@@ -91,3 +115,4 @@ jobs:
             ci-engine-artifacts/summary.md
             ci-engine-artifacts/report.json
           retention-days: 14
+

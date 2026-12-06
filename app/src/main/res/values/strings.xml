@@ -148,6 +148,9 @@
     <string name="platform_soundcloud">SoundCloud</string>
     <string name="platform_bluesky">BlueSky</string>
     <string name="platform_okru">OkRu</string>
+    <string name="platform_reddit">Reddit</string>
+    <string name="platform_vimeo">Vimeo</string>
+    <string name="platform_twitch">Twitch</string>
 
     <!-- Part 2: Quality picker sheet bridge -->
     <string name="quality_sheet_title">Download video as</string>

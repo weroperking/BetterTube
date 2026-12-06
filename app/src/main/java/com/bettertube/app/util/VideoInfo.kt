@@ -221,17 +221,61 @@ fun normalizeThumbnailUrl(rawUrl: String?): String {
     return resolved
 }
 
-fun VideoInfo.resolveBestThumbnailUrl(): String {
-    val direct = normalizeThumbnailUrl(thumbnail)
-    if (direct.isNotBlank()) return direct
-    val bestFromList =
-        thumbnails
-            .orEmpty()
-            .filter { it.url.isNotBlank() }
-            .maxByOrNull { thumb ->
-                if (thumb.width > 0.0 && thumb.height > 0.0) thumb.width * thumb.height
-                else thumb.width + thumb.height
-            }
-            ?.url
-    return normalizeThumbnailUrl(bestFromList)
+private fun isYouTubeAlbumMaxResThumbnail(url: String): Boolean {
+    val lower = url.lowercase()
+    return lower.contains("i9.ytimg.com/s_p/") && lower.endsWith("/maxresdefault.jpg")
 }
+
+fun VideoInfo.resolveBestThumbnailUrl(): String {
+    val candidates =
+        buildList {
+            normalizeThumbnailUrl(thumbnail).takeIf { it.isNotBlank() }?.let(::add)
+            thumbnails
+                .orEmpty()
+                .filter { it.url.isNotBlank() }
+                .sortedByDescending { thumb ->
+                    if (thumb.width > 0.0 && thumb.height > 0.0) thumb.width * thumb.height
+                    else thumb.width + thumb.height
+                }
+                .map { normalizeThumbnailUrl(it.url) }
+                .filter { it.isNotBlank() }
+                .forEach(::add)
+        }.distinct()
+
+    if (candidates.isEmpty()) return ""
+    // YouTube Music OLAK5uy_* album playlists frequently list i9.ytimg.com/s_p/.../maxresdefault.jpg
+    // even when that file 404s; prefer verified sd/hqdefault/lh3 candidates when available.
+    return candidates.firstOrNull { !isYouTubeAlbumMaxResThumbnail(it) } ?: candidates.first()
+}
+
+fun PlaylistEntry.resolveBestThumbnailUrl(isYouTubePlaylist: Boolean = false): String {
+    val candidates =
+        buildList {
+            thumbnails
+                .orEmpty()
+                .filter { it.url.isNotBlank() }
+                .asReversed()
+                .sortedByDescending { thumb ->
+                    if (thumb.width > 0.0 && thumb.height > 0.0) thumb.width * thumb.height
+                    else thumb.width + thumb.height
+                }
+                .map { normalizeThumbnailUrl(it.url) }
+                .filter { it.isNotBlank() }
+                .forEach(::add)
+            normalizeThumbnailUrl(thumbnail).takeIf { it.isNotBlank() }?.let(::add)
+        }.distinct()
+
+    if (candidates.isNotEmpty()) {
+        return candidates.firstOrNull { !isYouTubeAlbumMaxResThumbnail(it) } ?: candidates.first()
+    }
+
+    val entryId = id?.trim()?.takeIf { it.length == 11 } ?: return ""
+    val isYouTubeEntry =
+        ieKey?.contains("Youtube", ignoreCase = true) == true || isYouTubePlaylist
+    return if (isYouTubeEntry) {
+        "https://i.ytimg.com/vi/$entryId/mqdefault.jpg"
+    } else {
+        ""
+    }
+}
+

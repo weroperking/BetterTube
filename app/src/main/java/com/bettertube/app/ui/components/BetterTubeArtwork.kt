@@ -550,6 +550,100 @@ fun PlatformLogo(
                     cap = StrokeCap.Round,
                 )
             }
+
+            PlatformId.Reddit -> {
+                drawCircle(
+                    color = BetterTubeColors.BrandReddit,
+                    radius = w * 0.38f,
+                    center = Offset(w * 0.50f, h * 0.54f),
+                    style = Stroke(width = stroke),
+                )
+                drawCircle(
+                    color = BetterTubeColors.BrandReddit,
+                    radius = w * 0.055f,
+                    center = Offset(w * 0.38f, h * 0.52f),
+                )
+                drawCircle(
+                    color = BetterTubeColors.BrandReddit,
+                    radius = w * 0.055f,
+                    center = Offset(w * 0.62f, h * 0.52f),
+                )
+                drawArc(
+                    color = BetterTubeColors.BrandReddit,
+                    startAngle = 20f,
+                    sweepAngle = 140f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.36f, h * 0.52f),
+                    size = Size(w * 0.28f, h * 0.18f),
+                    style = Stroke(width = stroke * 0.75f, cap = StrokeCap.Round),
+                )
+                drawLine(
+                    color = BetterTubeColors.BrandReddit,
+                    start = Offset(w * 0.50f, h * 0.28f),
+                    end = Offset(w * 0.64f, h * 0.16f),
+                    strokeWidth = stroke * 0.75f,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    color = BetterTubeColors.BrandReddit,
+                    radius = w * 0.055f,
+                    center = Offset(w * 0.67f, h * 0.16f),
+                )
+            }
+
+            PlatformId.Vimeo -> {
+                drawCircle(
+                    color = BetterTubeColors.BrandVimeo,
+                    radius = w * 0.38f,
+                    center = Offset(w * 0.50f, h * 0.50f),
+                    style = Stroke(width = stroke),
+                )
+                val vPath =
+                    Path().apply {
+                        moveTo(w * 0.32f, h * 0.38f)
+                        lineTo(w * 0.48f, h * 0.68f)
+                        lineTo(w * 0.68f, h * 0.34f)
+                    }
+                drawPath(
+                    vPath,
+                    color = BetterTubeColors.BrandVimeo,
+                    style = Stroke(width = stroke * 1.05f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            PlatformId.Twitch -> {
+                val box =
+                    Path().apply {
+                        moveTo(w * 0.22f, h * 0.18f)
+                        lineTo(w * 0.80f, h * 0.18f)
+                        lineTo(w * 0.80f, h * 0.58f)
+                        lineTo(w * 0.60f, h * 0.74f)
+                        lineTo(w * 0.44f, h * 0.74f)
+                        lineTo(w * 0.32f, h * 0.84f)
+                        lineTo(w * 0.32f, h * 0.74f)
+                        lineTo(w * 0.22f, h * 0.74f)
+                        close()
+                    }
+                drawPath(
+                    box,
+                    color = BetterTubeColors.BrandTwitch,
+                    style = Stroke(width = stroke, join = StrokeJoin.Round),
+                )
+                drawLine(
+                    color = BetterTubeColors.BrandTwitch,
+                    start = Offset(w * 0.46f, h * 0.34f),
+                    end = Offset(w * 0.46f, h * 0.50f),
+                    strokeWidth = stroke * 0.9f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = BetterTubeColors.BrandTwitch,
+                    start = Offset(w * 0.62f, h * 0.34f),
+                    end = Offset(w * 0.62f, h * 0.50f),
+                    strokeWidth = stroke * 0.9f,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
     }
 }
