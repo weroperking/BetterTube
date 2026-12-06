@@ -1106,6 +1106,41 @@ object FastMediaExtractor {
                 }
             }
 
+            // Inspect window.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__ for Relay GraphQL pin & carousel data
+            Regex("""window\.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__\([^,]+,\s*(\{.*?\})\);""")
+                .findAll(html)
+                .forEach { match ->
+                    runCatching {
+                        val obj = JSONObject(match.groupValues[1])
+                        val pq = obj.optJSONObject("data")?.optJSONObject("v3GetPinQueryv2")
+                        val pinData = pq?.optJSONObject("data")
+                        if (pinData != null) {
+                            pinData.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
+                            pinData.optString("gridTitle").takeIf { it.isNotBlank() && title == "Pinterest Pin" }?.let { title = it }
+                            val imagesOrig = pinData.optJSONObject("images_orig")?.optString("url")
+                            val images1200 = pinData.optJSONObject("images_1200x")?.optString("url")
+                            val images736 = pinData.optJSONObject("images_736x")?.optString("url")
+                            val primaryUrl = imagesOrig ?: images1200 ?: images736
+                            if (!primaryUrl.isNullOrBlank()) {
+                                discoveredImages.add(upgradePinimgToOriginal(primaryUrl))
+                            }
+                            val carousel = pinData.optJSONObject("carouselData")?.optJSONArray("carouselSlots")
+                            if (carousel != null) {
+                                for (i in 0 until carousel.length()) {
+                                    val slot = carousel.optJSONObject(i) ?: continue
+                                    val sUrl =
+                                        slot.optJSONObject("images_1200x")?.optString("url")
+                                            ?: slot.optJSONObject("images_736x")?.optString("url")
+                                            ?: slot.optJSONObject("images_orig")?.optString("url")
+                                    if (!sUrl.isNullOrBlank()) {
+                                        discoveredImages.add(upgradePinimgToOriginal(sUrl))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
             // Always inspect videos (regular video pins, story_pin_data, v.pinimg.com, og:video, WebView intercepted)
             // BEFORE concluding it's an image pin (fixes #15).
             val deepVideos = FastSocialExtractors.extractPinterestVideoUrlsDeep(rootObj, html)
@@ -1179,6 +1214,14 @@ object FastMediaExtractor {
                         ?: extractMetaContent(html, "twitter:image")
                 if (!metaImg.isNullOrBlank() && metaImg.startsWith("http") && !isJunkWebImageUrl(metaImg)) {
                     discoveredImages.add(upgradePinimgToOriginal(metaImg))
+                }
+            }
+
+            if (discoveredImages.isEmpty()) {
+                val pinImgPattern = Regex("""https://i\.pinimg\.com/(?:originals|\d+x)/([a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{32}\.(?:jpg|png|webp))""")
+                pinImgPattern.findAll(html).forEach { m ->
+                    val path = m.groupValues[1]
+                    discoveredImages.add("https://i.pinimg.com/originals/$path")
                 }
             }
 

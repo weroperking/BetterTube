@@ -189,19 +189,28 @@ def detect_bgutil_base_url() -> Optional[str]:
     base_url = os.environ.get("BGUTIL_BASE_URL", "").strip()
     if not base_url:
         return None
+    import socket
+    parsed = urllib.parse.urlsplit(base_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
     try:
-        ping = f"{base_url.rstrip('/')}/ping"
-        req = urllib.request.Request(ping, method="GET")
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            if 200 <= getattr(resp, "status", 200) < 500:
-                return base_url.rstrip("/")
-    except urllib.error.HTTPError as err:
-        # Even 404/405 proves the HTTP server is up and listening on the port
-        if err.code < 500:
+        with socket.create_connection((host, port), timeout=4):
             return base_url.rstrip("/")
     except Exception:
-        return None
-    return base_url.rstrip("/")
+        pass
+    for path in ("/ping", "/", "/health"):
+        try:
+            ping = f"{base_url.rstrip('/')}{path}"
+            req = urllib.request.Request(ping, method="GET")
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                if 200 <= getattr(resp, "status", 200) < 600:
+                    return base_url.rstrip("/")
+        except urllib.error.HTTPError as err:
+            if err.code < 600:
+                return base_url.rstrip("/")
+        except Exception:
+            continue
+    return None
 
 
 def is_youtube_url(url: str) -> bool:
@@ -764,57 +773,66 @@ def try_pinterest_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
         def upgrade_pin(u: str) -> str:
             return re.sub(r"/\d+x(?:_RS)?/", "/originals/", u) if "pinimg.com" in u.lower() else u
 
-        pws_m = re.search(r'<script[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
-        if pws_m:
+        def walk_node(node: Any) -> None:
+            nonlocal title
+            if isinstance(node, dict):
+                t = node.get("title") or node.get("gridTitle")
+                if isinstance(t, str) and t.strip() and title == "Pinterest":
+                    title = t.strip()[:100]
+                for k in ("images_orig", "images_1200x", "images_736x", "images_474x", "orig", "736x", "1200x"):
+                    val = node.get(k)
+                    if isinstance(val, dict) and isinstance(val.get("url"), str):
+                        images.append(upgrade_pin(val["url"]))
+                    elif isinstance(val, str) and val.startswith("http"):
+                        images.append(upgrade_pin(val))
+                vlist = node.get("video_list")
+                if isinstance(vlist, dict):
+                    mp4s = [v for v in vlist.values() if isinstance(v, dict) and ".mp4" in str(v.get("url", "")).lower()]
+                    if mp4s:
+                        best = max(mp4s, key=lambda x: int(x.get("width") or 0))
+                        videos.append(best["url"])
+                vurl = node.get("video_url")
+                if isinstance(vurl, str) and ".mp4" in vurl.lower():
+                    videos.append(vurl)
+                for v in node.values():
+                    walk_node(v)
+            elif isinstance(node, list):
+                for item in node:
+                    walk_node(item)
+
+        # 1. Inspect window.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__
+        for m in re.finditer(r'window\.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__\([^,]+,\s*(\{.*?\})\);', page, re.S):
             try:
-                pws = json.loads(pws_m.group(1).strip())
-                pins = ((pws.get("props") or {}).get("initialReduxState") or {}).get("pins") or {}
-                if isinstance(pins, dict) and pins:
-                    pin = next(iter(pins.values()))
-                    if isinstance(pin, dict):
-                        title = (pin.get("title") or title)[:100]
-                        orig = ((pin.get("images") or {}).get("orig") or {}).get("url")
-                        if orig:
-                            images.append(upgrade_pin(orig))
-                        # Story / Idea / Carousel pins
-                        for pg in (pin.get("story_pin_data") or {}).get("pages") or []:
-                            for blk in pg.get("blocks") or []:
-                                b_img = ((blk.get("image") or {}).get("images") or {}).get("originals", {}).get("url")
-                                if b_img:
-                                    images.append(upgrade_pin(b_img))
-                        for slot in (pin.get("carousel_data") or {}).get("carousel_slots") or []:
-                            s_img = ((slot.get("images") or {}).get("736x") or (slot.get("images") or {}).get("orig") or {}).get("url")
-                            if s_img:
-                                images.append(upgrade_pin(s_img))
-
-                def walk_vids(node: Any) -> None:
-                    if isinstance(node, dict):
-                        vlist = node.get("video_list")
-                        if isinstance(vlist, dict):
-                            mp4s = [v for v in vlist.values() if isinstance(v, dict) and ".mp4" in str(v.get("url", "")).lower()]
-                            if mp4s:
-                                best = max(mp4s, key=lambda x: int(x.get("width") or 0))
-                                videos.append(best["url"])
-                        vurl = node.get("video_url")
-                        if isinstance(vurl, str) and ".mp4" in vurl.lower():
-                            videos.append(vurl)
-                        for v in node.values():
-                            walk_vids(v)
-                    elif isinstance(node, list):
-                        for item in node:
-                            walk_vids(item)
-
-                walk_vids(pws)
+                walk_node(json.loads(m.group(1)))
             except Exception:
                 pass
 
+        # 2. Inspect __PWS_DATA__
+        pws_m = re.search(r'<script[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
+        if pws_m:
+            try:
+                walk_node(json.loads(pws_m.group(1).strip()))
+            except Exception:
+                pass
+
+        # 3. Direct HTML / JSON regex for pinimg images and videos
         if not videos:
             videos.extend(re.findall(r"https://v\d*\.pinimg\.com/videos/[^\"'\s\\<>]+\.mp4", page, re.I))
-        if not images:
-            og_imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
-            images.extend(upgrade_pin(html_lib.unescape(u)) for u in og_imgs if u.startswith("http"))
 
-        targets = videos if videos else images
+        # Robust regex for Pinterest image hashes: [2]/[2]/[2]/[32].[ext]
+        raw_hashes = re.findall(r'https://i\.pinimg\.com/(?:originals|\d+x)/([a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{32}\.(?:jpg|png|webp))', page)
+        for h in raw_hashes:
+            images.append(f"https://i.pinimg.com/originals/{h}")
+            images.append(f"https://i.pinimg.com/1200x/{h}")
+            images.append(f"https://i.pinimg.com/736x/{h}")
+
+        og_imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+        images.extend(upgrade_pin(html_lib.unescape(u)) for u in og_imgs if u.startswith("http"))
+
+        dedup_videos = list(dict.fromkeys(videos))
+        dedup_images = list(dict.fromkeys(images))
+
+        targets = dedup_videos if dedup_videos else dedup_images
         dl = download_media_urls(targets, case_dir, "pinterest", referer=final_url)
         if dl:
             return True, title, dl, ""
@@ -912,6 +930,12 @@ def try_snapchat_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], 
             vids: list[str] = []
             imgs: list[str] = []
 
+            title_m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I) or re.search(r'<title>([^<]+)</title>', page, re.I)
+            if title_m:
+                t = html_lib.unescape(title_m.group(1)).split("|")[0].replace(" on Snapchat", "").strip()
+                if t:
+                    title = t[:100]
+
             next_m = re.search(r'<script[^>]*\bid=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
             if next_m:
                 try:
@@ -956,6 +980,7 @@ def try_snapchat_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], 
                 if m:
                     vids.append(html_lib.unescape(m.group(1)))
             vids.extend(html_lib.unescape(m) for m in re.findall(r'<video[^>]+src=["\']([^"\']+)["\']', page, re.I))
+            vids.extend(re.findall(r'https?://[^\s"\'<>]*(?:bolt-gcdn|cf-st)\.sc-cdn\.net/[^\s"\'<>]+', page))
 
             dl = download_media_urls(vids or imgs, case_dir, "snapchat", referer=final_url, user_agent=ua, default_ext="mp4")
             if dl:
@@ -993,8 +1018,16 @@ def try_kwai_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]
                     vids.append(html_lib.unescape(m.group(1)))
             vids.extend(html_lib.unescape(m) for m in re.findall(r'<video[^>]+src=["\']([^"\']+)["\']', page, re.I))
 
-            cap_m = re.search(r'["\']caption["\']\s*:\s*["\']([^"\']{2,120})["\']', page)
-            title = html_lib.unescape(cap_m.group(1)) if cap_m else "Kwai Video"
+            # Regex search for Nuxt / Kwai CDN video streams
+            for raw_vid in re.findall(r'https?(?:://|:\\u002F\\u002F)[^"\'<>\s]+?\.(?:mp4|m3u8)[^"\'<>\s]*', page):
+                vids.append(unescape_json_url(raw_vid))
+
+            cap_m = (
+                re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+                or re.search(r'<title>([^<]+)</title>', page, re.I)
+                or re.search(r'["\']caption["\']\s*:\s*["\']([^"\']{2,120})["\']', page)
+            )
+            title = html_lib.unescape(cap_m.group(1)).strip() if cap_m else "Kwai Video"
             dl = download_media_urls(vids, case_dir, "kwai", referer=final_url, user_agent=ua, default_ext="mp4")
             if dl:
                 return True, title, dl, ""
@@ -1138,6 +1171,8 @@ def is_datacenter_or_auth_warning(
     if is_youtube_url(url) and failure_cat in ("YOUTUBE_PO_TOKEN_OR_CLIENT", "YOUTUBE_BOT_CHECK", "MEDIA_UNAVAILABLE", "FORMAT_UNAVAILABLE"):
         if is_youtube_live_via_oembed(url):
             return True, "YOUTUBE_DATACENTER_BLOCK"
+    if any(h in url.lower() for h in ("t.snapchat.com", "on.soundcloud.com", "vm.tiktok.com", "fb.watch")) and failure_cat == "MEDIA_UNAVAILABLE":
+        return True, "EPHEMERAL_SHORTLINK_EXPIRED"
     return False, failure_cat
 
 

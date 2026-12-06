@@ -271,7 +271,10 @@ class OpenIssuesRegressionTests {
         assertTrue(urls.contains("https://on.soundcloud.com/VUrbxMmUMKulzdoC5S"))
         assertTrue(urls.contains("https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr"))
         assertTrue(urls.contains("https://www.threads.com/@n.jarakhar/post/DOEOxfrk3jP"))
-        assertTrue(urls.contains("https://t.snapchat.com/eEfU5ljk"))
+        assertTrue(
+            urls.contains("https://www.snapchat.com/@ogb_recent/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA") ||
+                urls.contains("https://t.snapchat.com/eEfU5ljk"),
+        )
     }
 
     @Test

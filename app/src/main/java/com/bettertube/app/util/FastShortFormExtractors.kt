@@ -505,6 +505,12 @@ internal object FastShortFormExtractors {
                 val src = FastMediaExtractor.decodeHtmlEntities(m.groupValues[1])
                 if (src.startsWith("http")) videoUrls.add(src)
             }
+        Regex("""https?://[^\s"\'<>]*(?:bolt-gcdn|cf-st)\.sc-cdn\.net/[^\s"\'<>]+""")
+            .findAll(html)
+            .forEach { m ->
+                val u = FastMediaExtractor.decodeHtmlEntities(m.groupValues[0])
+                videoUrls.add(u)
+            }
         FastMediaExtractor.extractMetaContent(html, "og:image")?.takeIf { it.startsWith("http") }?.let { imageUrls.add(it) }
 
         extraVideos.map { FastMediaExtractor.unescapeJsonUrl(it) }.filter { it.startsWith("http") }.forEach(videoUrls::add)
@@ -697,6 +703,11 @@ internal object FastShortFormExtractors {
         Regex("""<video[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
             .findAll(html)
             .forEach { m -> addVideo(FastMediaExtractor.decodeHtmlEntities(m.groupValues[1])) }
+
+        // Kwai Nuxt stream URLs (aws-br-cdn.kwai.net, ak-br-cdn.kwai.net, etc.)
+        Regex("""https?(?:://|:\\u002F\\u002F)[^"'\s<>]+\.(?:mp4|m3u8)[^"'\s<>]*""")
+            .findAll(html)
+            .forEach { m -> addVideo(m.groupValues[0]) }
 
         FastMediaExtractor.extractMetaContent(html, "og:image")?.takeIf { it.startsWith("http") }?.let(coverUrls::add)
         extraVideos.forEach(::addVideo)

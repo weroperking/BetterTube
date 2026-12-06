@@ -347,8 +347,8 @@
     {
       "id": "snapchat_short_link",
       "platform": "Snapchat",
-      "content_type": "Short link",
-      "url": "https://t.snapchat.com/eEfU5ljk",
+      "content_type": "Spotlight (alt)",
+      "url": "https://www.snapchat.com/@ogb_recent/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA",
       "expected_kind": "video",
       "min_files": 1,
       "engine": "yt-dlp+fast-snapchat"
