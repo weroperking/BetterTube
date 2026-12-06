@@ -98,6 +98,7 @@ import com.bettertube.app.R
 import com.bettertube.app.ui.components.ExtendedFab
 import com.bettertube.app.ui.components.FabOption
 import com.bettertube.app.ui.components.InternalMediaViewerDialog
+import com.bettertube.app.ui.components.MediaViewerItem
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.SelectionCircle
 import com.bettertube.app.ui.components.SettingsRow
@@ -139,7 +140,7 @@ fun VaultRouteScreen(
     var showForgotPinDialog by rememberSaveable { mutableStateOf(false) }
     var showSecurityEmailDialog by rememberSaveable { mutableStateOf(false) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
-    var activeViewerItem by remember { mutableStateOf<VaultMediaItem?>(null) }
+    var activeViewerItemId by remember { mutableStateOf<Int?>(null) }
 
     val biometricAvailable = remember(context) { VaultSecurityUtil.canAuthenticateBiometric(context) }
 
@@ -307,7 +308,7 @@ fun VaultRouteScreen(
                 onUnlockSelected = viewModel::unlockSelected,
                 onDeleteSelected = viewModel::moveSelectedToTrash,
                 onOpenItem = { item ->
-                    activeViewerItem = item
+                    activeViewerItemId = item.info.id
                 },
                 onUnlockItem = viewModel::unlockItem,
                 onShareItem = { item ->
@@ -355,14 +356,30 @@ fun VaultRouteScreen(
         }
     }
 
-    activeViewerItem?.let { item ->
-        InternalMediaViewerDialog(
-            mediaPath = item.info.videoPath,
-            title = item.info.videoTitle,
-            subtitle = item.info.videoAuthor.takeIf { it.isNotBlank() },
-            category = item.category,
-            onDismiss = { activeViewerItem = null },
-        )
+    activeViewerItemId?.let { openedId ->
+        if (visibleItems.isNotEmpty()) {
+            val viewerItems =
+                remember(visibleItems) {
+                    visibleItems.map { vItem ->
+                        MediaViewerItem(
+                            id = "vault_${vItem.info.id}",
+                            mediaPath = vItem.info.videoPath,
+                            title = vItem.info.videoTitle,
+                            subtitle = vItem.info.videoAuthor.takeIf { it.isNotBlank() },
+                            category = vItem.category,
+                            thumbnailUrl = vItem.info.thumbnailUrl.takeIf { it.isNotBlank() },
+                        )
+                    }
+                }
+            val startIndex = visibleItems.indexOfFirst { it.info.id == openedId }.coerceAtLeast(0)
+            InternalMediaViewerDialog(
+                items = viewerItems,
+                initialIndex = startIndex,
+                onDismiss = { activeViewerItemId = null },
+            )
+        } else {
+            activeViewerItemId = null
+        }
     }
 
     if (showForgotPinDialog) {

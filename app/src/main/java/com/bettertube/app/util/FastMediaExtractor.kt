@@ -2090,7 +2090,7 @@ object FastMediaExtractor {
         return null
     }
 
-    private fun extractRedditFast(
+    private suspend fun extractRedditFast(
         url: String,
         userAgent: String,
         cookieHeader: String,
@@ -2140,67 +2140,7 @@ object FastMediaExtractor {
                     .replace("://reddit.com", "://www.reddit.com")
                     .replace("://m.reddit.com", "://www.reddit.com")
 
-            val postId =
-                Regex("""/comments/([A-Za-z0-9]+)""")
-                    .find(cleanPathUrl)
-                    ?.groupValues
-                    ?.getOrNull(1)
-
-            val jsonEndpoints =
-                buildList {
-                    add("$cleanPathUrl.json?raw_json=1")
-                    add("${cleanPathUrl.replace("://www.reddit.com", "://old.reddit.com")}.json?raw_json=1")
-                    if (!postId.isNullOrBlank()) {
-                        add("https://api.reddit.com/api/info/?id=t3_$postId&raw_json=1")
-                    }
-                }
-
-            var postData: JSONObject? = null
-            for (endpoint in jsonEndpoints) {
-                val body =
-                    runCatching {
-                        val req =
-                            Request.Builder()
-                                .url(endpoint)
-                                .get()
-                                .header("User-Agent", DESKTOP_USER_AGENT)
-                                .header("Accept", "application/json,text/plain;q=0.9,*/*;q=0.8")
-                                .header("Accept-Language", "en-US,en;q=0.9")
-                                .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
-                                .build()
-                        httpClient.newCall(req).execute().use { resp ->
-                            if (!resp.isSuccessful) return@runCatching null
-                            val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
-                            if (contentType.contains("html")) return@runCatching null
-                            resp.body?.string()
-                        }
-                    }.getOrNull() ?: continue
-
-                val trimmedBody = body.trimStart()
-                val child =
-                    when {
-                        trimmedBody.startsWith("[") -> {
-                            runCatching { JSONArray(trimmedBody) }.getOrNull()
-                                ?.optJSONObject(0)
-                                ?.optJSONObject("data")
-                                ?.optJSONArray("children")
-                                ?.optJSONObject(0)
-                                ?.optJSONObject("data")
-                        }
-                        trimmedBody.startsWith("{") -> {
-                            runCatching { JSONObject(trimmedBody) }.getOrNull()
-                                ?.optJSONObject("data")
-                                ?.optJSONArray("children")
-                                ?.optJSONObject(0)
-                                ?.optJSONObject("data")
-                        }
-                        else -> null
-                    }
-                if (child != null) {
-                    postData = child
-                    break
-                }
-            }
+            var postData = fetchRedditPostJson(cleanPathUrl, DESKTOP_USER_AGENT, cookieHeader)
 
             if (postData == null) {
                 // HTML fallback for Shreddit (<shreddit-post>, <gallery-carousel>, packaged-media-json)
@@ -2215,7 +2155,38 @@ object FastMediaExtractor {
                         extractRedditFromHtml(html, cleanPathUrl, userAgent)?.let { return@runCatching it }
                     }
                 }
-                return@runCatching null
+
+                // Real WebView fallback when Reddit blocks OkHttp with HTTP 403 / WAF / TLS challenges
+                val captured = HeadlessWebViewExtractor.loadAndCapture(resolvedUrl)
+                if (captured != null) {
+                    val capturedCleanUrl =
+                        captured.finalUrl
+                            .ifBlank { cleanPathUrl }
+                            .substringBefore('?')
+                            .trimEnd('/')
+                            .replace("://old.reddit.com", "://www.reddit.com")
+                            .replace("://reddit.com", "://www.reddit.com")
+                            .replace("://m.reddit.com", "://www.reddit.com")
+
+                    val mergedCookies =
+                        listOf(cookieHeader, captured.cookieHeader)
+                            .filter { it.isNotBlank() }
+                            .joinToString("; ")
+                    val effectiveUa = captured.userAgent.ifBlank { userAgent }
+
+                    extractRedditFromCapturedPage(
+                        captured = captured,
+                        fallbackUrl = capturedCleanUrl,
+                        defaultUserAgent = effectiveUa,
+                    )?.let { return@runCatching it }
+
+                    if (captured.cookieHeader.isNotBlank() || captured.userAgent.isNotBlank()) {
+                        postData = fetchRedditPostJson(capturedCleanUrl, effectiveUa, mergedCookies)
+                    }
+                }
+                if (postData == null) {
+                    return@runCatching null
+                }
             }
 
             // Follow crosspost if current wrapper has no media directly
@@ -2545,12 +2516,7 @@ object FastMediaExtractor {
             Regex("""https://(?:i|preview)\.redd\.it/[A-Za-z0-9_.-]+(?:\.(?:jpg|jpeg|png|webp|gif))?(?:\?[^"'\s<]*)?""", RegexOption.IGNORE_CASE)
         reddImgRegex.findAll(html).forEach { m ->
             val candidate = decodeHtmlEntities(m.value)
-            val lower = candidate.lowercase(Locale.US)
-            if (!lower.contains("avatar") &&
-                !lower.contains("award") &&
-                !lower.contains("snoovatar") &&
-                !lower.contains("emoji")
-            ) {
+            if (isValidRedditPostImageUrl(candidate)) {
                 imageUrls.add(candidate)
             }
         }
@@ -2580,6 +2546,168 @@ object FastMediaExtractor {
             )
         }
 
+        return null
+    }
+
+    private fun fetchRedditPostJson(
+        cleanPathUrl: String,
+        userAgent: String,
+        cookieHeader: String,
+    ): JSONObject? {
+        val postId =
+            Regex("""/comments/([A-Za-z0-9]+)""")
+                .find(cleanPathUrl)
+                ?.groupValues
+                ?.getOrNull(1)
+
+        val jsonEndpoints =
+            buildList {
+                add("$cleanPathUrl.json?raw_json=1")
+                add("${cleanPathUrl.replace("://www.reddit.com", "://old.reddit.com")}.json?raw_json=1")
+                if (!postId.isNullOrBlank()) {
+                    add("https://api.reddit.com/api/info/?id=t3_$postId&raw_json=1")
+                }
+            }
+
+        for (endpoint in jsonEndpoints) {
+            val body =
+                runCatching {
+                    val req =
+                        Request.Builder()
+                            .url(endpoint)
+                            .get()
+                            .header("User-Agent", userAgent)
+                            .header("Accept", "application/json,text/plain;q=0.9,*/*;q=0.8")
+                            .header("Accept-Language", "en-US,en;q=0.9")
+                            .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
+                            .build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@runCatching null
+                        val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+                        if (contentType.contains("html")) return@runCatching null
+                        resp.body?.string()
+                    }
+                }.getOrNull() ?: continue
+
+            val trimmedBody = body.trimStart()
+            val child =
+                when {
+                    trimmedBody.startsWith("[") -> {
+                        runCatching { JSONArray(trimmedBody) }.getOrNull()
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("data")
+                            ?.optJSONArray("children")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("data")
+                    }
+                    trimmedBody.startsWith("{") -> {
+                        runCatching { JSONObject(trimmedBody) }.getOrNull()
+                            ?.optJSONObject("data")
+                            ?.optJSONArray("children")
+                            ?.optJSONObject(0)
+                            ?.optJSONObject("data")
+                    }
+                    else -> null
+                }
+            if (child != null) return child
+        }
+        return null
+    }
+
+    internal fun isValidRedditPostImageUrl(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        if (!lower.startsWith("http")) return false
+        return !lower.contains("avatar") &&
+            !lower.contains("award") &&
+            !lower.contains("snoovatar") &&
+            !lower.contains("emoji") &&
+            !lower.contains("styles.redditmedia.com") &&
+            !lower.contains("communityicon") &&
+            !lower.contains("banner") &&
+            !lower.contains("width=64&") &&
+            !lower.contains("width=128&")
+    }
+
+    internal fun extractRedditFromCapturedPage(
+        captured: WebViewCapturedPage,
+        fallbackUrl: String,
+        defaultUserAgent: String,
+    ): FastExtractResult? {
+        val resolvedUrl = captured.finalUrl.ifBlank { fallbackUrl }
+        val ua = captured.userAgent.ifBlank { defaultUserAgent }
+        if (captured.html.isNotBlank()) {
+            extractRedditFromHtml(captured.html, resolvedUrl, ua)?.let { return it }
+        }
+
+        val videoUrls =
+            (captured.interceptedVideos + captured.domVideos)
+                .map(::unescapeJsonUrl)
+                .filter { it.startsWith("http") && (it.contains("v.redd.it") || it.contains(".mp4") || it.contains(".m3u8")) }
+                .distinct()
+        val imageUrls =
+            (captured.interceptedImages + captured.domImages)
+                .map(::unescapeJsonUrl)
+                .filter { (it.contains("i.redd.it/") || it.contains("preview.redd.it/")) && isValidRedditPostImageUrl(it) }
+                .distinct()
+
+        val title = captured.title.trim().ifBlank { deriveFileTitle(resolvedUrl, "Reddit") }
+
+        if (videoUrls.isNotEmpty()) {
+            val formats =
+                videoUrls.take(4).mapIndexed { index, vUrl ->
+                    val isHls = vUrl.contains(".m3u8", ignoreCase = true)
+                    Format(
+                        formatId = if (index == 0) (if (isHls) "hls" else "mp4") else "alt_$index",
+                        formatNote = if (isHls) "HLS" else "MP4",
+                        ext = "mp4",
+                        url = vUrl,
+                        protocol = if (isHls) "m3u8_native" else "https",
+                        vcodec = "avc1",
+                        acodec = "mp4a",
+                    )
+                }
+            return FastExtractResult.SingleInfo(
+                VideoInfo(
+                    id = resolvedUrl.hashCode().toUInt().toString(16),
+                    title = title,
+                    uploader = "Reddit",
+                    thumbnail = imageUrls.firstOrNull(),
+                    originalUrl = resolvedUrl,
+                    webpageUrl = resolvedUrl,
+                    extractorKey = "Reddit",
+                    ext = "mp4",
+                    vcodec = "avc1",
+                    acodec = "mp4a",
+                    formats = formats,
+                )
+            )
+        }
+
+        if (imageUrls.isNotEmpty()) {
+            val items =
+                imageUrls.take(30).mapIndexed { index, imgUrl ->
+                    val ext = guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                    GalleryMediaItem(
+                        id = index.toString(),
+                        mediaUrl = imgUrl,
+                        thumbnailUrl = imgUrl,
+                        fileExtension = ext,
+                        isGif = ext == "gif",
+                        refererUrl = "https://www.reddit.com/",
+                        cookieHeader = captured.cookieHeader,
+                        userAgent = ua,
+                    )
+                }
+            return FastExtractResult.Gallery(
+                MediaGalleryResult(
+                    sourceUrl = resolvedUrl,
+                    title = title,
+                    author = "Reddit",
+                    extractorKey = "Reddit",
+                    items = items,
+                )
+            )
+        }
         return null
     }
 
@@ -3090,17 +3218,9 @@ object FastMediaExtractor {
                 else -> "https://www.youtube.com/watch?v=$videoId"
             }
 
-        // Try ANDROID_VR first (most reliable non-ciphered streamingData without PO-token), then IOS, then ANDROID
+        // Drop ANDROID_VR (Oculus client now requires GVS PO token and breaks YT Music / HTTPS streams).
+        // Use IOS then ANDROID for quick metadata discovery; YouTube Music downloads route via yt-dlp web_safari,web + EJS.
         return fetchYouTubeInnertubePlayer(
-            videoId = videoId,
-            canonicalUrl = canonicalUrl,
-            clientName = "ANDROID_VR",
-            clientVersion = "1.60.19",
-            clientNameHeader = "28",
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            androidSdkVersion = 32,
-            cookieHeader = cookieHeader,
-        ) ?: fetchYouTubeInnertubePlayer(
             videoId = videoId,
             canonicalUrl = canonicalUrl,
             clientName = "IOS",
@@ -3191,8 +3311,9 @@ object FastMediaExtractor {
 
             val streamingData = root.optJSONObject("streamingData") ?: return null
             val parsedFormats = mutableListOf<Format>()
-            parseInnertubeFormats(streamingData.optJSONArray("formats"), isAdaptive = false, out = parsedFormats)
-            parseInnertubeFormats(streamingData.optJSONArray("adaptiveFormats"), isAdaptive = true, out = parsedFormats)
+            val clientHeaders = mapOf("User-Agent" to userAgent)
+            parseInnertubeFormats(streamingData.optJSONArray("formats"), isAdaptive = false, clientHeaders = clientHeaders, out = parsedFormats)
+            parseInnertubeFormats(streamingData.optJSONArray("adaptiveFormats"), isAdaptive = true, clientHeaders = clientHeaders, out = parsedFormats)
 
             val hasDirectPlayable =
                 parsedFormats.any { !it.url.isNullOrBlank() && (it.containsVideo() || it.isAudioOnly()) }
@@ -3259,6 +3380,7 @@ object FastMediaExtractor {
     private fun parseInnertubeFormats(
         arr: JSONArray?,
         isAdaptive: Boolean,
+        clientHeaders: Map<String, String> = emptyMap(),
         out: MutableList<Format>,
     ) {
         if (arr == null) return
@@ -3325,6 +3447,7 @@ object FastMediaExtractor {
                     abr = if (isAudioMime) bitrateKbps.takeIf { it > 0.0 } else null,
                     fileSize = contentLength,
                     fileSizeApprox = contentLength,
+                    httpHeaders = clientHeaders.takeIf { it.isNotEmpty() },
                 )
             )
         }
@@ -3352,7 +3475,7 @@ object FastMediaExtractor {
     fun resolveDirectDownloadSpec(
         info: VideoInfo,
         isAudioOnly: Boolean,
-        desiredAudioExt: String = "m4a",
+        desiredAudioExt: String = "m3u8".takeIf { false } ?: "m4a",
         maxVideoHeight: Int = 720,
         hasSubtitles: Boolean = false,
         hasClips: Boolean = false,
@@ -3366,6 +3489,13 @@ object FastMediaExtractor {
         val formats = info.formats.orEmpty()
         if (formats.isEmpty()) return null
 
+        // YouTube Music URLs often require yt-dlp's EJS signature/PO-token handling via web_safari,web;
+        // do not hit googlevideo directly without signature deciphering.
+        val sourceUrl = info.webpageUrl ?: info.originalUrl.orEmpty()
+        if (sourceUrl.contains("music.youtube.com", ignoreCase = true)) {
+            return null
+        }
+
         val resolvedTitle =
             DownloadUtil.sanitizeDownloadTitle(
                 rawTitle = customTitle.ifBlank { info.title },
@@ -3374,7 +3504,8 @@ object FastMediaExtractor {
             )
         val author = info.uploader ?: info.channel ?: info.extractorKey
         val durationSec = kotlin.math.round(info.duration ?: 0.0).toInt().coerceAtLeast(0)
-        val pageReferer = refererOverride.ifBlank { info.webpageUrl ?: info.originalUrl.orEmpty() }
+        val pageReferer = refererOverride.ifBlank { sourceUrl }
+        val resolvedThumbnail = info.resolveBestThumbnailUrl()
 
         if (isAudioOnly) {
             val cleanDesiredExt = desiredAudioExt.lowercase(Locale.US)
@@ -3383,34 +3514,36 @@ object FastMediaExtractor {
                     val u = fmt.url
                     !u.isNullOrBlank() &&
                         u.startsWith("http") &&
-                        !u.contains(".m3u8", ignoreCase = true) &&
+                        !fmt.isHlsStream() &&
                         fmt.isAudioOnly() &&
                         fmt.ext.equals(cleanDesiredExt, ignoreCase = true)
                 } ?: return null
 
+            val effectiveUa =
+                userAgentOverride.ifBlank { directAudio.httpHeaders?.get("User-Agent").orEmpty() }
             return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
                 mediaUrl = directAudio.url!!,
                 title = resolvedTitle,
                 author = author,
                 extractorKey = info.extractorKey,
-                thumbnailUrl = info.thumbnail.toHttpsUrl(),
+                thumbnailUrl = resolvedThumbnail,
                 fileExtension = cleanDesiredExt,
                 isImageOrGif = false,
                 convertMp4ToGif = false,
                 refererUrl = pageReferer,
                 cookieHeader = cookieOverride,
-                userAgent = userAgentOverride,
+                userAgent = effectiveUa,
                 durationSeconds = durationSec,
             )
         }
 
-        // Video: require a progressive stream containing BOTH video + audio (never silent DASH video-only)
+        // Video: require a progressive stream containing BOTH video + audio (never HLS or DASH video-only)
         val progressiveVideos =
             formats.filter { fmt ->
                 val u = fmt.url
                 !u.isNullOrBlank() &&
                     u.startsWith("http") &&
-                    !u.contains(".m3u8", ignoreCase = true) &&
+                    !fmt.isHlsStream() &&
                     fmt.containsVideo() &&
                     fmt.containsAudio()
             }
@@ -3437,18 +3570,20 @@ object FastMediaExtractor {
                 ?: return null
 
         val ext = chosen.ext?.lowercase(Locale.US)?.ifBlank { "mp4" } ?: "mp4"
+        val effectiveUa =
+            userAgentOverride.ifBlank { chosen.httpHeaders?.get("User-Agent").orEmpty() }
         return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
             mediaUrl = chosen.url!!,
             title = resolvedTitle,
             author = author,
             extractorKey = info.extractorKey,
-            thumbnailUrl = info.thumbnail.toHttpsUrl(),
+            thumbnailUrl = resolvedThumbnail,
             fileExtension = ext,
             isImageOrGif = false,
             convertMp4ToGif = false,
             refererUrl = pageReferer,
             cookieHeader = cookieOverride,
-            userAgent = userAgentOverride,
+            userAgent = effectiveUa,
             durationSeconds = durationSec,
         )
     }

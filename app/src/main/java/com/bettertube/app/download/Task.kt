@@ -4,7 +4,7 @@ import com.bettertube.app.database.objects.CommandTemplate
 import com.bettertube.app.util.DownloadUtil
 import com.bettertube.app.util.Format
 import com.bettertube.app.util.VideoInfo
-import com.bettertube.app.util.toHttpsUrl
+import com.bettertube.app.util.resolveBestThumbnailUrl
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.serialization.Serializable
@@ -168,7 +168,7 @@ data class Task(
                     uploader = info.uploader ?: info.channel ?: info.uploaderId.toString(),
                     extractorKey = info.extractorKey,
                     duration = info.duration?.roundToInt() ?: 0,
-                    thumbnailUrl = info.thumbnail.toHttpsUrl(),
+                    thumbnailUrl = info.resolveBestThumbnailUrl().ifBlank { null },
                     fileSizeApprox = info.fileSize ?: info.fileSizeApprox ?: .0,
                     videoFormats = videoFormats,
                     audioOnlyFormats = audioOnlyFormats,

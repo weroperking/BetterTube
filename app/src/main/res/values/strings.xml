@@ -633,5 +633,16 @@
     <string name="drm_protected_message">%1$s uses DRM protection, so this content cannot be downloaded.</string>
     <string name="drm_protected_dismiss">Got it</string>
     <string name="error_drm_protected">This content is DRM-protected and cannot be downloaded.</string>
+
+    <!-- Restore downloaded media & swipe media viewer -->
+    <string name="play_restore_folder_cd">Restore from folder</string>
+    <string name="play_restore_folder_cta">Restore from BetterTube folder</string>
+    <string name="play_restore_scanning">Scanning for downloaded media…</string>
+    <string name="play_restore_nothing_new">No additional media files found in this folder.</string>
+    <plurals name="play_restored_items_count">
+        <item quantity="one">Restored %1$d media file</item>
+        <item quantity="other">Restored %1$d media files</item>
+    </plurals>
+    <string name="media_viewer_counter">%1$d / %2$d</string>
 </resources>
 

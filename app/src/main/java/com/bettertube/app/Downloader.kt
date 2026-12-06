@@ -22,7 +22,7 @@ import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.PreferenceUtil.getString
 import com.bettertube.app.util.ToastUtil
 import com.bettertube.app.util.VideoInfo
-import com.bettertube.app.util.toHttpsUrl
+import com.bettertube.app.util.resolveBestThumbnailUrl
 import com.yausername.youtubedl_android.YoutubeDL
 import java.util.concurrent.CancellationException
 import kotlin.math.roundToInt
@@ -257,7 +257,7 @@ object Downloader {
             uploader = uploader ?: channel ?: uploaderId.toString(),
             duration = duration?.roundToInt() ?: 0,
             taskId = id + preferencesHash,
-            thumbnailUrl = thumbnail.toHttpsUrl(),
+            thumbnailUrl = resolveBestThumbnailUrl(),
             fileSizeApprox = fileSize ?: fileSizeApprox ?: .0,
             playlistIndex = playlistIndex,
         )

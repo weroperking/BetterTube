@@ -341,6 +341,7 @@ object HeadlessWebViewExtractor {
         return pathOnly.endsWith(".mp4") ||
             pathOnly.endsWith(".m3u8") ||
             pathOnly.endsWith(".webm") ||
+            lower.contains("v.redd.it/") ||
             lower.contains("v.pinimg.com/videos/") ||
             lower.contains("v1.pinimg.com/videos/") ||
             (lower.contains("fbcdn.net") && (lower.contains(".mp4") || lower.contains("/video"))) ||
@@ -353,6 +354,10 @@ object HeadlessWebViewExtractor {
         if (lower.contains("rsrc.php") ||
             lower.contains("emoji.php") ||
             lower.contains("/images/icons/") ||
+            lower.contains("avatar") ||
+            lower.contains("snoovatar") ||
+            lower.contains("award") ||
+            lower.contains("styles.redditmedia.com") ||
             lower.contains("s32x32") ||
             lower.contains("p32x32") ||
             lower.contains("s40x40") ||
@@ -366,6 +371,9 @@ object HeadlessWebViewExtractor {
             lower.contains("/30x30")
         ) {
             return false
+        }
+        if (lower.contains("i.redd.it/") || lower.contains("preview.redd.it/")) {
+            return !lower.contains("format=pjpg&auto=webp&s=") || lower.contains("width=")
         }
         if (lower.contains("i.pinimg.com/")) {
             return lower.contains("/originals/") ||

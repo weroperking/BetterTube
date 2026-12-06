@@ -8,6 +8,7 @@ import com.bettertube.app.util.Format
 import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.VideoClip
 import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.normalizeThumbnailUrl
 import kotlin.math.roundToInt
 
 object TaskFactory {
@@ -94,7 +95,7 @@ object TaskFactory {
                     title = entry.title ?: "${playlistResult.title} - $index",
                     duration = entry.duration?.roundToInt() ?: 0,
                     uploader = entry.uploader ?: entry.channel ?: playlistResult.channel ?: "",
-                    thumbnailUrl = (entry.thumbnails?.lastOrNull()?.url) ?: "",
+                    thumbnailUrl = normalizeThumbnailUrl(entry.thumbnail ?: entry.thumbnails?.lastOrNull()?.url),
                 )
             val task = Task(url = playlistUrl, preferences = preferences, type = Task.TypeInfo.Playlist(index))
             val state = Task.State(downloadState = Idle, videoInfo = null, viewState = viewState)
@@ -130,7 +131,7 @@ object TaskFactory {
                     title = item.title,
                     duration = item.durationSeconds,
                     uploader = item.uploader,
-                    thumbnailUrl = item.thumbnailUrl,
+                    thumbnailUrl = item.thumbnailUrl?.let(::normalizeThumbnailUrl),
                 )
             val task = Task(url = taskUrl, type = taskType, preferences = taskPreferences)
             val state = Task.State(downloadState = Idle, videoInfo = null, viewState = viewState)

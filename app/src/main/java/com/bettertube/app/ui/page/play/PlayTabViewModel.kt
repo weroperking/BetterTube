@@ -1,6 +1,7 @@
 package com.bettertube.app.ui.page.play
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import com.bettertube.app.util.LocalMediaMetadata
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.MediaLibraryActions.mediaCategory
+import com.bettertube.app.util.MediaLibraryRestoreUtil
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -96,6 +98,9 @@ class PlayTabViewModel(
 
     private val _convertingItemId = MutableStateFlow<Int?>(null)
     val convertingItemId = _convertingItemId.asStateFlow()
+
+    private val _isRestoring = MutableStateFlow(false)
+    val isRestoring = _isRestoring.asStateFlow()
 
     private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val uiMessages = _uiMessages.asSharedFlow()
@@ -354,6 +359,82 @@ class PlayTabViewModel(
         }
     }
 
+    fun rescanLocalFolders() {
+        if (_isRestoring.value) return
+        _isRestoring.value = true
+        viewModelScope.launch {
+            val res = runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(appContext) }.getOrNull()
+            _isRestoring.value = false
+            if (res != null && res.restoredCount > 0) {
+                _uiMessages.tryEmit(
+                    appContext.resources.getQuantityString(
+                        R.plurals.play_restored_items_count,
+                        res.restoredCount,
+                        res.restoredCount,
+                    )
+                )
+            }
+        }
+    }
+
+    fun restoreFromFolder(treeUri: Uri) {
+        if (_isRestoring.value) return
+        _isRestoring.value = true
+        viewModelScope.launch {
+            val res = runCatching { MediaLibraryRestoreUtil.restoreFromTreeUri(appContext, treeUri) }.getOrNull()
+            _isRestoring.value = false
+            val msg =
+                when {
+                    res != null && res.restoredCount > 0 ->
+                        appContext.resources.getQuantityString(
+                            R.plurals.play_restored_items_count,
+                            res.restoredCount,
+                            res.restoredCount,
+                        )
+                    else -> appContext.getString(R.string.play_restore_nothing_new)
+                }
+            _uiMessages.tryEmit(msg)
+        }
+    }
+
+    fun rescanLocalFolders() {
+        if (_isRestoring.value) return
+        _isRestoring.value = true
+        viewModelScope.launch {
+            val res = runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(appContext) }.getOrNull()
+            _isRestoring.value = false
+            if (res != null && res.restoredCount > 0) {
+                _uiMessages.tryEmit(
+                    appContext.resources.getQuantityString(
+                        R.plurals.play_restored_items_count,
+                        res.restoredCount,
+                        res.restoredCount,
+                    )
+                )
+            }
+        }
+    }
+
+    fun restoreFromFolder(treeUri: Uri) {
+        if (_isRestoring.value) return
+        _isRestoring.value = true
+        viewModelScope.launch {
+            val res = runCatching { MediaLibraryRestoreUtil.restoreFromTreeUri(appContext, treeUri) }.getOrNull()
+            _isRestoring.value = false
+            val msg =
+                when {
+                    res != null && res.restoredCount > 0 ->
+                        appContext.resources.getQuantityString(
+                            R.plurals.play_restored_items_count,
+                            res.restoredCount,
+                            res.restoredCount,
+                        )
+                    else -> appContext.getString(R.string.play_restore_nothing_new)
+                }
+            _uiMessages.tryEmit(msg)
+        }
+    }
+
     private fun mapTaskToUiItem(task: Task, state: Task.State): DownloadingUiItem {
         val displayTitle = state.viewState.title.ifBlank { task.url }
         val thumb = state.viewState.thumbnailUrl
@@ -364,7 +445,7 @@ class PlayTabViewModel(
                     if (clamped >= 0f) {
                         String.format(Locale.US, "%.1f%%", clamped * 100f)
                     } else {
-                        "0.0%"
+                        "..."
                     }
                 val speed = parseSpeedFromProgressLine(dlState.progressText)
                 DownloadingUiItem(
@@ -384,7 +465,7 @@ class PlayTabViewModel(
                     thumbnailUrl = thumb,
                     progress = -1f,
                     speedText = appContext.getString(R.string.play_status_fetching),
-                    percentText = "0.0%",
+                    percentText = "...",
                     status = DownloadingTaskStatus.FetchingInfo,
                 )
             DownloadState.Idle,

@@ -90,6 +90,8 @@ const val MAX_WIFI_TASKS = "max_wifi_tasks"
 const val MAX_MOBILE_TASKS = "max_mobile_tasks"
 const val DOWNLOAD_TREE_URI = "download_tree_uri"
 const val DOWNLOAD_PATH_DISPLAY = "download_path_display"
+const val RESTORED_TREE_URIS = "restored_tree_uris"
+const val RESTORED_TREE_URIS = "restored_tree_uris"
 private const val HIGH_CONTRAST = "high_contrast"
 const val DISABLE_PREVIEW = "disable_preview"
 const val PRIVATE_DIRECTORY = "private_directory"
@@ -286,6 +288,32 @@ object PreferenceUtil {
     fun encodeString(key: String, string: String) = key.updateString(string)
 
     fun containsKey(key: String) = kv.containsKey(key)
+
+    fun getRestoredTreeUris(): Set<String> {
+        val raw = RESTORED_TREE_URIS.getString()
+        if (raw.isBlank()) return emptySet()
+        return runCatching { json.decodeFromString<Set<String>>(raw) }.getOrElse { emptySet() }
+    }
+
+    fun addRestoredTreeUri(uriString: String) {
+        val clean = uriString.trim()
+        if (clean.isBlank()) return
+        val updated = getRestoredTreeUris() + clean
+        RESTORED_TREE_URIS.updateString(json.encodeToString(updated))
+    }
+
+    fun getRestoredTreeUris(): Set<String> {
+        val raw = RESTORED_TREE_URIS.getString()
+        if (raw.isBlank()) return emptySet()
+        return runCatching { json.decodeFromString<Set<String>>(raw) }.getOrElse { emptySet() }
+    }
+
+    fun addRestoredTreeUri(uriString: String) {
+        val clean = uriString.trim()
+        if (clean.isBlank()) return
+        val updated = getRestoredTreeUris() + clean
+        RESTORED_TREE_URIS.updateString(json.encodeToString(updated))
+    }
 
     fun getAudioConvertFormat(): Int = AUDIO_CONVERSION_FORMAT.getInt()
 

@@ -12,6 +12,7 @@ data class VideoInfo(
     val title: String = "",
     val formats: List<Format>? = emptyList(),
     val thumbnail: String? = null,
+    val thumbnails: List<Thumbnail>? = null,
     val description: String? = null,
     val uploader: String? = null,
     @SerialName("uploader_id") val uploaderId: String? = null,
@@ -73,6 +74,7 @@ data class Format(
     @SerialName("acodec") val acodec: String? = null,
     @SerialName("vcodec") val vcodec: String? = null,
     val url: String? = null,
+    val protocol: String? = null,
     val width: Double? = null,
     val height: Double? = null,
     val fps: Double? = null,
@@ -85,6 +87,7 @@ data class Format(
     val tbr: Double? = null,
     @SerialName("filesize") val fileSize: Double? = null,
     @SerialName("filesize_approx") val fileSizeApprox: Double? = null,
+    @SerialName("http_headers") val httpHeaders: Map<String, String>? = null,
 ) {
     fun isAudioOnly(): Boolean = vcodec == null || vcodec == "none"
 
@@ -93,6 +96,11 @@ data class Format(
     fun containsVideo(): Boolean = vcodec != null && vcodec != "none"
 
     fun containsAudio(): Boolean = acodec != null && acodec != "none"
+
+    fun isHlsStream(): Boolean =
+        protocol?.contains("m3u8", ignoreCase = true) == true ||
+            protocol?.contains("hls", ignoreCase = true) == true ||
+            url?.contains(".m3u8", ignoreCase = true) == true
 }
 
 @Serializable
@@ -118,6 +126,7 @@ data class RequestedDownload(
     @SerialName("acodec") val acodec: String? = null,
     @SerialName("vcodec") val vcodec: String? = null,
     val url: String? = null,
+    val protocol: String? = null,
     val width: Double? = null,
     val height: Double? = null,
     val fps: Double? = null,
@@ -140,6 +149,7 @@ data class RequestedDownload(
             acodec = acodec,
             vcodec = vcodec,
             url = url,
+            protocol = protocol,
             width = width,
             height = height,
             fps = fps,
@@ -197,3 +207,31 @@ data class SubtitleFormat(
     val name: String? = null,
     val protocol: String? = null,
 )
+
+fun normalizeThumbnailUrl(rawUrl: String?): String {
+    val trimmed = rawUrl?.trim().orEmpty()
+    if (trimmed.isEmpty()) return ""
+    var resolved = trimmed.toHttpsUrl()
+    resolved =
+        resolved
+            .replace("%{width}", "640")
+            .replace("%{height}", "360")
+            .replace("{width}", "640")
+            .replace("{height}", "360")
+    return resolved
+}
+
+fun VideoInfo.resolveBestThumbnailUrl(): String {
+    val direct = normalizeThumbnailUrl(thumbnail)
+    if (direct.isNotBlank()) return direct
+    val bestFromList =
+        thumbnails
+            .orEmpty()
+            .filter { it.url.isNotBlank() }
+            .maxByOrNull { thumb ->
+                if (thumb.width > 0.0 && thumb.height > 0.0) thumb.width * thumb.height
+                else thumb.width + thumb.height
+            }
+            ?.url
+    return normalizeThumbnailUrl(bestFromList)
+}

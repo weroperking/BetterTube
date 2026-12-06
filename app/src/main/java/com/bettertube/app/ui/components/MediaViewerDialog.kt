@@ -11,7 +11,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,14 +30,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
@@ -47,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -89,6 +98,16 @@ import com.bettertube.app.util.MediaLibraryActions
 import java.io.File
 import kotlinx.coroutines.delay
 
+@Immutable
+data class MediaViewerItem(
+    val id: String,
+    val mediaPath: String,
+    val title: String,
+    val subtitle: String? = null,
+    val category: MediaItemCategory,
+    val thumbnailUrl: String? = null,
+)
+
 @Composable
 fun InternalMediaViewerDialog(
     mediaPath: String,
@@ -97,6 +116,45 @@ fun InternalMediaViewerDialog(
     category: MediaItemCategory,
     onDismiss: () -> Unit,
 ) {
+    InternalMediaViewerDialog(
+        items =
+            listOf(
+                MediaViewerItem(
+                    id = mediaPath,
+                    mediaPath = mediaPath,
+                    title = title,
+                    subtitle = subtitle,
+                    category = category,
+                )
+            ),
+        initialIndex = 0,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+fun InternalMediaViewerDialog(
+    items: List<MediaViewerItem>,
+    initialIndex: Int = 0,
+    onDismiss: () -> Unit,
+) {
+    if (items.isEmpty()) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+
+    val safeInitial = initialIndex.coerceIn(0, items.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
+    var hasSwipedBetweenPages by remember { mutableStateOf(false) }
+    var isActivePageZoomed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        isActivePageZoomed = false
+        if (pagerState.currentPage != safeInitial) {
+            hasSwipedBetweenPages = true
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties =
@@ -109,23 +167,54 @@ fun InternalMediaViewerDialog(
             modifier = Modifier.fillMaxSize(),
             color = Color.Black,
         ) {
-            when (category) {
-                MediaItemCategory.Picture -> {
-                    InternalImageViewer(
-                        mediaPath = mediaPath,
-                        title = title,
-                        onDismiss = onDismiss,
-                    )
-                }
-                MediaItemCategory.Video,
-                MediaItemCategory.Music -> {
-                    InternalAudioVideoPlayer(
-                        mediaPath = mediaPath,
-                        title = title,
-                        subtitle = subtitle,
-                        isVideo = category == MediaItemCategory.Video,
-                        onDismiss = onDismiss,
-                    )
+            BackHandler(onBack = onDismiss)
+
+            HorizontalPager(
+                state = pagerState,
+                key = { page -> items[page].id },
+                userScrollEnabled = !isActivePageZoomed,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize().testTag("media_viewer_pager"),
+            ) { pageIndex ->
+                val item = items[pageIndex]
+                val isCurrentPage = pagerState.currentPage == pageIndex
+                val counterLabel =
+                    if (items.size > 1) {
+                        stringResource(R.string.media_viewer_counter, pageIndex + 1, items.size)
+                    } else {
+                        null
+                    }
+                val autoPlayOnOpen = pageIndex == safeInitial && !hasSwipedBetweenPages
+
+                when (item.category) {
+                    MediaItemCategory.Picture -> {
+                        InternalImageViewer(
+                            mediaPath = item.mediaPath,
+                            title = item.title,
+                            pageCounterLabel = counterLabel,
+                            isCurrentPage = isCurrentPage,
+                            onZoomStateChanged = { zoomed ->
+                                if (isCurrentPage) {
+                                    isActivePageZoomed = zoomed
+                                }
+                            },
+                            onDismiss = onDismiss,
+                        )
+                    }
+                    MediaItemCategory.Video,
+                    MediaItemCategory.Music -> {
+                        InternalAudioVideoPlayer(
+                            mediaPath = item.mediaPath,
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            thumbnailUrl = item.thumbnailUrl,
+                            isVideo = item.category == MediaItemCategory.Video,
+                            isCurrentPage = isCurrentPage,
+                            autoPlayOnOpen = autoPlayOnOpen,
+                            pageCounterLabel = counterLabel,
+                            onDismiss = onDismiss,
+                        )
+                    }
                 }
             }
         }
@@ -136,6 +225,9 @@ fun InternalMediaViewerDialog(
 private fun InternalImageViewer(
     mediaPath: String,
     title: String,
+    pageCounterLabel: String?,
+    isCurrentPage: Boolean,
+    onZoomStateChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -165,22 +257,58 @@ private fun InternalImageViewer(
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
 
-    BackHandler(onBack = onDismiss)
+    LaunchedEffect(isCurrentPage) {
+        if (!isCurrentPage && scale != 1f) {
+            scale = 1f
+            offsetX = 0f
+            offsetY = 0f
+            onZoomStateChanged(false)
+        }
+    }
 
     Box(
         modifier =
             Modifier.fillMaxSize()
                 .background(Color.Black)
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(1f, 5f)
-                        if (scale > 1f) {
-                            offsetX += pan.x
-                            offsetY += pan.y
-                        } else {
-                            offsetX = 0f
-                            offsetY = 0f
+                .pointerInput(isCurrentPage) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1.02f) {
+                                scale = 1f
+                                offsetX = 0f
+                                offsetY = 0f
+                                onZoomStateChanged(false)
+                            } else {
+                                scale = 2.5f
+                                onZoomStateChanged(true)
+                            }
                         }
+                    )
+                }
+                .pointerInput(isCurrentPage) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount > 1 || scale > 1.02f) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
+                                scale = nextScale
+                                if (nextScale > 1.02f) {
+                                    offsetX += panChange.x
+                                    offsetY += panChange.y
+                                } else {
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                }
+                                onZoomStateChanged(nextScale > 1.02f)
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
                 },
     ) {
@@ -239,6 +367,9 @@ private fun InternalImageViewer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (pageCounterLabel != null) {
+                ViewerPageCounterPill(label = pageCounterLabel)
+            }
             IconButton(
                 onClick = {
                     FileUtil.openFile(mediaPath) {}
@@ -246,7 +377,7 @@ private fun InternalImageViewer(
                 modifier = Modifier.size(48.dp).testTag("image_viewer_external_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.OpenInNew,
+                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                     contentDescription = stringResource(R.string.player_open_external),
                     tint = Color.White,
                 )
@@ -260,15 +391,20 @@ private fun InternalAudioVideoPlayer(
     mediaPath: String,
     title: String,
     subtitle: String?,
+    thumbnailUrl: String?,
     isVideo: Boolean,
+    isCurrentPage: Boolean,
+    autoPlayOnOpen: Boolean,
+    pageCounterLabel: String?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     var isWideView by remember { mutableStateOf(false) }
-    var isPlaying by remember { mutableStateOf(true) }
+    var hasStartedPlayback by remember(mediaPath, autoPlayOnOpen) { mutableStateOf(autoPlayOnOpen) }
+    var isPlaying by remember { mutableStateOf(autoPlayOnOpen) }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var isBuffering by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(autoPlayOnOpen) }
     var controlsVisible by remember { mutableStateOf(true) }
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderPos by remember { mutableFloatStateOf(0f) }
@@ -284,19 +420,30 @@ private fun InternalAudioVideoPlayer(
                     }
                 setMediaItem(MediaItem.fromUri(mediaUri))
                 prepare()
-                playWhenReady = true
+                playWhenReady = autoPlayOnOpen && isCurrentPage
             }
         }
 
-    DisposableEffect(exoPlayer) {
+    LaunchedEffect(isCurrentPage, exoPlayer) {
+        if (!isCurrentPage && exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        }
+    }
+
+    DisposableEffect(exoPlayer, isCurrentPage, isVideo) {
         val listener =
             object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
+                    if (playing) {
+                        hasStartedPlayback = true
+                    }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    isBuffering = playbackState == Player.STATE_BUFFERING
+                    isBuffering =
+                        playbackState == Player.STATE_BUFFERING &&
+                            (exoPlayer.playWhenReady || hasStartedPlayback)
                     if (playbackState == Player.STATE_READY) {
                         durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     }
@@ -305,7 +452,7 @@ private fun InternalAudioVideoPlayer(
         exoPlayer.addListener(listener)
 
         val window = (context as? Activity)?.window
-        if (isVideo) {
+        if (isVideo && isCurrentPage) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
@@ -314,13 +461,18 @@ private fun InternalAudioVideoPlayer(
                 window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             exoPlayer.removeListener(listener)
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose {
             exoPlayer.release()
         }
     }
 
     // Progress polling loop
-    LaunchedEffect(exoPlayer, isSeeking) {
-        while (true) {
+    LaunchedEffect(exoPlayer, isSeeking, isCurrentPage) {
+        while (isCurrentPage) {
             if (!isSeeking) {
                 currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 durationMs = exoPlayer.duration.coerceAtLeast(0L)
@@ -330,14 +482,12 @@ private fun InternalAudioVideoPlayer(
     }
 
     // Auto-hide controls for video when actively playing
-    LaunchedEffect(controlsVisible, isPlaying, isVideo) {
-        if (controlsVisible && isPlaying && isVideo) {
+    LaunchedEffect(controlsVisible, isPlaying, isVideo, isCurrentPage) {
+        if (controlsVisible && isPlaying && isVideo && isCurrentPage) {
             delay(4000L)
             controlsVisible = false
         }
     }
-
-    BackHandler(onBack = onDismiss)
 
     Box(
         modifier =
@@ -382,6 +532,15 @@ private fun InternalAudioVideoPlayer(
                         }
                 },
             )
+
+            if (!hasStartedPlayback && !thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else {
             // Audio Center Visualizer Card
             Column(
@@ -396,12 +555,21 @@ private fun InternalAudioVideoPlayer(
                             .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.betterTubeColors.accent,
-                        modifier = Modifier.size(68.dp),
-                    )
+                    if (!thumbnailUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = thumbnailUrl,
+                            contentDescription = title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.betterTubeColors.accent,
+                            modifier = Modifier.size(68.dp),
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
@@ -426,6 +594,29 @@ private fun InternalAudioVideoPlayer(
             }
         }
 
+        if (isVideo && !hasStartedPlayback && !isPlaying && !isBuffering) {
+            Box(
+                modifier =
+                    Modifier.size(72.dp)
+                        .align(Alignment.Center)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.92f))
+                        .clickable {
+                            hasStartedPlayback = true
+                            exoPlayer.play()
+                        }
+                        .testTag("player_center_play_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PlayArrow,
+                    contentDescription = stringResource(R.string.player_play),
+                    tint = MaterialTheme.betterTubeColors.onAccent,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+        }
+
         if (isBuffering) {
             CircularProgressIndicator(
                 modifier = Modifier.size(48.dp).align(Alignment.Center),
@@ -436,7 +627,7 @@ private fun InternalAudioVideoPlayer(
 
         // Animated Overlays (Header & Bottom Controls)
         AnimatedVisibility(
-            visible = controlsVisible || !isVideo,
+            visible = controlsVisible || !isVideo || !hasStartedPlayback,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -487,6 +678,9 @@ private fun InternalAudioVideoPlayer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (pageCounterLabel != null) {
+                        ViewerPageCounterPill(label = pageCounterLabel)
+                    }
                     if (isVideo) {
                         IconButton(
                             onClick = { isWideView = !isWideView },
@@ -510,7 +704,7 @@ private fun InternalAudioVideoPlayer(
                         modifier = Modifier.size(48.dp).testTag("player_open_external_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = stringResource(R.string.player_open_external),
                             tint = Color.White,
                         )
@@ -525,7 +719,6 @@ private fun InternalAudioVideoPlayer(
                             .navigationBarsPadding()
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
-                    // Slider & Timestamps
                     val totalDurationSec = (durationMs / 1000L).toInt()
                     val currentPosSec = (currentPositionMs / 1000L).toInt()
                     Row(
@@ -575,7 +768,6 @@ private fun InternalAudioVideoPlayer(
                         modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
                     )
 
-                    // Control Buttons (10s back, Play/Pause, 10s forward)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -608,6 +800,7 @@ private fun InternalAudioVideoPlayer(
                                         if (exoPlayer.isPlaying) {
                                             exoPlayer.pause()
                                         } else {
+                                            hasStartedPlayback = true
                                             exoPlayer.play()
                                         }
                                     }
@@ -652,5 +845,21 @@ private fun InternalAudioVideoPlayer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ViewerPageCounterPill(label: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.16f),
+        modifier = Modifier.padding(horizontal = 4.dp).testTag("media_viewer_counter_badge"),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }

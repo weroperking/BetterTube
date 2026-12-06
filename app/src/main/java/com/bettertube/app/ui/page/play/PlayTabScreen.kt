@@ -2,8 +2,12 @@ package com.bettertube.app.ui.page.play
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,18 +40,21 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,9 +115,33 @@ fun PlayTabScreen(
     val activeActionsItem by viewModel.activeActionsItem.collectAsStateWithLifecycle()
     val renameTarget by viewModel.renameTarget.collectAsStateWithLifecycle()
     val convertingItemId by viewModel.convertingItemId.collectAsStateWithLifecycle()
-    var activeViewerItem by remember { mutableStateOf<PlayLibraryItem?>(null) }
+    val isRestoring by viewModel.isRestoring.collectAsStateWithLifecycle()
+    var activeViewerItemId by remember { mutableStateOf<Int?>(null) }
+
+    val initialRestoreTreeUri =
+        remember {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching {
+                    DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:Download/BetterTube",
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
+        }
+    val restoreFolderLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree()
+        ) { treeUri ->
+            if (treeUri != null) {
+                viewModel.restoreFromFolder(treeUri)
+            }
+        }
 
     LaunchedEffect(viewModel) {
+        viewModel.rescanLocalFolders()
         viewModel.uiMessages.collect { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
@@ -130,6 +161,7 @@ fun PlayTabScreen(
         isMultiSelectMode = isMultiSelectMode,
         selectedItemIds = selectedItemIds,
         convertingItemId = convertingItemId,
+        isRestoring = isRestoring,
         onDownloadingItemClick = viewModel::openTaskDetail,
         onFilterSelected = viewModel::setFilter,
         onToggleSearch = viewModel::toggleSearchExpanded,
@@ -139,21 +171,39 @@ fun PlayTabScreen(
         onToggleSelectAll = viewModel::toggleSelectAllVisible,
         onToggleItemSelection = { item -> viewModel.toggleItemSelection(item.info.id) },
         onDeleteSelected = viewModel::deleteSelectedToTrash,
+        onRestoreFolderClick = { restoreFolderLauncher.launch(initialRestoreTreeUri) },
         onLibraryItemClick = { item ->
-            activeViewerItem = item
+            activeViewerItemId = item.info.id
         },
         onLibraryItemMoreClick = viewModel::openItemActions,
         modifier = modifier,
     )
 
-    activeViewerItem?.let { item ->
-        com.bettertube.app.ui.components.InternalMediaViewerDialog(
-            mediaPath = item.info.videoPath,
-            title = item.info.videoTitle,
-            subtitle = item.info.videoAuthor.takeIf { it.isNotBlank() },
-            category = item.category,
-            onDismiss = { activeViewerItem = null },
-        )
+    activeViewerItemId?.let { openedId ->
+        if (filteredLibraryItems.isNotEmpty()) {
+            val viewerItems =
+                remember(filteredLibraryItems) {
+                    filteredLibraryItems.map { libItem ->
+                        com.bettertube.app.ui.components.MediaViewerItem(
+                            id = "play_${libItem.info.id}",
+                            mediaPath = libItem.info.videoPath,
+                            title = libItem.info.videoTitle,
+                            subtitle = libItem.info.videoAuthor.takeIf { it.isNotBlank() },
+                            category = libItem.category,
+                            thumbnailUrl = libItem.info.thumbnailUrl.takeIf { it.isNotBlank() },
+                        )
+                    }
+                }
+            val startIndex =
+                filteredLibraryItems.indexOfFirst { it.info.id == openedId }.coerceAtLeast(0)
+            com.bettertube.app.ui.components.InternalMediaViewerDialog(
+                items = viewerItems,
+                initialIndex = startIndex,
+                onDismiss = { activeViewerItemId = null },
+            )
+        } else {
+            activeViewerItemId = null
+        }
     }
 
     activeDetailTask?.let { taskItem ->
@@ -231,6 +281,7 @@ internal fun PlayTabContent(
     isMultiSelectMode: Boolean,
     selectedItemIds: Set<Int>,
     convertingItemId: Int?,
+    isRestoring: Boolean = false,
     onDownloadingItemClick: (DownloadingUiItem) -> Unit,
     onFilterSelected: (LibraryMediaFilter) -> Unit,
     onToggleSearch: () -> Unit,
@@ -240,6 +291,7 @@ internal fun PlayTabContent(
     onToggleSelectAll: () -> Unit,
     onToggleItemSelection: (PlayLibraryItem) -> Unit,
     onDeleteSelected: () -> Unit,
+    onRestoreFolderClick: () -> Unit = {},
     onLibraryItemClick: (PlayLibraryItem) -> Unit,
     onLibraryItemMoreClick: (PlayLibraryItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -252,7 +304,7 @@ internal fun PlayTabContent(
                 .statusBarsPadding()
                 .padding(top = 12.dp)
     ) {
-        if (convertingItemId != null) {
+        if (convertingItemId != null || isRestoring) {
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
@@ -268,7 +320,11 @@ internal fun PlayTabContent(
                     strokeCap = StrokeCap.Round,
                 )
                 Text(
-                    text = stringResource(R.string.play_action_converting_audio),
+                    text =
+                        stringResource(
+                            if (convertingItemId != null) R.string.play_action_converting_audio
+                            else R.string.play_restore_scanning
+                        ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -323,6 +379,7 @@ internal fun PlayTabContent(
                         isSearchExpanded = isSearchExpanded,
                         canTrash = totalLibraryCount > 0,
                         onFilterSelected = onFilterSelected,
+                        onRestoreFolderClick = onRestoreFolderClick,
                         onEnterMultiSelect = onEnterMultiSelect,
                         onToggleSearch = onToggleSearch,
                     )
@@ -356,7 +413,9 @@ internal fun PlayTabContent(
                         LibraryEmptyState(
                             isFilteredOrSearching =
                                 activeFilter != LibraryMediaFilter.All ||
-                                    (isSearchExpanded && searchQuery.isNotBlank())
+                                    (isSearchExpanded && searchQuery.isNotBlank()),
+                            isRestoring = isRestoring,
+                            onRestoreFolderClick = onRestoreFolderClick,
                         )
                     }
                 }
@@ -511,6 +570,7 @@ private fun DownloadedSectionHeader(
     isSearchExpanded: Boolean,
     canTrash: Boolean,
     onFilterSelected: (LibraryMediaFilter) -> Unit,
+    onRestoreFolderClick: () -> Unit,
     onEnterMultiSelect: () -> Unit,
     onToggleSearch: () -> Unit,
 ) {
@@ -528,6 +588,17 @@ private fun DownloadedSectionHeader(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
+
+        IconButton(
+            onClick = onRestoreFolderClick,
+            modifier = Modifier.size(48.dp).testTag("play_restore_folder_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.FolderOpen,
+                contentDescription = stringResource(R.string.play_restore_folder_cd),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
 
         Box {
             IconButton(
@@ -955,7 +1026,11 @@ private fun MiddleEllipsisTaggedTitle(
 }
 
 @Composable
-private fun LibraryEmptyState(isFilteredOrSearching: Boolean) {
+private fun LibraryEmptyState(
+    isFilteredOrSearching: Boolean,
+    isRestoring: Boolean = false,
+    onRestoreFolderClick: () -> Unit = {},
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -988,6 +1063,31 @@ private fun LibraryEmptyState(isFilteredOrSearching: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (!isFilteredOrSearching) {
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onRestoreFolderClick,
+                enabled = !isRestoring,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.betterTubeColors.accent
+                    ),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("play_empty_restore_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.play_restore_folder_cta),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+        }
     }
 }
 

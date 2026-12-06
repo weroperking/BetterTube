@@ -84,6 +84,7 @@ import com.bettertube.app.util.BrokenSiteReportUtil
 import com.bettertube.app.util.GalleryMediaItem
 import com.bettertube.app.util.NetworkUtil
 import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.resolveBestThumbnailUrl
 import com.bettertube.app.util.toFileSizeText
 
 @Composable
@@ -618,30 +619,59 @@ private fun QuickQualitySheetContent(
     Column(
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-            Text(
-                text = stringResource(R.string.quality_sheet_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+        val previewThumbnail = remember(info) { info?.resolveBestThumbnailUrl()?.takeIf { it.isNotBlank() } }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (previewThumbnail != null) {
+                Box(
+                    modifier =
+                        Modifier.size(width = 88.dp, height = 56.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model =
+                            ImageRequest.Builder(LocalContext.current)
+                                .data(previewThumbnail)
+                                .crossfade(true)
+                                .build(),
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().testTag("quality_sheet_thumbnail"),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.betterTubeColors.accent,
-                    maxLines = 1,
+                    text = stringResource(R.string.quality_sheet_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.betterTubeColors.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+        }
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             if (hasPartialFormatWarning) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(

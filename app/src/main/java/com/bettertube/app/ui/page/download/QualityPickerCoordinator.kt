@@ -17,8 +17,9 @@ import com.bettertube.app.util.PlaylistEntry
 import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.YoutubeDLInfo
+import com.bettertube.app.util.normalizeThumbnailUrl
+import com.bettertube.app.util.resolveBestThumbnailUrl
 import com.bettertube.app.util.toDurationText
-import com.bettertube.app.util.toHttpsUrl
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -858,9 +859,9 @@ class QualityPickerCoordinator(
 
     private fun resolveEntryThumbnailUrl(entry: PlaylistEntry, isYouTubePlaylist: Boolean): String? {
         val fromList =
-            entry.thumbnails?.lastOrNull()?.url?.toHttpsUrl()?.takeIf { it.isNotBlank() }
+            entry.thumbnails?.lastOrNull()?.url?.let(::normalizeThumbnailUrl)?.takeIf { it.isNotBlank() }
         if (fromList != null) return fromList
-        val directThumb = entry.thumbnail?.toHttpsUrl()?.takeIf { it.isNotBlank() }
+        val directThumb = normalizeThumbnailUrl(entry.thumbnail).takeIf { it.isNotBlank() }
         if (directThumb != null) return directThumb
         val entryId = entry.id?.trim()?.takeIf { it.length == 11 } ?: return null
         val isYouTubeEntry =

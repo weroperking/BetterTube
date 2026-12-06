@@ -27,8 +27,14 @@ permissions:
   contents: write
 
 jobs:
+  engine-ci:
+    name: Engine Integration CI Gate
+    uses: ./.github/workflows/engine-ci.yml
+    secrets: inherit
+
   build:
     name: Build release artifacts
+    needs: engine-ci
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -237,7 +243,7 @@ jobs:
 
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [engine-ci, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:

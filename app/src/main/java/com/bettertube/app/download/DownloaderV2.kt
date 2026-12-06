@@ -577,6 +577,73 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         if (throwable is CancellationException) {
                             return@onFailure
                         }
+                        val fallbackInfo = info
+                        if (!spec.isImageOrGif && fallbackInfo != null) {
+                            Log.w(TAG, "Direct stream failed (${throwable.message}); falling back to yt-dlp", throwable)
+                            DownloadUtil.downloadVideo(
+                                videoInfo = fallbackInfo,
+                                taskId = id,
+                                downloadPreferences = preferences,
+                                progressCallback = { progressPercentage, _, text ->
+                                    val progress = progressPercentage / 100f
+                                    when (val preState = downloadState) {
+                                        is Running -> {
+                                            downloadState =
+                                                preState.copy(progress = progress, progressText = text)
+                                            NotificationUtil.notifyProgress(
+                                                notificationId = notificationId,
+                                                progress = progressPercentage.toInt(),
+                                                text = text,
+                                                title = viewState.title,
+                                                taskId = id,
+                                            )
+                                        }
+                                        else -> Unit
+                                    }
+                                },
+                            ).onSuccess { pathList ->
+                                downloadState = Completed(pathList.firstOrNull())
+                                val text =
+                                    appContext.getString(
+                                        if (pathList.isEmpty()) R.string.status_completed
+                                        else R.string.download_finish_notification
+                                    )
+                                val thumbnailBitmap = loadNotificationThumbnail(viewState.thumbnailUrl)
+                                FileUtil.createIntentForOpeningFile(pathList.firstOrNull()).run {
+                                    NotificationUtil.finishNotification(
+                                        notificationId = notificationId,
+                                        title = viewState.title,
+                                        text = text,
+                                        intent =
+                                            if (this != null)
+                                                PendingIntent.getActivity(
+                                                    appContext,
+                                                    notificationId,
+                                                    this,
+                                                    PendingIntent.FLAG_UPDATE_CURRENT or
+                                                        PendingIntent.FLAG_IMMUTABLE,
+                                                )
+                                            else null,
+                                        largeIcon = thumbnailBitmap,
+                                    )
+                                }
+                                return@launch
+                            }.onFailure { fallbackErr ->
+                                downloadState = Error(throwable = fallbackErr, action = Download)
+                                val host = BrokenSiteReportUtil.extractHostOnly(url)
+                                NotificationUtil.notifyError(
+                                    title = viewState.title,
+                                    textId = R.string.download_error_msg,
+                                    notificationId = notificationId,
+                                    report =
+                                        BrokenSiteReportUtil.sanitizeErrorExcerpt(
+                                            fallbackErr.message ?: fallbackErr.toString(),
+                                            host,
+                                        ),
+                                )
+                                return@launch
+                            }
+                        }
                         downloadState = Error(throwable = throwable, action = Download)
                         val host = BrokenSiteReportUtil.extractHostOnly(url)
                         NotificationUtil.notifyError(

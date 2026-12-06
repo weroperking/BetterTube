@@ -45,6 +45,10 @@ object DatabaseUtil {
     suspend fun getExpiredTrashedItems(cutoffMillis: Long): List<DownloadedVideoInfo> =
         dao.getExpiredTrashedItems(cutoffMillis)
 
+    suspend fun getAllDownloadRecords(): List<DownloadedVideoInfo> = dao.getDownloadHistory()
+
+    suspend fun getAllDownloadRecords(): List<DownloadedVideoInfo> = dao.getDownloadHistory()
+
     private suspend fun getDownloadHistory() = dao.getDownloadHistory()
 
     suspend fun updateInfo(info: DownloadedVideoInfo) = dao.updateInfo(info)

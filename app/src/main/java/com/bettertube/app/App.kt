@@ -31,6 +31,7 @@ import com.bettertube.app.ui.page.tools.VaultViewModel
 import com.bettertube.app.ui.page.videolist.VideoListViewModel
 import com.bettertube.app.util.COOKIES
 import com.bettertube.app.util.MediaLibraryActions
+import com.bettertube.app.util.MediaLibraryRestoreUtil
 import com.bettertube.app.work.TrashCleanupWorker
 import com.bettertube.app.util.AUDIO_DIRECTORY
 import com.bettertube.app.util.COMMAND_DIRECTORY
@@ -148,6 +149,7 @@ class App : Application() {
             }
             runCatching { UpdateUtil.deleteOutdatedApk() }
             runCatching { MediaLibraryActions.purgeExpiredTrash(this@App) }
+            runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(this@App) }
             UpdateUtil.maybeAutoUpdateYtDlp(this@App)
             UpdateUtil.maybeNotifyNewTools(this@App)
         }

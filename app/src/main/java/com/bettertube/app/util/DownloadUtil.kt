@@ -810,7 +810,7 @@ object DownloadUtil {
             videoTitle = sanitizeDownloadTitle(title, extractorKey, this.id),
             videoAuthor = uploader ?: channel ?: uploaderId.toString(),
             videoUrl = webpageUrl ?: originalUrl.toString(),
-            thumbnailUrl = thumbnail.toHttpsUrl(),
+            thumbnailUrl = resolveBestThumbnailUrl(),
             videoPath = videoPath,
             extractor = extractorKey,
             durationSeconds = (duration ?: 0.0).roundToInt().coerceAtLeast(0),
@@ -902,6 +902,9 @@ object DownloadUtil {
                         }
                     }
 
+                    addOption("--socket-timeout", "15")
+                    addOption("--retries", "3")
+                    addOption("--fragment-retries", "5")
                     if (rateLimit && maxDownloadRate.isNumberInRange(1, 1000000)) {
                         addOption("-r", "${maxDownloadRate}K")
                     }
@@ -915,7 +918,12 @@ object DownloadUtil {
                         addOption("--no-playlist")
                     }
 
-                    if (aria2c) {
+                    val hlsOrTwitch = isHlsOrTwitchDownload(url, videoInfo)
+                    if (hlsOrTwitch) {
+                        addOption("--downloader", "m3u8:native")
+                        addOption("--hls-prefer-native")
+                        addOption("--concurrent-fragments", maxOf(concurrentFragments, 4))
+                    } else if (aria2c) {
                         enableAria2c()
                     } else if (concurrentFragments > 1) {
                         addOption("--concurrent-fragments", concurrentFragments)
@@ -997,11 +1005,22 @@ object DownloadUtil {
                     for (s in request.buildCommand()) Log.d(TAG, s)
                 }
                 .runCatching {
+                    var lastKnownPercent = -1f
                     YoutubeDL.getInstance()
                         .execute(
                             request = this,
                             processId = taskId,
                             callback = { progress, etaInSeconds, line ->
+                                val computedPercent =
+                                    parseDownloadProgressPercent(
+                                        rawProgress = progress,
+                                        line = line,
+                                        durationSeconds = videoInfo.duration,
+                                        lastKnownPercent = lastKnownPercent,
+                                    )
+                                if (computedPercent >= 0f) {
+                                    lastKnownPercent = computedPercent
+                                }
                                 val sanitizedLine =
                                     if (
                                         line.startsWith("WARNING:", ignoreCase = true) ||
@@ -1012,7 +1031,7 @@ object DownloadUtil {
                                     } else {
                                         line
                                     }
-                                progressCallback?.invoke(progress, etaInSeconds, sanitizedLine)
+                                progressCallback?.invoke(computedPercent, etaInSeconds, sanitizedLine)
                             },
                         )
                 }
@@ -1743,26 +1762,83 @@ object DownloadUtil {
     ): String? {
         if (!FastMediaExtractor.isLikelyYouTubeUrl(url)) return null
         val args = mutableListOf<String>()
-        val isShorts = url.contains("/shorts/", ignoreCase = true)
         val syncId = YOUTUBE_DATA_SYNC_ID.getString("").trim()
         val isSignedIn =
             YOUTUBE_SIGNED_IN.getBoolean(false) &&
                 syncId.isNotEmpty() &&
                 runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
-        if (isShorts) {
-            args.add("player_client=android_vr,web")
-        } else if (!isSignedIn) {
-            // Try android_vr first for direct streams, then JS-enabled web clients via QuickJS + EJS
-            args.add("player_client=android_vr,web_safari,web")
+        if (!isSignedIn) {
+            // Drop android_vr (requires GVS PO token and breaks YT Music/HTTPS streams);
+            // use web_safari,web powered by QuickJS + EJS remote components.
+            args.add("player_client=web_safari,web")
         }
         if (isSignedIn) {
             args.add("data_sync_id=$syncId")
         }
-        if (skipTranslatedSubs && forInfoFetch) {
-            args.add("skip=translated_subs")
-        } else if (skipTranslatedSubs) {
+        if (skipTranslatedSubs) {
             args.add("skip=translated_subs")
         }
         return args.takeIf { it.isNotEmpty() }?.joinToString(";")?.let { "youtube:$it" }
     }
+
+    internal fun isHlsOrTwitchDownload(url: String, videoInfo: VideoInfo): Boolean {
+        val lowerUrl = url.lowercase(Locale.US)
+        val webpageLower = videoInfo.webpageUrl.orEmpty().lowercase(Locale.US)
+        val extractorLower = videoInfo.extractorKey.lowercase(Locale.US)
+        if (lowerUrl.contains("twitch.tv") ||
+            webpageLower.contains("twitch.tv") ||
+            extractorLower.startsWith("twitch")
+        ) {
+            return true
+        }
+        if (videoInfo.protocol?.contains("m3u8", ignoreCase = true) == true ||
+            videoInfo.protocol?.contains("hls", ignoreCase = true) == true
+        ) {
+            return true
+        }
+        return videoInfo.requestedFormats.orEmpty().any { it.isHlsStream() } ||
+            videoInfo.formats.orEmpty().all { it.isHlsStream() }
+    }
+
+    internal fun parseDownloadProgressPercent(
+        rawProgress: Float,
+        line: String,
+        durationSeconds: Double?,
+        lastKnownPercent: Float,
+    ): Float {
+        if (rawProgress >= 0f) {
+            return maxOf(lastKnownPercent, rawProgress.coerceIn(0f, 100f))
+        }
+        if (line.isNotBlank()) {
+            FRAG_PROGRESS_REGEX.find(line)?.let { m ->
+                val cur = m.groupValues[1].toFloatOrNull()
+                val total = m.groupValues[2].toFloatOrNull()
+                if (cur != null && total != null && total > 0f) {
+                    val pct = (cur / total * 100f).coerceIn(0f, 99.5f)
+                    return maxOf(lastKnownPercent, pct)
+                }
+            }
+            YTDLP_PERCENT_REGEX.find(line)?.let { m ->
+                val pct = m.groupValues[1].toFloatOrNull()
+                if (pct != null) {
+                    return maxOf(lastKnownPercent, pct.coerceIn(0f, 100f))
+                }
+            }
+            if (durationSeconds != null && durationSeconds > 0.0) {
+                FFMPEG_TIME_REGEX.find(line)?.let { m ->
+                    val h = m.groupValues[1].toDoubleOrNull() ?: 0.0
+                    val min = m.groupValues[2].toDoubleOrNull() ?: 0.0
+                    val sec = m.groupValues[3].toDoubleOrNull() ?: 0.0
+                    val elapsed = h * 3600.0 + min * 60.0 + sec
+                    val pct = ((elapsed / durationSeconds) * 100.0).toFloat().coerceIn(0f, 99.5f)
+                    return maxOf(lastKnownPercent, pct)
+                }
+            }
+        }
+        return lastKnownPercent
+    }
+
+    private val FRAG_PROGRESS_REGEX = Regex("""\(frag\s+(\d+)\s*/\s*(\d+)\)""", RegexOption.IGNORE_CASE)
+    private val YTDLP_PERCENT_REGEX = Regex("""\[download\]\s+(\d+(?:\.\d+)?)%""", RegexOption.IGNORE_CASE)
+    private val FFMPEG_TIME_REGEX = Regex("""time=(\d+):(\d+):(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
 }

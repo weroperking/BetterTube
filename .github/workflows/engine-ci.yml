@@ -1,0 +1,93 @@
+name: Engine Integration CI
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-extractor-tests:
+    name: Unit & Extractor Contract Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-test-${{ hashFiles('**/*.gradle.kts', '**/libs.versions.toml', '**/gradle.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-test-
+
+      - name: Prepare env file (Secrets Gradle Plugin)
+        run: |
+          if [ ! -f .env ]; then
+            cp .env.example .env 2>/dev/null || : > .env
+          fi
+
+      - name: Validate matrix completeness & run unit tests
+        run: |
+          python3 .github/ci/run_engine_matrix.py --validate-only
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon
+
+  live-platform-matrix:
+    name: Live 46-URL / 17-Platform Matrix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Deno JS runtime (EJS)
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install --upgrade pip
+          python3 -m pip install --pre "yt-dlp[default,curl-cffi]"
+
+      - name: Validate matrix schema and run full 46-URL matrix
+        env:
+          TEST_COOKIES_B64: ${{ secrets.TEST_COOKIES_B64 }}
+        run: |
+          python3 .github/ci/run_engine_matrix.py \
+            --matrix .github/ci/engine-test-matrix.json \
+            --output-dir ci-engine-artifacts \
+            --summary-md ci-engine-artifacts/summary.md \
+            --json-report ci-engine-artifacts/report.json
+
+      - name: Upload Engine CI diagnostics & summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-ci-report
+          path: |
+            ci-engine-artifacts/summary.md
+            ci-engine-artifacts/report.json
+          retention-days: 14
