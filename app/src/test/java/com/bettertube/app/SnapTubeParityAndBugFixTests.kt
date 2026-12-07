@@ -286,4 +286,64 @@ class SnapTubeParityAndBugFixTests {
         assertEquals("Funny Cat", fbInfo.title)
         assertEquals("https://video.xx.fbcdn.net/v/t42.1790-2/hd.mp4?token=abc", fbInfo.formats?.firstOrNull()?.url)
     }
+
+    @Test
+    fun testFastSocialExtractors_facebookRelayStoryScopedGalleryAndSuggestedVideoIsolation() {
+        val relayMultiImageHtml =
+            """
+            <html><head><meta property="og:title" content="City Album | Facebook"></head><body>
+            <script type="application/json">{
+              "require": [[
+                "RelayPrefetchedStreamCache", "next", [], [
+                  "adp_CometSinglePostDialogContentQueryRelayPreloader",
+                  {
+                    "__bbox": {
+                      "result": {
+                        "data": {
+                          "story": {
+                            "post_id": "1504239948477950",
+                            "message": {"text": "Sunset views across the city"},
+                            "attachments": [{
+                              "styles": {
+                                "attachment": {
+                                  "all_subattachments": {
+                                    "nodes": [
+                                      {"media": {"__typename": "Photo", "viewer_image": {"uri": "https:\/\/scontent.xx.fbcdn.net\/v\/t39.30808-6\/img1.png"}}},
+                                      {"media": {"__typename": "Photo", "viewer_image": {"uri": "https:\/\/scontent.xx.fbcdn.net\/v\/t39.30808-6\/img2.jpg"}}}
+                                    ]
+                                  }
+                                }
+                              }
+                            }]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              ]]
+            }</script>
+            <script type="application/json">{
+              "suggested_feed_story": {
+                "post_id": "999999999999",
+                "attachments": [{"media": {"browser_native_hd_url": "https:\/\/video.xx.fbcdn.net\/unrelated_suggested.mp4"}}]
+              }
+            }</script>
+            </body></html>
+            """.trimIndent()
+
+        val res =
+            FastSocialExtractors.extractFacebookFromHtml(
+                html = relayMultiImageHtml,
+                sourceUrl = "https://www.facebook.com/100066758767172/posts/1504239948477950/",
+                userAgent = "Mozilla/5.0",
+                cookieHeader = "",
+            )
+        assertTrue(res is FastExtractResult.Gallery)
+        val gallery = (res as FastExtractResult.Gallery).gallery
+        assertEquals("Sunset views across the city", gallery.title)
+        assertEquals(2, gallery.items.size)
+        assertEquals("https://scontent.xx.fbcdn.net/v/t39.30808-6/img1.png", gallery.items[0].mediaUrl)
+        assertEquals("https://scontent.xx.fbcdn.net/v/t39.30808-6/img2.jpg", gallery.items[1].mediaUrl)
+    }
 }

@@ -2990,6 +2990,7 @@ object FastMediaExtractor {
         userAgent: String,
         cookieHeader: String = "",
         referer: String = "",
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Pair<String, String>? =
         runCatching {
             val req =
@@ -3002,6 +3003,7 @@ object FastMediaExtractor {
                     .apply {
                         if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader)
                         if (referer.isNotBlank()) header("Referer", referer)
+                        extraHeaders.forEach { (k, v) -> header(k, v) }
                     }
                     .build()
             httpClient.newCall(req).execute().use { resp ->
@@ -3136,6 +3138,7 @@ object FastMediaExtractor {
         userAgent: String,
         maxHops: Int = 5,
         stopIfPathContains: List<String> = emptyList(),
+        extraHeaders: Map<String, String> = emptyMap(),
     ): String {
         var current = startUrl
         for (hop in 0 until maxHops) {
@@ -3145,6 +3148,9 @@ object FastMediaExtractor {
                     .get()
                     .header("User-Agent", userAgent)
                     .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                    .apply {
+                        extraHeaders.forEach { (k, v) -> header(k, v) }
+                    }
                     .build()
             val location =
                 runCatching {

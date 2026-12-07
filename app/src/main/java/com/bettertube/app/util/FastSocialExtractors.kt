@@ -1,6 +1,12 @@
 package com.bettertube.app.util
 
 import java.util.Locale
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -10,6 +16,10 @@ import org.json.JSONObject
  * Instagram mobile `?__a=1&__d=dis` API, and deep Pinterest video/carousel detection.
  */
 internal object FastSocialExtractors {
+    private val relayJson = Json { ignoreUnknownKeys = true; isLenient = true }
+    private fun JsonElement?.asObj(): JsonObject? = this as? JsonObject
+    private fun JsonElement?.asArr(): JsonArray? = this as? JsonArray
+    private fun JsonElement?.asStr(): String? = (this as? JsonPrimitive)?.contentOrNull
 
     private const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -17,6 +27,14 @@ internal object FastSocialExtractors {
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     private const val MOBILE_SAFARI_UA =
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+
+    private val FACEBOOK_NAV_HEADERS =
+        mapOf(
+            "Sec-Fetch-Dest" to "document",
+            "Sec-Fetch-Mode" to "navigate",
+            "Sec-Fetch-Site" to "none",
+            "Sec-Fetch-User" to "?1",
+        )
 
     suspend fun extractFacebookFast(
         url: String,
@@ -29,41 +47,42 @@ internal object FastSocialExtractors {
             ) {
                 FastMediaExtractor.resolveRedirectChainSafely(
                     startUrl = url,
-                    userAgent = MOBILE_CHROME_UA,
-                    stopIfPathContains = listOf("/watch", "/reel", "/videos", "/posts", "/photo"),
+                    userAgent = DESKTOP_UA,
+                    stopIfPathContains = listOf("/watch", "/reel", "/videos", "/posts", "/permalink", "/photo"),
+                    extraHeaders = FACEBOOK_NAV_HEADERS,
                 )
             } else {
                 url
             }
 
         val cleanUrl = resolvedUrl.trim()
-        val mobileUrl = toFacebookSubdomain(cleanUrl, "m.facebook.com")
         val wwwUrl = toFacebookSubdomain(cleanUrl, "www.facebook.com")
+        val mobileUrl = toFacebookSubdomain(cleanUrl, "m.facebook.com")
 
-        val fastOkHttpResult =
-            FastMediaExtractor.raceFirstNonNull(
-                {
-                    val (finalUrl, html) =
-                        FastMediaExtractor.fetchTextWithFinalUrl(
-                            mobileUrl,
-                            MOBILE_CHROME_UA,
-                            cookieHeader,
-                            "https://m.facebook.com/",
-                        ) ?: return@raceFirstNonNull null
-                    extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
-                },
-                {
-                    val (finalUrl, html) =
-                        FastMediaExtractor.fetchTextWithFinalUrl(
-                            wwwUrl,
-                            DESKTOP_UA,
-                            cookieHeader,
-                            "https://www.facebook.com/",
-                        ) ?: return@raceFirstNonNull null
-                    extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, DESKTOP_UA, cookieHeader)
-                },
-            )
-        if (fastOkHttpResult != null) return fastOkHttpResult
+        // Prefer www.facebook.com first because it serves complete Relay JSON (all_subattachments/photo_image/video)
+        val wwwResult =
+            FastMediaExtractor.fetchTextWithFinalUrl(
+                wwwUrl,
+                DESKTOP_UA,
+                cookieHeader,
+                "https://www.facebook.com/",
+                extraHeaders = FACEBOOK_NAV_HEADERS,
+            )?.let { (finalUrl, html) ->
+                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, DESKTOP_UA, cookieHeader)
+            }
+        if (wwwResult != null) return wwwResult
+
+        val mobileResult =
+            FastMediaExtractor.fetchTextWithFinalUrl(
+                mobileUrl,
+                MOBILE_CHROME_UA,
+                cookieHeader,
+                "https://m.facebook.com/",
+                extraHeaders = FACEBOOK_NAV_HEADERS,
+            )?.let { (finalUrl, html) ->
+                extractFacebookFromHtml(html, finalUrl.ifBlank { cleanUrl }, MOBILE_CHROME_UA, cookieHeader)
+            }
+        if (mobileResult != null) return mobileResult
 
         // Fallback to Chromium WebView: real Chrome TLS + JS Relay hydration + WebView login cookies
         val captured = HeadlessWebViewExtractor.loadAndCapture(wwwUrl) ?: return null
@@ -185,7 +204,88 @@ internal object FastSocialExtractors {
                 .take(100)
                 .ifBlank { "Facebook Media" }
 
-        // 1. Check embedded HD / SD MP4 stream URLs in script JSON or HTML video tags
+        // 1. Check Relay <script type="application/json"> story payload scoped to target post/reel ID first
+        val relayStory = extractFacebookRelayStoryMedia(html, cleanSourceUrl)
+        val thumb =
+            FastMediaExtractor.extractMetaContent(html, "og:image")
+                ?.takeIf { it.startsWith("http") }
+
+        if (relayStory != null) {
+            val relayTitle = relayStory.title?.takeIf { it.isNotBlank() } ?: title
+            if (relayStory.videos.isNotEmpty()) {
+                val bestVideo = relayStory.videos.first()
+                val altVideo = relayStory.videos.drop(1).firstOrNull { it != bestVideo }
+                val formats = buildList {
+                    add(
+                        Format(
+                            formatId = "hd",
+                            formatNote = "HD",
+                            ext = "mp4",
+                            url = bestVideo,
+                            height = 720.0,
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                        )
+                    )
+                    if (altVideo != null) {
+                        add(
+                            Format(
+                                formatId = "sd",
+                                formatNote = "SD",
+                                ext = "mp4",
+                                url = altVideo,
+                                height = 360.0,
+                                vcodec = "avc1",
+                                acodec = "mp4a",
+                            )
+                        )
+                    }
+                }
+                return FastExtractResult.SingleInfo(
+                    VideoInfo(
+                        id = cleanSourceUrl.hashCode().toUInt().toString(16),
+                        title = relayTitle,
+                        uploader = "Facebook",
+                        thumbnail = thumb,
+                        originalUrl = cleanSourceUrl,
+                        webpageUrl = cleanSourceUrl,
+                        extractor = "facebook",
+                        extractorKey = "Facebook",
+                        ext = "mp4",
+                        vcodec = "avc1",
+                        acodec = "mp4a",
+                        formats = formats,
+                    )
+                )
+            }
+            if (relayStory.images.isNotEmpty()) {
+                val items =
+                    relayStory.images.take(30).mapIndexed { idx, imgUrl ->
+                        val ext = FastMediaExtractor.guessImageExtFromUrl(imgUrl, fallback = "jpg")
+                        GalleryMediaItem(
+                            id = idx.toString(),
+                            mediaUrl = imgUrl,
+                            thumbnailUrl = imgUrl,
+                            fileExtension = ext,
+                            isGif = ext == "gif",
+                            refererUrl = cleanSourceUrl,
+                            cookieHeader = cookieHeader,
+                            userAgent = userAgent,
+                        )
+                    }
+                return FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = cleanSourceUrl,
+                        title = relayTitle,
+                        author = "Facebook",
+                        extractorKey = "Facebook",
+                        items = items,
+                    )
+                )
+            }
+        }
+
+        // 2. Check embedded HD / SD MP4 stream URLs in script JSON or HTML video tags
         val hdUrl =
             findFacebookJsonVideoUrl(html, listOf("browser_native_hd_url", "playable_url_quality_hd", "hd_src_no_ratelimit", "hd_src"))
         val sdUrl =
@@ -207,9 +307,6 @@ internal object FastSocialExtractors {
 
         val validHd = hdUrl?.takeIf { it.startsWith("http") }
         val validSd = sdUrl?.takeIf { it.startsWith("http") && it != validHd }
-        val thumb =
-            FastMediaExtractor.extractMetaContent(html, "og:image")
-                ?.takeIf { it.startsWith("http") }
 
         if (validHd != null || validSd != null) {
             val formats = buildList {
@@ -297,6 +394,126 @@ internal object FastSocialExtractors {
                 extractorKey = "Facebook",
                 items = items,
             )
+        )
+    }
+
+    private data class FacebookRelayStoryMedia(
+        val title: String?,
+        val videos: List<String>,
+        val images: List<String>,
+    )
+
+    private fun extractFacebookTargetId(sourceUrl: String): String? =
+        Regex("""/(?:permalink|posts|videos|reel|reels)/(\d+)""").find(sourceUrl)?.groupValues?.getOrNull(1)
+            ?: Regex("""[?&](?:story_fbid|v|fbid)=(\d+)""").find(sourceUrl)?.groupValues?.getOrNull(1)
+
+    private fun extractFacebookRelayStoryMedia(html: String, sourceUrl: String): FacebookRelayStoryMedia? {
+        val targetId = extractFacebookTargetId(sourceUrl)
+        val scriptRegex =
+            Regex(
+                """<script[^>]*type=["']application/json["'][^>]*>(.*?)</script>""",
+                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+            )
+
+        val videos = LinkedHashSet<String>()
+        val images = LinkedHashSet<String>()
+        var storyTitle: String? = null
+
+        fun addUrl(target: LinkedHashSet<String>, raw: String?) {
+            val clean = raw?.let { FastMediaExtractor.unescapeJsonUrl(it) }?.trim() ?: return
+            if (clean.startsWith("http")) target.add(clean)
+        }
+
+        fun collectMediaNode(media: JsonObject?) {
+            if (media == null) return
+            for (key in listOf("browser_native_hd_url", "playable_url_quality_hd", "browser_native_sd_url", "playable_url")) {
+                addUrl(videos, media[key].asStr())
+            }
+            media["videoDeliveryLegacyFields"].asObj()?.let { vdl ->
+                for (key in listOf("browser_native_hd_url", "browser_native_sd_url")) {
+                    addUrl(videos, vdl[key].asStr())
+                }
+            }
+            for (imgKey in listOf("viewer_image", "photo_image", "image")) {
+                val uri = media[imgKey].asObj()?.get("uri").asStr().orEmpty()
+                if (uri.startsWith("http") && !isFacebookStaticOrTinyImage(uri)) {
+                    addUrl(images, uri)
+                    break
+                }
+            }
+        }
+
+        fun walkJson(node: JsonElement?) {
+            when (node) {
+                is JsonObject -> {
+                    val postId = node["post_id"].asStr().orEmpty()
+                    val nodeId = node["id"].asStr().orEmpty()
+                    val attachments = node["attachments"].asArr()
+                    val matchesTarget =
+                        targetId == null ||
+                            postId == targetId ||
+                            nodeId == targetId
+                    if (attachments != null && attachments.isNotEmpty() && matchesTarget) {
+                        if (storyTitle.isNullOrBlank()) {
+                            storyTitle =
+                                node["message"]
+                                    .asObj()
+                                    ?.get("text")
+                                    .asStr()
+                                    ?.trim()
+                                    ?.take(100)
+                                    ?.takeIf { it.isNotBlank() }
+                        }
+                        for (el in attachments) {
+                            val att = el.asObj() ?: continue
+                            val styleAtt = att["styles"].asObj()?.get("attachment").asObj()
+                            val subNodes =
+                                styleAtt?.get("all_subattachments").asObj()?.get("nodes").asArr()
+                                    ?: att["all_subattachments"].asObj()?.get("nodes").asArr()
+                            if (subNodes != null) {
+                                for (subEl in subNodes) {
+                                    val sn = subEl.asObj() ?: continue
+                                    collectMediaNode(sn["media"].asObj())
+                                }
+                            }
+                            collectMediaNode(styleAtt?.get("media").asObj())
+                            collectMediaNode(att["media"].asObj())
+                        }
+                    } else if (targetId != null && (nodeId == targetId || node["video_id"].asStr() == targetId)) {
+                        collectMediaNode(node)
+                    }
+                    node.values.forEach { walkJson(it) }
+                }
+                is JsonArray -> {
+                    node.forEach { walkJson(it) }
+                }
+                else -> Unit
+            }
+        }
+
+        for (match in scriptRegex.findAll(html)) {
+            val raw = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (raw.isEmpty()) continue
+            if (targetId != null && !raw.contains(targetId)) continue
+            if (!raw.contains("all_subattachments") &&
+                !raw.contains("photo_image") &&
+                !raw.contains("viewer_image") &&
+                !raw.contains("browser_native_")
+            ) {
+                continue
+            }
+            val parsed = runCatching { relayJson.parseToJsonElement(raw) }.getOrNull() ?: continue
+            walkJson(parsed)
+            if (targetId != null && (videos.isNotEmpty() || images.isNotEmpty())) {
+                break
+            }
+        }
+
+        if (videos.isEmpty() && images.isEmpty()) return null
+        return FacebookRelayStoryMedia(
+            title = storyTitle,
+            videos = videos.toList(),
+            images = images.toList(),
         )
     }
 

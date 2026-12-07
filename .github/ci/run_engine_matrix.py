@@ -149,14 +149,37 @@ def classify_failure(stderr: str, default_category: str = "DOWNLOAD_FAILED") -> 
         return "IMPERSONATION_UNAVAILABLE"
     if "http error 403" in lower or "status 403" in lower or "403 forbidden" in lower or "you've been blocked" in lower:
         return "HTTP_403_FORBIDDEN"
+
+    # Strip yt-dlp generic --cookies wiki boilerplate before checking genuine auth gates
+    cleaned = re.sub(
+        r"use --cookies-from-browser or --cookies[^\n]*",
+        "",
+        lower,
+    )
+    cleaned = re.sub(
+        r"see\s+https?://github\.com/yt-dlp/yt-dlp/wiki/[^\s]+(?:\s+for\s+[^\n.]*)?",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(
+        r"check if this post is accessible in your browser without being logged-in\.\s*if it is not[^\n]*",
+        "",
+        cleaned,
+    )
     if (
-        "login" in lower
-        or "log in" in lower
-        or "sign in" in lower
-        or "authentication is required" in lower
-        or "cookies" in lower
-        or "logged-in" in lower
-        or "oauth" in lower
+        "only works when logged-in" in cleaned
+        or "authentication is required" in cleaned
+        or "requires authentication" in cleaned
+        or "login required" in cleaned
+        or "please log in" in cleaned
+        or "redirected to login" in cleaned
+        or "sign in to confirm" in cleaned
+        or "sign in to view" in cleaned
+        or "sign in to watch" in cleaned
+        or "cookies are required" in cleaned
+        or "logged-in only" in cleaned
+        or "private account" in cleaned
+        or "oauth" in cleaned
     ):
         return "AUTH_OR_COOKIES_REQUIRED"
     if "timed out" in lower or "timeout" in lower:
@@ -300,12 +323,20 @@ def http_get_with_url(
             resp.content,
         )
     req = urllib.request.Request(url, headers=req_headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        status = getattr(resp, "status", 200)
-        final_url = resp.geturl()
-        ctype = resp.headers.get("Content-Type", "")
-        data = resp.read()
-        return status, final_url, ctype, data
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = getattr(resp, "status", 200)
+            final_url = resp.geturl()
+            ctype = resp.headers.get("Content-Type", "")
+            data = resp.read()
+            return status, final_url, ctype, data
+    except urllib.error.HTTPError as err:
+        return (
+            err.code,
+            err.geturl() or url,
+            err.headers.get("Content-Type", "") if err.headers else "",
+            err.read() or b"",
+        )
 
 
 def http_get_bytes(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 15) -> tuple[int, str, bytes]:
@@ -398,7 +429,13 @@ def download_media_urls(
         seen.add(clean)
         try:
             st, ctype, blob = http_get_bytes(clean, headers=headers, timeout=timeout)
-            if st == 200 and blob and len(blob) > 256 and "text/html" not in ctype.lower():
+            ctype_lo = ctype.lower()
+            if (
+                st == 200
+                and blob
+                and len(blob) > 256
+                and not any(bad_ct in ctype_lo for bad_ct in ("text/html", "application/json", "text/plain", "application/xml"))
+            ):
                 ext = default_ext
                 if "mp4" in ctype.lower() or ".mp4" in clean.lower():
                     ext = "mp4"
@@ -533,6 +570,175 @@ def try_reddit_fallback(url: str, case_dir: Path) -> tuple[bool, str, str, list[
     except Exception as exc:
         errors.append(f"Reddit fallback exception: {exc}")
         return False, "", "", [], " | ".join(errors)
+
+
+def _is_facebook_static_or_tiny_image(url: str) -> bool:
+    lo = url.lower()
+    return any(
+        bad in lo
+        for bad in (
+            "rsrc.php",
+            "emoji.php",
+            "s50x50",
+            "p50x50",
+            "s40x40",
+            "p40x40",
+            "s32x32",
+            "p32x32",
+            "s60x60",
+            "t39.30808-1",
+            "/images/icons/",
+        )
+    )
+
+
+def try_facebook_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
+    """Mirrors FastSocialExtractors.extractFacebookFast (Sec-Fetch navigate + Relay Story JSON + scontent fallback)."""
+    www_url = re.sub(r"^https?://(?:www|m|mbasic|web|touch)\.facebook\.com", "https://www.facebook.com", url, flags=re.I)
+    candidates = list(dict.fromkeys([www_url, url]))
+    headers = {
+        "User-Agent": DEFAULT_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+    }
+    errors: list[str] = []
+    for target in candidates:
+        try:
+            st, final_url, _, raw = http_get_with_url(target, headers=headers)
+            if st != 200 or not raw:
+                errors.append(f"Facebook {target} -> HTTP {st}")
+                continue
+            page = raw.decode("utf-8", errors="replace")
+            title_m = (
+                re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+                or re.search(r"<title[^>]*>([^<]+)</title>", page, re.I)
+            )
+            title = html_lib.unescape(title_m.group(1)).replace(" | Facebook", "").replace(" - Facebook", "").strip()[:100] if title_m else "Facebook Media"
+
+            id_m = re.search(r"/(?:permalink|posts|videos|reel|reels)/(\d+)", final_url) or re.search(r"[?&](?:story_fbid|v|fbid)=(\d+)", final_url)
+            target_id = id_m.group(1) if id_m else None
+
+            relay_videos: list[str] = []
+            relay_images: list[str] = []
+            relay_title = ""
+
+            def collect_media_node(node: Any) -> None:
+                if not isinstance(node, dict):
+                    return
+                for vk in ("browser_native_hd_url", "playable_url_quality_hd", "browser_native_sd_url", "playable_url"):
+                    u = node.get(vk)
+                    if isinstance(u, str) and u.startswith("http"):
+                        relay_videos.append(unescape_json_url(u))
+                vdl = node.get("videoDeliveryLegacyFields")
+                if isinstance(vdl, dict):
+                    for vk in ("browser_native_hd_url", "browser_native_sd_url"):
+                        u = vdl.get(vk)
+                        if isinstance(u, str) and u.startswith("http"):
+                            relay_videos.append(unescape_json_url(u))
+                for ik in ("viewer_image", "photo_image", "image"):
+                    im = node.get(ik)
+                    if isinstance(im, dict):
+                        u = im.get("uri")
+                        if isinstance(u, str) and u.startswith("http") and not _is_facebook_static_or_tiny_image(u):
+                            relay_images.append(unescape_json_url(u))
+                            break
+
+            def walk_relay(node: Any) -> None:
+                nonlocal relay_title
+                if isinstance(node, dict):
+                    pid = str(node.get("post_id") or "")
+                    nid = str(node.get("id") or "")
+                    att = node.get("attachments")
+                    matches_target = (target_id is None) or (pid == target_id) or (nid == target_id)
+                    if isinstance(att, list) and att and matches_target:
+                        if not relay_title:
+                            msg = ((node.get("message") or {}).get("text") or "").strip()
+                            if msg:
+                                relay_title = msg[:100]
+                        for a in att:
+                            if not isinstance(a, dict):
+                                continue
+                            st_att = (a.get("styles") or {}).get("attachment") or {}
+                            sub_nodes = (
+                                (st_att.get("all_subattachments") or {}).get("nodes")
+                                or (a.get("all_subattachments") or {}).get("nodes")
+                                or []
+                            )
+                            for sn in sub_nodes:
+                                if isinstance(sn, dict):
+                                    collect_media_node(sn.get("media"))
+                            collect_media_node(st_att.get("media"))
+                            collect_media_node(a.get("media"))
+                    elif target_id is not None and (nid == target_id or str(node.get("video_id") or "") == target_id):
+                        collect_media_node(node)
+                    for v in node.values():
+                        walk_relay(v)
+                elif isinstance(node, list):
+                    for it in node:
+                        walk_relay(it)
+
+            for raw_json in re.findall(r'<script[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', page, re.S | re.I):
+                if target_id and target_id not in raw_json:
+                    continue
+                if not any(tok in raw_json for tok in ("all_subattachments", "photo_image", "viewer_image", "browser_native_")):
+                    continue
+                try:
+                    walk_relay(json.loads(raw_json.strip()))
+                except Exception:
+                    continue
+                if target_id and (relay_videos or relay_images):
+                    break
+
+            relay_videos = list(dict.fromkeys(relay_videos))
+            relay_images = list(dict.fromkeys(relay_images))
+            eff_title = relay_title or title
+
+            if relay_videos:
+                dl = download_media_urls(relay_videos, case_dir, "fb_vid", referer=final_url, default_ext="mp4", limit=1, timeout=60)
+                if dl:
+                    return True, eff_title, dl, ""
+            if relay_images:
+                dl = download_media_urls(relay_images, case_dir, "fb_img", referer=final_url, default_ext="jpg")
+                if dl:
+                    return True, eff_title, dl, ""
+
+            # Generic HTML regex fallback (og:video / scontent photos / og:image)
+            og_vid_m = (
+                re.search(r'<meta[^>]+property=["\']og:video(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+                or re.search(r'<video[^>]+src=["\']([^"\']+\.mp4[^"\']*)["\']', page, re.I)
+            )
+            if og_vid_m:
+                v_url = html_lib.unescape(og_vid_m.group(1))
+                dl = download_media_urls([v_url], case_dir, "fb_vid", referer=final_url, default_ext="mp4", limit=1, timeout=60)
+                if dl:
+                    return True, eff_title, dl, ""
+
+            scontent_imgs = []
+            for m in re.findall(r'(?:https?:)?//scontent[^"\'\s\\<>]+(?:\.(?:jpg|jpeg|png|webp)(?:\?[^"\'\s\\<>]*)?)', page, re.I):
+                u = unescape_json_url(m)
+                if u.startswith("//"):
+                    u = "https:" + u
+                if not _is_facebook_static_or_tiny_image(u):
+                    scontent_imgs.append(u)
+            og_img_m = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+            if not scontent_imgs and og_img_m:
+                og_img = html_lib.unescape(og_img_m.group(1))
+                if og_img.startswith("http") and not _is_facebook_static_or_tiny_image(og_img):
+                    scontent_imgs.append(og_img)
+            dl = download_media_urls(scontent_imgs, case_dir, "fb_img", referer=final_url, default_ext="jpg")
+            if dl:
+                return True, eff_title, dl, ""
+            if "/login" in final_url.lower():
+                errors.append("Facebook redirected to login (authentication/cookies required)")
+            else:
+                errors.append(f"Facebook HTML fallback found no downloadable media at {final_url}")
+        except Exception as exc:
+            errors.append(f"Facebook err ({target}): {exc}")
+    return False, "", [], " | ".join(errors) or "Facebook fast extraction failed"
 
 
 def try_tiktok_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
@@ -1117,6 +1323,9 @@ def try_platform_fast_fallback(
     if platform == "Reddit":
         ok, t, th, dl, err = try_reddit_fallback(url, case_dir)
         return ok, t, th, dl, err, "fast-reddit"
+    if platform == "Facebook":
+        ok, t, dl, err = try_facebook_fast(url, case_dir)
+        return ok, t, "", dl, err, "fast-social"
     if platform == "TikTok":
         ok, t, dl, err = try_tiktok_fast(url, case_dir)
         return ok, t, "", dl, err, "fast-tiktok"
@@ -1378,6 +1587,7 @@ def run_single_case(
         files_now, _ = verify_non_empty_files(case_dir)
         # On multi-image posts (e.g. X or IG or Threads), yt-dlp may only get 1 video or 0 images;
         # invoke BetterTube fast fallback if exit != 0 OR fewer than expected_count files obtained.
+        fallback_err_note = ""
         if dl_code != 0 or files_now < expected_count:
             ok, _, _, _, fb_err, tag = try_platform_fast_fallback(
                 platform=platform,
@@ -1393,7 +1603,8 @@ def run_single_case(
                 combined = "\n".join(part for part in (dl_err.strip(), fb_err.strip()) if part)
                 return finalize_failure(combined, "DOWNLOAD_FAILED")
             else:
-                dl_status = "OK"
+                dl_status = "PARTIAL"
+                fallback_err_note = fb_err.strip()
         else:
             dl_status = "OK"
 
@@ -1401,10 +1612,10 @@ def run_single_case(
     files_verified, total_bytes = verify_non_empty_files(case_dir)
     if files_verified < expected_count or total_bytes <= 0:
         verify_status = "FAIL"
-        return finalize_failure(
-            f"Expected >= {expected_count} non-empty file(s), got {files_verified} ({total_bytes} bytes)",
-            "EMPTY_OR_INCOMPLETE_OUTPUT",
-        )
+        msg = f"Expected >= {expected_count} non-empty file(s), got {files_verified} ({total_bytes} bytes)"
+        if not is_playlist and fallback_err_note:
+            msg = f"{msg}\n{fallback_err_note}"
+        return finalize_failure(msg, "EMPTY_OR_INCOMPLETE_OUTPUT")
 
     verify_status = "OK"
     return finish("PASS")

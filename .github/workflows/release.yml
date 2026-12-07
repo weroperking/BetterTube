@@ -12,8 +12,6 @@ on:
         description: "Release version (e.g. 1.0.1). Leave empty to auto-bump the latest tag."
         required: false
         default: ""
-  release:
-    types: [published]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -65,7 +63,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', 'gradlew') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', '**/libs.versions.toml', '**/gradle.properties', 'gradlew') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
 
@@ -95,6 +93,7 @@ jobs:
               -keypass "$KEY_PASSWORD"
           fi
           : "${KEY_ALIAS:=upload}"
+          : "${KEY_PASSWORD:=$STORE_PASSWORD}"
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
@@ -151,7 +150,7 @@ jobs:
           V_MAJ=${V_MAJ:-1}
           V_MIN=${V_MIN:-0}
           V_PAT=${V_PAT:-0}
-          VERSION_CODE=$((V_MAJ * 10000 + V_MIN * 100 + V_PAT))
+          VERSION_CODE=$((10#$V_MAJ * 10000 + 10#$V_MIN * 100 + 10#$V_PAT))
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
