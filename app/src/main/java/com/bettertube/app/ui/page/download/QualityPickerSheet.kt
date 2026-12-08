@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -260,28 +262,50 @@ fun QualityPickerSheet(
 
             is QualitySheetState.Playlist -> {
                 val itemCount = state.selectedCount
+                val showSubs = state.isImportedPlaylist || !state.subtitleCatalog.isEmpty
+                val subHint =
+                    if (state.isImportedPlaylist) {
+                        stringResource(R.string.playlist_subtitles_hint)
+                    } else null
+                val subtitleRes =
+                    if (state.isImportedPlaylist) R.string.playlist_selected_tracks_subtitle
+                    else R.string.playlist_selected_subtitle
                 when (currentStep) {
                     QualitySheetStep.Quick ->
                         QuickQualitySheetContent(
                             title = state.result.title ?: state.url,
-                            subtitle = stringResource(R.string.playlist_selected_subtitle, itemCount),
+                            subtitle = stringResource(subtitleRes, itemCount),
                             info = null,
                             selectedOption = selectedOption,
                             onSelectOption = onSelectOption,
                             onMoreFormatsClick = onOpenMoreFormats,
                             onDownloadClick = startDownloadWithPermissionCheck,
+                            showSubtitlesRow = showSubs,
+                            selectedSubtitlesCount = selectedSubtitleCodes.size,
+                            subtitlesHint = subHint,
+                            onOpenSubtitles = onOpenSubtitles,
                         )
 
-                    QualitySheetStep.MoreFormats,
-                    QualitySheetStep.Subtitles ->
+                    QualitySheetStep.MoreFormats ->
                         MoreFormatsPageContent(
                             info = null,
                             selectedOption = selectedOption,
                             selectedSubtitlesCount = selectedSubtitleCodes.size,
                             onSelectOption = onSelectOption,
-                            onOpenSubtitles = {},
+                            onOpenSubtitles = onOpenSubtitles,
                             onBack = { onNavigateBackInSheet() },
                             onDownloadClick = startDownloadWithPermissionCheck,
+                            showSubtitlesRow = showSubs,
+                            subtitlesHint = subHint,
+                        )
+
+                    QualitySheetStep.Subtitles ->
+                        SubtitlesPickerPageContent(
+                            catalog = state.subtitleCatalog,
+                            selectedCodes = selectedSubtitleCodes,
+                            onToggleLanguage = onToggleSubtitle,
+                            onClearAll = onClearSubtitles,
+                            onBack = { onNavigateBackInSheet() },
                         )
                 }
             }
@@ -612,12 +636,20 @@ private fun QuickQualitySheetContent(
     onSelectOption: (DownloadFormatOption) -> Unit,
     onMoreFormatsClick: () -> Unit,
     onDownloadClick: () -> Unit,
+    showSubtitlesRow: Boolean = false,
+    selectedSubtitlesCount: Int = 0,
+    subtitlesHint: String? = null,
+    onOpenSubtitles: () -> Unit = {},
 ) {
     val quickMusic = FormatCatalog.quickMusicOptions
     val quickVideo = remember(info) { FormatCatalog.quickVideoOptions(info) }
 
     Column(
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)
+        modifier =
+            Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
     ) {
         val previewThumbnail = remember(info) { info?.resolveBestThumbnailUrl()?.takeIf { it.isNotBlank() } }
         Row(
@@ -758,6 +790,15 @@ private fun QuickQualitySheetContent(
                 contentDescription = stringResource(R.string.cd_chevron_right),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
+            )
+        }
+
+        if (showSubtitlesRow) {
+            HorizontalDivider(color = MaterialTheme.betterTubeColors.divider, thickness = 0.5.dp)
+            SubtitlesEntryRow(
+                selectedCount = selectedSubtitlesCount,
+                subtitleHint = subtitlesHint,
+                onClick = onOpenSubtitles,
             )
         }
 

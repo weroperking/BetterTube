@@ -116,6 +116,8 @@ object TaskFactory {
         val uploader: String,
         val thumbnailUrl: String?,
         val watchUrl: String?,
+        val album: String = "",
+        val strictTrackNaming: Boolean = false,
     )
 
     @CheckResult
@@ -130,7 +132,11 @@ object TaskFactory {
             val taskType =
                 if (directUrl != null) Task.TypeInfo.URL else Task.TypeInfo.Playlist(item.playlistIndex)
             val taskPreferences =
-                preferences.copy(downloadPlaylist = directUrl == null)
+                preferences.copy(
+                    downloadPlaylist = directUrl == null,
+                    newTitle = if (item.strictTrackNaming && item.title.isNotBlank()) item.title else preferences.newTitle,
+                    strictTrackNaming = item.strictTrackNaming || preferences.strictTrackNaming,
+                )
             val viewState =
                 Task.ViewState(
                     url = taskUrl,

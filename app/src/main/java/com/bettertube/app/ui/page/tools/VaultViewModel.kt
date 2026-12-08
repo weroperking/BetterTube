@@ -137,7 +137,7 @@ class VaultViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun resetSessionOnEntry() {
+    fun resetSessionOnEntry(initialCategory: MediaItemCategory? = null) {
         VaultSecurityUtil.refresh()
         _enteredPin.value = ""
         _pinError.value = null
@@ -149,6 +149,9 @@ class VaultViewModel(
         _isSearchExpanded.value = false
         _searchQuery.value = ""
         _biometricAutoPromptConsumed.value = false
+        if (initialCategory != null) {
+            _activeCategory.value = initialCategory
+        }
         _stage.value = initialStage()
     }
 

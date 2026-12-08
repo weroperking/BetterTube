@@ -11,11 +11,13 @@ import com.bettertube.app.util.DownloadUtil
 import com.bettertube.app.util.FastExtractResult
 import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.Format
+import com.bettertube.app.util.ImportedPlaylistDocument
 import com.bettertube.app.util.MediaGalleryResult
 import com.bettertube.app.util.MediaMetadataCache
 import com.bettertube.app.util.PlaylistEntry
 import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.YouTubeMusicSyncHelper
 import com.bettertube.app.util.YoutubeDLInfo
 import com.bettertube.app.util.normalizeThumbnailUrl
 import com.bettertube.app.util.resolveBestThumbnailUrl
@@ -37,6 +39,16 @@ data class BrowserHeaderOverrides(
     val userAgent: String = "",
 )
 
+sealed interface PlaylistSyncStatus {
+    data object None : PlaylistSyncStatus
+
+    data object Connecting : PlaylistSyncStatus
+
+    data class Connected(val readyCount: Int) : PlaylistSyncStatus
+
+    data class OfflineFallback(val trackCount: Int) : PlaylistSyncStatus
+}
+
 @Immutable
 data class PlaylistEntryUiItem(
     val playlistIndex: Int,
@@ -47,6 +59,7 @@ data class PlaylistEntryUiItem(
     val thumbnailUrl: String?,
     val watchUrl: String?,
     val uploader: String,
+    val album: String = "",
 )
 
 @Immutable
@@ -58,6 +71,10 @@ data class PlaylistSelectionState(
     val items: List<PlaylistEntryUiItem>,
     val selectedIndexes: Set<Int>,
     val showQualitySheet: Boolean = false,
+    val isImportedPlaylist: Boolean = false,
+    val isMetroListSource: Boolean = false,
+    val syncStatus: PlaylistSyncStatus = PlaylistSyncStatus.None,
+    val subtitleCatalog: SubtitleCatalog = SubtitleCatalog(),
 ) {
     val selectedCount: Int
         get() = selectedIndexes.size
@@ -306,6 +323,116 @@ class QualityPickerCoordinator(
             }
     }
 
+    fun loadImportedPlaylist(document: ImportedPlaylistDocument) {
+        if (document.tracks.isEmpty()) return
+        metadataJob?.cancel()
+        lastPreferAudio = true
+        activeHeaders = BrowserHeaderOverrides()
+        _qualitySheetStep.value = QualitySheetStep.Quick
+        _selectedSubtitleCodes.value = emptySet()
+        _selectedFormat.value = FormatCatalog.defaultOptionFromSettings(null, preferAudio = true)
+        _qualitySheetState.value = QualitySheetState.Hidden
+
+        val mappedItems =
+            document.tracks.mapIndexed { idx, track ->
+                PlaylistEntryUiItem(
+                    playlistIndex = track.index,
+                    displayNumber = idx + 1,
+                    title = track.title,
+                    durationText =
+                        if (track.durationSeconds > 0) track.durationSeconds.toDurationText() else "",
+                    durationSeconds = track.durationSeconds,
+                    thumbnailUrl = track.thumbnailUrl,
+                    watchUrl = track.url,
+                    uploader = track.artist,
+                    album = track.album,
+                )
+            }
+        val initialSelected = mappedItems.mapTo(HashSet(mappedItems.size)) { it.playlistIndex }
+        val syntheticUrl = "metrolist://import/${document.playlistTitle}"
+        val fallbackCatalog = YouTubeMusicSyncHelper.buildFallbackSubtitleCatalog()
+
+        _playlistSelectionState.value =
+            PlaylistSelectionState(
+                playlistUrl = syntheticUrl,
+                playlistTitle = document.playlistTitle,
+                playlistChannel = "",
+                rawResult =
+                    PlaylistResult(
+                        title = document.playlistTitle,
+                        type = "playlist",
+                        webpageUrl = syntheticUrl,
+                        originalUrl = syntheticUrl,
+                    ),
+                items = mappedItems,
+                selectedIndexes = initialSelected,
+                showQualitySheet = false,
+                isImportedPlaylist = true,
+                isMetroListSource = document.isMetroListExport,
+                syncStatus = PlaylistSyncStatus.Connecting,
+                subtitleCatalog = fallbackCatalog,
+            )
+
+        metadataJob =
+            scope.launch(Dispatchers.IO) {
+                val cookieHeader =
+                    runCatching {
+                            FastMediaExtractor.resolveCookiesForUrl("https://music.youtube.com/")
+                        }
+                        .getOrDefault("")
+                val probe =
+                    runCatching {
+                            YouTubeMusicSyncHelper.probeYouTubeMusicConnection(
+                                urls = document.tracks.map { it.url },
+                                cookieHeader = cookieHeader,
+                            )
+                        }
+                        .getOrNull()
+
+                if (probe == null) {
+                    _playlistSelectionState.update { current ->
+                        current?.copy(
+                            syncStatus = PlaylistSyncStatus.OfflineFallback(current.items.size)
+                        )
+                    }
+                    return@launch
+                }
+
+                _playlistSelectionState.update { current ->
+                    if (current == null || !current.isImportedPlaylist) return@update current
+                    val enrichedItems =
+                        current.items.map { item ->
+                            val videoId = item.watchUrl?.let(FastMediaExtractor::extractYouTubeVideoId)
+                            val meta = videoId?.let { probe.trackMetadataById[it] } ?: return@map item
+                            val resolvedDur =
+                                if (item.durationSeconds > 0) item.durationSeconds else meta.durationSeconds
+                            item.copy(
+                                durationSeconds = resolvedDur,
+                                durationText =
+                                    if (resolvedDur > 0) resolvedDur.toDurationText()
+                                    else item.durationText,
+                                thumbnailUrl = item.thumbnailUrl?.takeIf { it.isNotBlank() } ?: meta.thumbnailUrl,
+                            )
+                        }
+                    current.copy(
+                        items = enrichedItems,
+                        syncStatus =
+                            if (probe.connected) PlaylistSyncStatus.Connected(enrichedItems.size)
+                            else PlaylistSyncStatus.OfflineFallback(enrichedItems.size),
+                        subtitleCatalog = probe.mergedSubtitleCatalog,
+                    )
+                }
+
+                _qualitySheetState.update { sheet ->
+                    if (sheet is QualitySheetState.Playlist && sheet.isImportedPlaylist) {
+                        sheet.copy(subtitleCatalog = probe.mergedSubtitleCatalog)
+                    } else {
+                        sheet
+                    }
+                }
+            }
+    }
+
     private suspend fun handleYtDlpSuccess(
         url: String,
         info: YoutubeDLInfo,
@@ -420,15 +547,18 @@ class QualityPickerCoordinator(
     fun openPlaylistQualitySheet() {
         val state = _playlistSelectionState.value ?: return
         if (state.selectedIndexes.isEmpty()) return
+        val preferAudio = lastPreferAudio || state.isImportedPlaylist
         _qualitySheetStep.value = QualitySheetStep.Quick
         _selectedSubtitleCodes.value = emptySet()
-        _selectedFormat.value = FormatCatalog.defaultOptionFromSettings(null, lastPreferAudio)
+        _selectedFormat.value = FormatCatalog.defaultOptionFromSettings(null, preferAudio)
         _playlistSelectionState.value = state.copy(showQualitySheet = true)
         _qualitySheetState.value =
             QualitySheetState.Playlist(
                 url = state.playlistUrl,
                 result = state.rawResult,
                 selectedCount = state.selectedCount,
+                isImportedPlaylist = state.isImportedPlaylist,
+                subtitleCatalog = state.subtitleCatalog,
             )
     }
 
@@ -582,6 +712,8 @@ class QualityPickerCoordinator(
                                 uploader = item.uploader,
                                 thumbnailUrl = item.thumbnailUrl,
                                 watchUrl = item.watchUrl,
+                                album = item.album,
+                                strictTrackNaming = playlistState.isImportedPlaylist,
                             )
                         }
                 val batchTasks =

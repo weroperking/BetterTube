@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -84,7 +86,22 @@ fun PlaylistDownloadScreen(
                         .align(Alignment.Center)
                         .statusBarsPadding()
             ) {
-                PlaylistTopBar(onClose = onClose)
+                PlaylistTopBar(
+                    title =
+                        if (state.isImportedPlaylist && state.playlistTitle.isNotBlank()) {
+                            state.playlistTitle
+                        } else {
+                            stringResource(R.string.playlist_download_title)
+                        },
+                    onClose = onClose,
+                )
+
+                if (state.isImportedPlaylist) {
+                    MetroListSyncHeaderCard(
+                        syncStatus = state.syncStatus,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
 
                 SelectAllRow(
                     allSelected = state.allSelected,
@@ -127,7 +144,10 @@ fun PlaylistDownloadScreen(
 }
 
 @Composable
-private fun PlaylistTopBar(onClose: () -> Unit) {
+private fun PlaylistTopBar(
+    title: String,
+    onClose: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -144,12 +164,121 @@ private fun PlaylistTopBar(onClose: () -> Unit) {
         }
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = stringResource(R.string.playlist_download_title),
+            text = title,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun MetroListSyncHeaderCard(
+    syncStatus: PlaylistSyncStatus,
+    modifier: Modifier = Modifier,
+) {
+    val metroListGradient =
+        remember {
+            Brush.linearGradient(
+                colors =
+                    listOf(
+                        Color(0xFFFF4D6D),
+                        Color(0xFFD63384),
+                        Color(0xFF8A2BE2),
+                        Color(0xFF4CC9F0),
+                    )
+            )
+        }
+    val prefix = stringResource(R.string.metrolist_sync_prefix)
+    val brand = stringResource(R.string.metrolist_sync_brand)
+    val suffix = stringResource(R.string.metrolist_sync_suffix)
+    val headlineText =
+        remember(prefix, brand, suffix) {
+            buildAnnotatedString {
+                append(prefix)
+                withStyle(
+                    SpanStyle(
+                        brush = metroListGradient,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                ) {
+                    append(brand)
+                }
+                append(suffix)
+            }
+        }
+
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    brush =
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFFFF4D6D).copy(alpha = 0.5f),
+                                Color(0xFF7209B7).copy(alpha = 0.45f),
+                                Color(0xFF4CC9F0).copy(alpha = 0.45f),
+                            )
+                        ),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .testTag("metrolist_sync_banner"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = headlineText,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("metrolist_sync_headline"),
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = stringResource(R.string.metrolist_sync_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("metrolist_sync_subtitle"),
+            )
+            val statusText =
+                when (syncStatus) {
+                    PlaylistSyncStatus.None -> null
+                    PlaylistSyncStatus.Connecting ->
+                        stringResource(R.string.metrolist_status_connecting)
+                    is PlaylistSyncStatus.Connected ->
+                        stringResource(R.string.metrolist_status_connected, syncStatus.readyCount)
+                    is PlaylistSyncStatus.OfflineFallback ->
+                        stringResource(R.string.metrolist_status_offline, syncStatus.trackCount)
+                }
+            if (!statusText.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                val dotColor =
+                    when (syncStatus) {
+                        is PlaylistSyncStatus.Connected -> Color(0xFF2EC4B6)
+                        PlaylistSyncStatus.Connecting -> MaterialTheme.betterTubeColors.accent
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier =
+                            Modifier.size(8.dp).clip(CircleShape).background(dotColor)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = statusText,
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                        color = dotColor,
+                        modifier = Modifier.testTag("metrolist_sync_status"),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -255,14 +384,25 @@ private fun PlaylistEntryRow(
 
         Spacer(modifier = Modifier.width(14.dp))
 
-        Text(
-            text = numberedTitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = numberedTitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = if (item.uploader.isNotBlank()) 2 else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.uploader.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = item.uploader,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

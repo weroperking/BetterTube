@@ -27,6 +27,7 @@ import com.bettertube.app.ui.page.download.QualitySheetState
 import com.bettertube.app.ui.page.download.ShareOverlayViewModel
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.MetroListPlaylistParser
 import com.bettertube.app.util.extractUrlFromSharedText
 import com.bettertube.app.util.makeToast
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -43,16 +44,26 @@ class ShareReceiverActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
 
-        val savedOrIntentUrl =
-            extractUrlFromIntent(intent)
-                ?: shareViewModel.savedUrl.value
-                ?: savedInstanceState?.getString(KEY_SAVED_SHARED_URL)
-        if (savedOrIntentUrl == null) {
-            makeToast(R.string.share_fail_msg)
-            finish()
-            return
+        val restoredImported =
+            savedInstanceState != null &&
+                shareViewModel.playlistSelectionState.value?.isImportedPlaylist == true
+        if (!restoredImported) {
+            val importedPlaylist = MetroListPlaylistParser.tryExtractFromIntent(this, intent)
+            if (importedPlaylist != null) {
+                shareViewModel.loadImportedPlaylist(importedPlaylist)
+            } else {
+                val savedOrIntentUrl =
+                    extractUrlFromIntent(intent)
+                        ?: shareViewModel.savedUrl.value
+                        ?: savedInstanceState?.getString(KEY_SAVED_SHARED_URL)
+                if (savedOrIntentUrl == null) {
+                    makeToast(R.string.share_fail_msg)
+                    finish()
+                    return
+                }
+                shareViewModel.loadSharedUrl(savedOrIntentUrl)
+            }
         }
-        shareViewModel.loadSharedUrl(savedOrIntentUrl)
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
@@ -158,6 +169,11 @@ class ShareReceiverActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val importedPlaylist = MetroListPlaylistParser.tryExtractFromIntent(this, intent)
+        if (importedPlaylist != null) {
+            shareViewModel.loadImportedPlaylist(importedPlaylist)
+            return
+        }
         val url = extractUrlFromIntent(intent)
         if (url == null) {
             makeToast(R.string.share_fail_msg)

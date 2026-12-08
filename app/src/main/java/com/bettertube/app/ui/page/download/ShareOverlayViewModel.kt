@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bettertube.app.download.DownloaderV2
+import com.bettertube.app.util.ImportedPlaylistDocument
 import kotlinx.coroutines.flow.StateFlow
 
 class ShareOverlayViewModel(
@@ -30,6 +31,11 @@ class ShareOverlayViewModel(
         if (!restoredUrl.isNullOrBlank()) {
             coordinator.fetchAndOpen(url = restoredUrl, preferAudio = false)
         }
+    }
+
+    fun loadImportedPlaylist(document: ImportedPlaylistDocument) {
+        savedStateHandle[KEY_SHARED_URL] = null
+        coordinator.loadImportedPlaylist(document)
     }
 
     fun loadSharedUrl(url: String, forceRefresh: Boolean = false) {

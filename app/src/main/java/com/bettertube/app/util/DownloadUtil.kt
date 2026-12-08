@@ -338,6 +338,7 @@ object DownloadUtil {
         val mergeToMkv: Boolean,
         val refererUrl: String = "",
         val cookieHeader: String = "",
+        val strictTrackNaming: Boolean = false,
     ) {
         companion object {
             val EMPTY =
@@ -805,9 +806,16 @@ object DownloadUtil {
                 }
                 .getOrDefault(false)
 
+        val resolvedTitle =
+            if (preferences.strictTrackNaming && preferences.newTitle.isNotBlank()) {
+                preferences.newTitle.trim()
+            } else {
+                sanitizeDownloadTitle(title, extractorKey, this.id)
+            }
+
         return DownloadedVideoInfo(
             id = id,
-            videoTitle = sanitizeDownloadTitle(title, extractorKey, this.id),
+            videoTitle = resolvedTitle,
             videoAuthor = uploader ?: channel ?: uploaderId.toString(),
             videoUrl = webpageUrl ?: originalUrl.toString(),
             thumbnailUrl = resolveBestThumbnailUrl(),
@@ -981,7 +989,8 @@ object DownloadUtil {
                             else -> ""
                         }
                     if (effectiveReplacementTitle.isNotEmpty()) {
-                        addCommands(listOf("--replace-in-metadata", "title", ".+", effectiveReplacementTitle))
+                        val safeMetaReplacement = effectiveReplacementTitle.replace("\\", "\\\\")
+                        addCommands(listOf("--replace-in-metadata", "title", ".+", safeMetaReplacement))
                     }
                     if (Build.VERSION.SDK_INT > 23 && !sdcard)
                         addOption("-P", "temp:" + getExternalTempDir())
@@ -992,12 +1001,14 @@ object DownloadUtil {
                     }
 
                     val output =
-                        if (splitByChapter) {
-                            OUTPUT_TEMPLATE_SPLIT
-                        } else if (videoClips.isEmpty()) {
-                            outputTemplate
-                        } else {
-                            OUTPUT_TEMPLATE_CLIPS
+                        when {
+                            splitByChapter -> OUTPUT_TEMPLATE_SPLIT
+                            strictTrackNaming && newTitle.isNotBlank() && videoClips.isEmpty() -> {
+                                val safeStem = sanitizeStrictTrackFilename(newTitle)
+                                "${safeStem.replace("%", "%%")}$EXTENSION"
+                            }
+                            videoClips.isEmpty() -> outputTemplate
+                            else -> OUTPUT_TEMPLATE_CLIPS
                         }
 
                     addOption("-o", outputBuilder.append(output).toString())
@@ -1051,12 +1062,106 @@ object DownloadUtil {
                         )
                     } else Result.failure(th)
                 }
+            if (strictTrackNaming && newTitle.isNotBlank() && downloadSubtitle) {
+                val targetDir =
+                    if (sdcard) context.getSdcardTempDir(videoInfo.id)
+                    else File(pathBuilder.toString())
+                ensureStrictTrackSubtitles(
+                    watchUrl = url,
+                    downloadDir = targetDir,
+                    safeStem = sanitizeStrictTrackFilename(newTitle),
+                    requestedLanguages = subtitleLanguage,
+                    convertSubtitleMode = convertSubtitle,
+                    cookieHeader = cookieHeader,
+                    startedAtMs = downloadStartedAt,
+                )
+            }
             return onFinishDownloading(
                 preferences = this,
                 videoInfo = videoInfo,
                 downloadPath = pathBuilder.toString(),
                 sdcardUri = sdcardUri,
                 downloadStartedAt = downloadStartedAt,
+            )
+        }
+    }
+
+    internal fun sanitizeStrictTrackFilename(rawTitle: String): String {
+        val cleaned =
+            rawTitle
+                .trim()
+                .replace(Regex("""[/\\:*?"<>|\n\r\t]"""), "_")
+                .replace(Regex("""_+"""), "_")
+                .trim('_', ' ', '.')
+                .take(120)
+                .trim('_', ' ', '.')
+        return cleaned.ifBlank { "Track_${System.currentTimeMillis()}" }
+    }
+
+    private fun ensureStrictTrackSubtitles(
+        watchUrl: String,
+        downloadDir: File,
+        safeStem: String,
+        requestedLanguages: String,
+        convertSubtitleMode: Int,
+        cookieHeader: String,
+        startedAtMs: Long,
+    ) {
+        if (!downloadDir.exists()) downloadDir.mkdirs()
+        val subRegex = Regex(SUBTITLE_REGEX, RegexOption.IGNORE_CASE)
+        val existingSubs =
+            downloadDir
+                .listFiles()
+                ?.filter { file ->
+                    file.isFile &&
+                        file.name.startsWith("$safeStem.") &&
+                        subRegex.containsMatchIn(file.name) &&
+                        (startedAtMs <= 0L || file.lastModified() >= startedAtMs - 10_000L)
+                }
+                .orEmpty()
+
+        val preferredExt =
+            when (convertSubtitleMode) {
+                CONVERT_ASS -> "ass"
+                CONVERT_VTT -> "vtt"
+                CONVERT_LRC -> "lrc"
+                else -> "srt"
+            }
+
+        val finalSubFiles =
+            if (existingSubs.isEmpty()) {
+                val langList =
+                    requestedLanguages
+                        .split(',')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                val effectiveCookie = FastMediaExtractor.resolveCookiesForUrl(watchUrl, cookieHeader)
+                YouTubeMusicSyncHelper.downloadSubtitleFallback(
+                    watchUrl = watchUrl,
+                    targetStemFile = File(downloadDir, safeStem),
+                    requestedCodes = langList,
+                    preferredExt = preferredExt,
+                    cookieHeader = effectiveCookie,
+                )
+            } else if (existingSubs.size == 1) {
+                val single = existingSubs.first()
+                val ext = single.extension.lowercase(Locale.US).ifBlank { preferredExt }
+                val exactFile = File(downloadDir, "$safeStem.$ext")
+                if (single.absolutePath != exactFile.absolutePath && !exactFile.exists()) {
+                    if (single.renameTo(exactFile)) listOf(exactFile) else listOf(single)
+                } else {
+                    listOf(single)
+                }
+            } else {
+                existingSubs
+            }
+
+        if (finalSubFiles.isNotEmpty()) {
+            MediaScannerConnection.scanFile(
+                context,
+                finalSubFiles.map { it.absolutePath }.toTypedArray(),
+                null,
+                null,
             )
         }
     }

@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bettertube.app.download.DownloaderV2
@@ -16,19 +17,21 @@ import com.bettertube.app.ui.BottomTab
 import com.bettertube.app.ui.common.LocalDarkTheme
 import com.bettertube.app.ui.common.SettingsProvider
 import com.bettertube.app.ui.theme.BetterTubeTheme
+import com.bettertube.app.util.MediaItemCategory
 import org.koin.core.context.GlobalContext
 
 class MainActivity : AppCompatActivity() {
 
     private var requestedTabName by mutableStateOf<String?>(null)
     private var requestedUrl by mutableStateOf<String?>(null)
+    private var requestedVaultToken by mutableIntStateOf(0)
+    private var requestedVaultCategory by mutableStateOf<MediaItemCategory?>(null)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestedTabName = intent?.getStringExtra(EXTRA_OPEN_TAB)
-        requestedUrl = intent?.getStringExtra(EXTRA_OPEN_URL)
+        applyIncomingIntent(intent)
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
@@ -40,6 +43,12 @@ class MainActivity : AppCompatActivity() {
                         onRequestedTabConsumed = { requestedTabName = null },
                         requestedUrl = requestedUrl,
                         onRequestedUrlConsumed = { requestedUrl = null },
+                        requestedVaultToken = requestedVaultToken,
+                        requestedVaultCategory = requestedVaultCategory,
+                        onRequestedVaultConsumed = {
+                            requestedVaultToken = 0
+                            requestedVaultCategory = null
+                        },
                     )
                 }
             }
@@ -49,11 +58,33 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_OPEN_TAB)?.let { tabName ->
-            requestedTabName = tabName
+        applyIncomingIntent(intent)
+    }
+
+    private fun applyIncomingIntent(incomingIntent: Intent?) {
+        if (incomingIntent == null) return
+        val openVault = incomingIntent.getBooleanExtra(EXTRA_OPEN_VAULT, false)
+        val vaultCategory =
+            incomingIntent.getStringExtra(EXTRA_VAULT_CATEGORY)?.let { raw ->
+                MediaItemCategory.entries.find { it.name == raw }
+            }
+        val openTab = incomingIntent.getStringExtra(EXTRA_OPEN_TAB)
+        val openUrl = incomingIntent.getStringExtra(EXTRA_OPEN_URL)
+
+        if (openVault) {
+            requestedTabName = BottomTab.Settings.name
+            requestedVaultCategory = vaultCategory
+            requestedVaultToken += 1
+            incomingIntent.removeExtra(EXTRA_OPEN_VAULT)
+            incomingIntent.removeExtra(EXTRA_VAULT_CATEGORY)
+        } else if (openTab != null) {
+            requestedTabName = openTab
+            incomingIntent.removeExtra(EXTRA_OPEN_TAB)
         }
-        intent.getStringExtra(EXTRA_OPEN_URL)?.let { openUrl ->
+
+        if (openUrl != null) {
             requestedUrl = openUrl
+            incomingIntent.removeExtra(EXTRA_OPEN_URL)
         }
     }
 
@@ -65,5 +96,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
         const val EXTRA_OPEN_URL = "extra_open_url"
+        const val EXTRA_OPEN_VAULT = "extra_open_vault"
+        const val EXTRA_VAULT_CATEGORY = "extra_vault_category"
     }
 }

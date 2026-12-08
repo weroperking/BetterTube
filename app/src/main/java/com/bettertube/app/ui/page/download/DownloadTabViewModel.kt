@@ -14,6 +14,7 @@ import com.bettertube.app.data.SubscriptionFeedContent
 import com.bettertube.app.download.DownloaderV2
 import com.bettertube.app.util.AccountAuthManager
 import com.bettertube.app.util.BrokenSiteReportUtil
+import com.bettertube.app.util.ImportedPlaylistDocument
 import com.bettertube.app.util.MediaGalleryResult
 import com.bettertube.app.util.NotificationUtil
 import com.bettertube.app.util.PlaylistResult
@@ -63,6 +64,8 @@ sealed interface QualitySheetState {
         val url: String,
         val result: PlaylistResult,
         val selectedCount: Int = result.entries?.size ?: 0,
+        val isImportedPlaylist: Boolean = false,
+        val subtitleCatalog: SubtitleCatalog = SubtitleCatalog(),
     ) : QualitySheetState
 
     data class ImageGallery(
@@ -386,6 +389,10 @@ class DownloadTabViewModel(
 
     fun retryFetchQualitySheet(url: String) {
         qualityCoordinator.fetchAndOpen(url, preferAudio = false, forceRefresh = true)
+    }
+
+    fun loadImportedPlaylist(document: ImportedPlaylistDocument) {
+        qualityCoordinator.loadImportedPlaylist(document)
     }
 
     fun fetchAndOpenFromBrowser(

@@ -6,12 +6,14 @@ import com.bettertube.app.util.AUDIO_CONVERSION_FORMAT
 import com.bettertube.app.util.AUDIO_QUALITY
 import com.bettertube.app.util.CONVERT_M4A
 import com.bettertube.app.util.CONVERT_MP3
+import com.bettertube.app.util.CONVERT_SRT
 import com.bettertube.app.util.DownloadUtil
 import com.bettertube.app.util.EXTRACT_AUDIO
 import com.bettertube.app.util.Format
 import com.bettertube.app.util.HIGH
 import com.bettertube.app.util.LOW
 import com.bettertube.app.util.MEDIUM
+import com.bettertube.app.util.NOT_SPECIFIED
 import com.bettertube.app.util.PreferenceUtil.getBoolean
 import com.bettertube.app.util.PreferenceUtil.getInt
 import com.bettertube.app.util.RES_1080P
@@ -92,6 +94,15 @@ object FormatCatalog {
             descriptionRes = R.string.format_m4a_128_desc,
         )
 
+    val AudioM4a256 =
+        DownloadFormatOption.Audio(
+            id = "audio_m4a_256",
+            container = AudioContainer.M4A,
+            bitrateKbps = 256,
+            titleRes = R.string.format_m4a_256_title,
+            descriptionRes = R.string.format_m4a_256_desc,
+        )
+
     val AudioMp370 =
         DownloadFormatOption.Audio(
             id = "audio_mp3_70",
@@ -132,7 +143,7 @@ object FormatCatalog {
         )
 
     val allMusicOptions: List<DownloadFormatOption.Audio> =
-        listOf(AudioM4a128, AudioMp370, AudioMp3128, AudioMp3160, AudioMp3320)
+        listOf(AudioM4a128, AudioM4a256, AudioMp370, AudioMp3128, AudioMp3160, AudioMp3320)
 
     val quickMusicOptions: List<DownloadFormatOption.Audio> =
         listOf(AudioM4a128, AudioMp3160)
@@ -406,6 +417,13 @@ object FormatCatalog {
     ): DownloadUtil.DownloadPreferences {
         val hasSubs = selectedSubtitleCodes.isNotEmpty()
         val subsString = selectedSubtitleCodes.joinToString(",")
+        val resolvedSubConvert =
+            if (hasSubs && basePreferences.convertSubtitle == NOT_SPECIFIED) {
+                CONVERT_SRT
+            } else {
+                basePreferences.convertSubtitle
+            }
+        val isAudioOption = option is DownloadFormatOption.Audio
         val withSubtitles =
             basePreferences.copy(
                 downloadPlaylist = isPlaylist,
@@ -413,9 +431,10 @@ object FormatCatalog {
                 subtitleLanguage = if (hasSubs) subsString else "",
                 autoSubtitle = hasSubs,
                 autoTranslatedSubtitles = hasSubs,
-                embedSubtitle = hasSubs,
+                convertSubtitle = resolvedSubConvert,
+                embedSubtitle = hasSubs && !isAudioOption,
                 keepSubtitle = hasSubs,
-                mergeToMkv = if (hasSubs) true else basePreferences.mergeToMkv,
+                mergeToMkv = if (hasSubs && !isAudioOption) true else basePreferences.mergeToMkv,
             )
 
         return when (option) {

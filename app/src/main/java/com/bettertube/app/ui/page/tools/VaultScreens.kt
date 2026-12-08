@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -67,13 +69,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +122,8 @@ import org.koin.androidx.compose.koinViewModel
 fun VaultRouteScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    initialCategory: MediaItemCategory? = null,
+    deepLinkToken: Int = 0,
     viewModel: VaultViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -128,6 +134,7 @@ fun VaultRouteScreen(
     val securityState by viewModel.securityState.collectAsStateWithLifecycle()
     val activeCategory by viewModel.activeCategory.collectAsStateWithLifecycle()
     val counts by viewModel.categoryCounts.collectAsStateWithLifecycle()
+    val allItems by viewModel.allVaultItems.collectAsStateWithLifecycle()
     val visibleItems by viewModel.visibleVaultItems.collectAsStateWithLifecycle()
     val isSearchExpanded by viewModel.isSearchExpanded.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -140,7 +147,7 @@ fun VaultRouteScreen(
     var showForgotPinDialog by rememberSaveable { mutableStateOf(false) }
     var showSecurityEmailDialog by rememberSaveable { mutableStateOf(false) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
-    var activeViewerItemId by remember { mutableStateOf<Int?>(null) }
+    var activeViewerItem by remember { mutableStateOf<Pair<Int, MediaItemCategory>?>(null) }
 
     val biometricAvailable = remember(context) { VaultSecurityUtil.canAuthenticateBiometric(context) }
 
@@ -165,9 +172,8 @@ fun VaultRouteScreen(
             viewModel.importFiles(uris, MediaItemCategory.Music)
         }
 
-    DisposableEffect(Unit) {
-        viewModel.resetSessionOnEntry()
-        onDispose { }
+    LaunchedEffect(deepLinkToken) {
+        viewModel.resetSessionOnEntry(initialCategory)
     }
 
     LaunchedEffect(viewModel) {
@@ -287,6 +293,7 @@ fun VaultRouteScreen(
             VaultHomeScreen(
                 activeCategory = activeCategory,
                 counts = counts,
+                allItems = allItems,
                 items = visibleItems,
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
@@ -308,7 +315,7 @@ fun VaultRouteScreen(
                 onUnlockSelected = viewModel::unlockSelected,
                 onDeleteSelected = viewModel::moveSelectedToTrash,
                 onOpenItem = { item ->
-                    activeViewerItemId = item.info.id
+                    activeViewerItem = item.info.id to item.category
                 },
                 onUnlockItem = viewModel::unlockItem,
                 onShareItem = { item ->
@@ -356,11 +363,24 @@ fun VaultRouteScreen(
         }
     }
 
-    activeViewerItemId?.let { openedId ->
-        if (visibleItems.isNotEmpty()) {
+    activeViewerItem?.let { (openedId, openedCategory) ->
+        val categoryItems =
+            remember(allItems, openedCategory, isSearchExpanded, searchQuery) {
+                val base = allItems.filter { it.category == openedCategory }
+                val trimmed = if (isSearchExpanded) searchQuery.trim() else ""
+                if (trimmed.isEmpty()) {
+                    base
+                } else {
+                    base.filter {
+                        it.info.videoTitle.contains(trimmed, ignoreCase = true) ||
+                            it.qualityTag.contains(trimmed, ignoreCase = true)
+                    }
+                }
+            }
+        if (categoryItems.isNotEmpty()) {
             val viewerItems =
-                remember(visibleItems) {
-                    visibleItems.map { vItem ->
+                remember(categoryItems) {
+                    categoryItems.map { vItem ->
                         MediaViewerItem(
                             id = "vault_${vItem.info.id}",
                             mediaPath = vItem.info.videoPath,
@@ -371,14 +391,14 @@ fun VaultRouteScreen(
                         )
                     }
                 }
-            val startIndex = visibleItems.indexOfFirst { it.info.id == openedId }.coerceAtLeast(0)
+            val startIndex = categoryItems.indexOfFirst { it.info.id == openedId }.coerceAtLeast(0)
             InternalMediaViewerDialog(
                 items = viewerItems,
                 initialIndex = startIndex,
-                onDismiss = { activeViewerItemId = null },
+                onDismiss = { activeViewerItem = null },
             )
         } else {
-            activeViewerItemId = null
+            activeViewerItem = null
         }
     }
 
@@ -642,6 +662,7 @@ private fun KeypadDigitButton(
 private fun VaultHomeScreen(
     activeCategory: MediaItemCategory,
     counts: Map<MediaItemCategory, Int>,
+    allItems: List<VaultMediaItem>,
     items: List<VaultMediaItem>,
     isSearchExpanded: Boolean,
     searchQuery: String,
@@ -672,6 +693,26 @@ private fun VaultHomeScreen(
     modifier: Modifier = Modifier,
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
+    val categories = remember { MediaItemCategory.entries }
+    val initialPage = remember(activeCategory) { categories.indexOf(activeCategory).coerceAtLeast(0) }
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { categories.size })
+    val pagerScope = rememberCoroutineScope()
+
+    LaunchedEffect(activeCategory) {
+        val targetPage = categories.indexOf(activeCategory).coerceAtLeast(0)
+        if (pagerState.currentPage != targetPage && !pagerState.isScrollInProgress) {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { settled ->
+            val settledCategory = categories.getOrNull(settled)
+            if (settledCategory != null && settledCategory != activeCategory) {
+                onSelectCategory(settledCategory)
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -813,9 +854,15 @@ private fun VaultHomeScreen(
             }
 
             VaultCategoryTabRow(
-                activeCategory = activeCategory,
+                activeCategory = categories.getOrElse(pagerState.currentPage) { activeCategory },
                 counts = counts,
-                onSelectCategory = onSelectCategory,
+                onSelectCategory = { selected ->
+                    onSelectCategory(selected)
+                    val targetPage = categories.indexOf(selected).coerceAtLeast(0)
+                    if (pagerState.currentPage != targetPage) {
+                        pagerScope.launch { pagerState.animateScrollToPage(targetPage) }
+                    }
+                },
             )
 
             if (!isMultiSelectMode && isSearchExpanded) {
@@ -828,53 +875,76 @@ private fun VaultHomeScreen(
                 )
             }
 
-            if (items.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        VaultEmptyIllustration()
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Text(
-                            text = stringResource(R.string.vault_empty_title),
-                            style =
-                                MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.vault_empty_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !isMultiSelectMode,
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("vault_category_pager"),
+            ) { pageIndex ->
+                val pageCategory = categories[pageIndex]
+                val pageItems =
+                    remember(allItems, pageCategory, isSearchExpanded, searchQuery) {
+                        val byCat = allItems.filter { it.category == pageCategory }
+                        val trimmed = if (isSearchExpanded) searchQuery.trim() else ""
+                        if (trimmed.isEmpty()) {
+                            byCat
+                        } else {
+                            byCat.filter {
+                                it.info.videoTitle.contains(trimmed, ignoreCase = true) ||
+                                    it.qualityTag.contains(trimmed, ignoreCase = true)
+                            }
+                        }
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("vault_items_list"),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
-                ) {
-                    items(items = items, key = { it.info.id }) { item ->
-                        val isSelected = item.info.id in selectedIds
-                        VaultMediaRow(
-                            item = item,
-                            isMultiSelectMode = isMultiSelectMode,
-                            isSelected = isSelected,
-                            onClick = {
-                                if (isMultiSelectMode) onToggleSelection(item) else onOpenItem(item)
-                            },
-                            onUnlockClick = { onUnlockItem(item) },
-                            onShareClick = { onShareItem(item) },
-                            onDeleteClick = { onDeleteItem(item) },
-                        )
+
+                if (pageItems.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            VaultEmptyIllustration()
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Text(
+                                text = stringResource(R.string.vault_empty_title),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.vault_empty_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .testTag("vault_items_list_${pageCategory.name.lowercase()}"),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
+                    ) {
+                        items(items = pageItems, key = { it.info.id }) { item ->
+                            val isSelected = item.info.id in selectedIds
+                            VaultMediaRow(
+                                item = item,
+                                isMultiSelectMode = isMultiSelectMode,
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isMultiSelectMode) onToggleSelection(item) else onOpenItem(item)
+                                },
+                                onUnlockClick = { onUnlockItem(item) },
+                                onShareClick = { onShareItem(item) },
+                                onDeleteClick = { onDeleteItem(item) },
+                            )
+                        }
                     }
                 }
             }

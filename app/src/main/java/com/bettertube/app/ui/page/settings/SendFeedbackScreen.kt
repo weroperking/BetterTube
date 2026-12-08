@@ -351,7 +351,7 @@ private fun sendFeedbackIntent(
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0)
         }
-    val versionName = pkgInfo.versionName ?: "1.0.0"
+    val versionName = pkgInfo.versionName ?: "1.2.3"
     val versionCode =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode
         else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()

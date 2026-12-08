@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import com.bettertube.app.ui.page.account.YouTubeLibraryListScreen
 import com.bettertube.app.ui.page.account.YouTubeLibraryType
 import com.bettertube.app.ui.page.tools.RecoverDeletedScreen
 import com.bettertube.app.ui.page.tools.VaultRouteScreen
+import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.PreferenceUtil
 import org.koin.androidx.compose.koinViewModel
 
@@ -81,6 +83,9 @@ fun SettingsTabRoot(
     onOpenYouTubeSignIn: (clearExisting: Boolean) -> Unit,
     onOpenUrlForDownload: (String) -> Unit,
     modifier: Modifier = Modifier,
+    requestedVaultToken: Int = 0,
+    requestedVaultCategory: MediaItemCategory? = null,
+    onRequestedVaultConsumed: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
     accountViewModel: AccountViewModel = koinViewModel(),
 ) {
@@ -88,6 +93,8 @@ fun SettingsTabRoot(
     var currentRoute by rememberSaveable { mutableStateOf(SettingsRoute.Main) }
     var activeLibraryType by rememberSaveable { mutableStateOf(YouTubeLibraryType.History) }
     var showShareSheet by rememberSaveable { mutableStateOf(false) }
+    var vaultEntryToken by rememberSaveable { mutableIntStateOf(0) }
+    var vaultInitialCategory by rememberSaveable { mutableStateOf<MediaItemCategory?>(null) }
 
     val appSettings by PreferenceUtil.AppSettingsStateFlow.collectAsStateWithLifecycle()
     val trashedCount by viewModel.trashedCount.collectAsStateWithLifecycle()
@@ -99,6 +106,15 @@ fun SettingsTabRoot(
     val historyState by accountViewModel.historyState.collectAsStateWithLifecycle()
     val playlistsState by accountViewModel.playlistsState.collectAsStateWithLifecycle()
     val watchLaterState by accountViewModel.watchLaterState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(requestedVaultToken) {
+        if (requestedVaultToken > 0) {
+            vaultInitialCategory = requestedVaultCategory
+            vaultEntryToken += 1
+            currentRoute = SettingsRoute.Vault
+            onRequestedVaultConsumed()
+        }
+    }
 
     LaunchedEffect(currentRoute) {
         onBottomBarVisibilityChanged(!currentRoute.hidesBottomNav())
@@ -248,7 +264,12 @@ fun SettingsTabRoot(
 
         SettingsRoute.Vault -> {
             VaultRouteScreen(
-                onNavigateBack = { currentRoute = SettingsRoute.Main },
+                onNavigateBack = {
+                    vaultInitialCategory = null
+                    currentRoute = SettingsRoute.Main
+                },
+                initialCategory = vaultInitialCategory,
+                deepLinkToken = vaultEntryToken,
                 modifier = modifier,
             )
         }

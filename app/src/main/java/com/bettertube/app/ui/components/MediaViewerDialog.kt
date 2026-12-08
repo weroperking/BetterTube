@@ -136,6 +136,7 @@ fun InternalMediaViewerDialog(
 fun InternalMediaViewerDialog(
     items: List<MediaViewerItem>,
     initialIndex: Int = 0,
+    autoPlayInitialItem: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -184,7 +185,8 @@ fun InternalMediaViewerDialog(
                     } else {
                         null
                     }
-                val autoPlayOnOpen = pageIndex == safeInitial && !hasSwipedBetweenPages
+                val autoPlayOnOpen =
+                    autoPlayInitialItem && pageIndex == safeInitial && !hasSwipedBetweenPages
 
                 when (item.category) {
                     MediaItemCategory.Picture -> {
@@ -503,6 +505,13 @@ private fun InternalAudioVideoPlayer(
                     },
                 ),
     ) {
+        val resolvedThumbModel: Any? =
+            remember(thumbnailUrl) {
+                thumbnailUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { raw -> if (raw.startsWith("/")) File(raw) else raw }
+            }
+
         if (isVideo) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -515,6 +524,8 @@ private fun InternalAudioVideoPlayer(
                             )
                         player = exoPlayer
                         useController = false
+                        isClickable = false
+                        isFocusable = false
                         resizeMode =
                             if (isWideView) {
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -533,9 +544,9 @@ private fun InternalAudioVideoPlayer(
                 },
             )
 
-            if (!hasStartedPlayback && !thumbnailUrl.isNullOrBlank()) {
+            if (!hasStartedPlayback && resolvedThumbModel != null) {
                 AsyncImage(
-                    model = thumbnailUrl,
+                    model = resolvedThumbModel,
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -555,9 +566,9 @@ private fun InternalAudioVideoPlayer(
                             .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!thumbnailUrl.isNullOrBlank()) {
+                    if (resolvedThumbModel != null) {
                         AsyncImage(
-                            model = thumbnailUrl,
+                            model = resolvedThumbModel,
                             contentDescription = title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

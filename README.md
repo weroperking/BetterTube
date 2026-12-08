@@ -16,16 +16,16 @@ A fast, dark-mode Android app for searching, streaming, and saving videos, music
 - **Fast Hybrid Extraction:** Native HTTP/JSON extractors and metadata caching open image/carousel posts and direct media links in a fraction of a second, seamlessly backed by `yt-dlp`.
 - **Built-in Browser Capture:** Open any login-protected page inside BetterTube's browser and grab playing video or audio streams directly.
 - **Personalized YouTube & Music Feeds:** Link your YouTube account to access your subscriptions, playlists, and personalized music mixes.
-- **Offline Library & Private Vault:** Play saved videos, music, and photos anytime without internet, recover deleted files within 30 days, or lock private files behind a PIN and fingerprint/face unlock.
+- **Offline Library, Swipe Viewer & Private Vault:** Browse saved videos, music, and photos in a swipeable viewer, recover deleted files within 30 days, or lock private files behind a PIN and fingerprint/face unlock — including directly from your phone's Share menu using **Lock into Vault**.
 - **Seamless In-App Updates:** When a new version drops, BetterTube downloads and installs the update right inside the app.
 
 ---
 
 ## Screenshots
 
-| Home, Search & Platforms | Download Manager & Quality Picker | Private Vault (PIN & Biometrics) |
+| Home, Search & Platforms | Downloaded Library | Settings & Vault Tools |
 |:---:|:---:|:---:|
-| ![Home and Search](docs/screenshots/home-search.jpg) | ![Quality Picker and Downloads](docs/screenshots/quality-downloads.jpg) | ![Private Vault](docs/screenshots/private-vault.jpg) |
+| ![Home and Search](docs/screenshots/home-search.jpg) | ![Downloaded Library](docs/screenshots/downloaded-library.jpg) | ![Settings and Vault Tools](docs/screenshots/settings.jpg) |
 
 ---
 

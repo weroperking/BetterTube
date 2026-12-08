@@ -139,7 +139,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
                             appContext.packageManager
                                 .getPackageInfo(appContext.packageName, 0)
                                 .versionName
-                        } ?: "1.0.0"
+                        } ?: "1.2.3"
 
                     val shareDir = File(appContext.cacheDir, "share").apply { mkdirs() }
                     val targetFile = File(shareDir, "BetterTube-$versionName.apk")

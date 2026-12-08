@@ -64,6 +64,8 @@ fun MoreFormatsPageContent(
     onBack: () -> Unit,
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showSubtitlesRow: Boolean = info != null,
+    subtitlesHint: String? = null,
 ) {
     val musicOptions = FormatCatalog.allMusicOptions
     val videoOptions = FormatCatalog.availableVideoOptions(info)
@@ -135,7 +137,7 @@ fun MoreFormatsPageContent(
                 )
             }
 
-            if (info != null) {
+            if (showSubtitlesRow) {
                 item(key = "row_subtitles") {
                     HorizontalDivider(
                         color = MaterialTheme.betterTubeColors.divider,
@@ -144,6 +146,7 @@ fun MoreFormatsPageContent(
                     )
                     SubtitlesEntryRow(
                         selectedCount = selectedSubtitlesCount,
+                        subtitleHint = subtitlesHint,
                         onClick = onOpenSubtitles,
                     )
                 }
@@ -245,16 +248,17 @@ private fun FormatDetailRadioRow(
 }
 
 @Composable
-private fun SubtitlesEntryRow(
+internal fun SubtitlesEntryRow(
     selectedCount: Int,
     onClick: () -> Unit,
+    subtitleHint: String? = null,
 ) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 58.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
                 .testTag("more_formats_subtitles_row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -265,12 +269,22 @@ private fun SubtitlesEntryRow(
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = stringResource(R.string.subtitles_cc),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.subtitles_cc),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!subtitleHint.isNullOrBlank()) {
+                Text(
+                    text = subtitleHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (selectedCount > 0) {
             Text(
                 text = stringResource(R.string.subtitles_selected_count, selectedCount),

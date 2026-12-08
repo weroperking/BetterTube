@@ -1,0 +1,99 @@
+#EXTM3U
+#EXTINF:96,قال المسؤول أنا مش مسؤول_____الوراق _حريق_الدائري _صدى_مصر(MP3)
+https://music.youtube.com/watch?v=2euiBxucpyo
+#EXTINF:124,Zach Diamond - Moves
+https://music.youtube.com/watch?v=4QEry6WJCXg
+#EXTINF:157,Carlie Hanson - Take My L
+https://music.youtube.com/watch?v=PRYCwt-5j4k
+#EXTINF:139,egg - i'm not your dream
+https://music.youtube.com/watch?v=lfViPdXXgiQ
+#EXTINF:253,NF - My Stress
+https://music.youtube.com/watch?v=amKgkU6RM7g
+#EXTINF:125,Marino - hideaway
+https://music.youtube.com/watch?v=8l6BQurZ7x4
+#EXTINF:261,NF - Hate Myself
+https://music.youtube.com/watch?v=6io0g7WuHaI
+#EXTINF:218,Annapantsu - My R (feat. Rachie & Hikaru Station)
+https://music.youtube.com/watch?v=mCVNyYpmZoE
+#EXTINF:213,BoyWithUke - Runaway
+https://music.youtube.com/watch?v=uu--LXMs_wA
+#EXTINF:201,Lund - Broken
+https://music.youtube.com/watch?v=UjxtjE7soAA
+#EXTINF:162,Jack Harris - Monsters At Your Door
+https://music.youtube.com/watch?v=ZKkyEZgD0hM
+#EXTINF:178,Red Leather - SINS
+https://music.youtube.com/watch?v=MqWNGQI7eXc
+#EXTINF:271,eli. - worthless
+https://music.youtube.com/watch?v=WYpSsloVj7A
+#EXTINF:207,Parker Jack, Eon Zero, HunnaV, HunnaV - 911 (feat. Jake Luke)
+https://music.youtube.com/watch?v=6hDuP_0R7SY
+#EXTINF:151,Kyle Hume - Fine
+https://music.youtube.com/watch?v=8aJKudyApMk
+#EXTINF:234,Noah Floersch - The Bird Song
+https://music.youtube.com/watch?v=kihqP4GRxvQ
+#EXTINF:191,Imagine Dragons - Sharks
+https://music.youtube.com/watch?v=jvwDooKFMLk
+#EXTINF:166,Imagine Dragons - Bones
+https://music.youtube.com/watch?v=V2SVRJ6dcE4
+#EXTINF:205,Imagine Dragons - Believer
+https://music.youtube.com/watch?v=Kx7B-XvmFtE
+#EXTINF:188,Imagine Dragons - Thunder
+https://music.youtube.com/watch?v=9ssQKlLxBdQ
+#EXTINF:178,Imagine Dragons - Demons
+https://music.youtube.com/watch?v=y4FiCl-tUJc
+#EXTINF:72,BIG-8 - Authentic
+https://music.youtube.com/watch?v=Y-kPCSRzvYI
+#EXTINF:122,Vinny Marchi - Captain Platonic
+https://music.youtube.com/watch?v=d_IK3n6lycs
+#EXTINF:355,Cairokee - Telk Qadeya
+https://music.youtube.com/watch?v=QS-ciTPB5cY
+#EXTINF:164,Nicky Youre, hey daisy - Sunroof
+https://music.youtube.com/watch?v=eZCWyFNV_ZM
+#EXTINF:181,DROPLIKEAI - Old Vibes
+https://music.youtube.com/watch?v=wNPJNwbyVQA
+#EXTINF:208,Ramy Essam - Lessa Bahinlha
+https://music.youtube.com/watch?v=osXavePmWcM
+#EXTINF:178,Ramy Essam - Foul Caviar
+https://music.youtube.com/watch?v=v1hFZPAK9tA
+#EXTINF:202,The Script - Hall of Fame
+https://music.youtube.com/watch?v=3Kxf2dHlDpQ
+#EXTINF:170,Laufey - From The Start
+https://music.youtube.com/watch?v=h8DeZSB2o-c
+#EXTINF:167,Stellar - Ashes
+https://music.youtube.com/watch?v=j0ThAwIIrDo
+#EXTINF:132,Stellar - Blur
+https://music.youtube.com/watch?v=aca93fG0hBA
+#EXTINF:136,Stellar - Daredevil
+https://music.youtube.com/watch?v=2WTIhsZS2eg
+#EXTINF:145,Stellar, Black Gryph0n, Baasik - Bad News
+https://music.youtube.com/watch?v=27hnxMvWvPE
+#EXTINF:130,Marino - I Can't Fit In
+https://music.youtube.com/watch?v=9vgy5M3OvmE
+#EXTINF:100,Marino, Promoting Sounds - Im Doing Fine
+https://music.youtube.com/watch?v=xeGzxMMI1Qg
+#EXTINF:116,Marino, Alexandria - Lust
+https://music.youtube.com/watch?v=tFBETCZwOXc
+#EXTINF:158,Livingston - Shadow
+https://music.youtube.com/watch?v=h3_9NEQPUBg
+#EXTINF:96,Seb Lowe - Kill him (he's a Socialist)
+https://music.youtube.com/watch?v=wDVMKD00-to
+#EXTINF:120,Marino - Greed
+https://music.youtube.com/watch?v=-1MsBC6Ecw8
+#EXTINF:213,David Kushner - Daylight
+https://music.youtube.com/watch?v=Y1gswBe-DjM
+#EXTINF:174,Seb Lowe - No One to Kill in The Sky
+https://music.youtube.com/watch?v=zQvjjABEaPk
+#EXTINF:184,Poor Man's Poison - Feed the Machine
+https://music.youtube.com/watch?v=BlnVP2_dIb4
+#EXTINF:295,Sidney Gish - Impostor Syndrome
+https://music.youtube.com/watch?v=GwSSrwryxN0
+#EXTINF:130,Ramy Essam - فنى المكياج
+https://music.youtube.com/watch?v=Z9XP04ROxp4
+#EXTINF:192,Ramy Essam - El-Gahsh Wel Homar
+https://music.youtube.com/watch?v=KSRodesh1Dg
+#EXTINF:284,Ramy Essam - يا عسكرى
+https://music.youtube.com/watch?v=A8nb-3tyfWg
+#EXTINF:269,Ramy Essam - Balaha
+https://music.youtube.com/watch?v=M5oCMztCjW0
+#EXTINF:116,Ramy Essam - فى عهد العرص
+https://music.youtube.com/watch?v=tRRuSlrPcnI

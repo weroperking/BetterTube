@@ -3013,7 +3013,7 @@ object FastMediaExtractor {
             }
         }.getOrNull()
 
-    private fun resolveCookiesForUrl(url: String, overrideCookie: String): String {
+    internal fun resolveCookiesForUrl(url: String, overrideCookie: String = ""): String {
         if (overrideCookie.isNotBlank()) return overrideCookie
         val webViewCookie =
             runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull().orEmpty()
@@ -3529,7 +3529,7 @@ object FastMediaExtractor {
         }
     }
 
-    private fun extractYouTubeVideoId(url: String): String? {
+    internal fun extractYouTubeVideoId(url: String): String? {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
         val host = uri.host.orEmpty().removePrefix("www.").lowercase(Locale.US)
         val segments = uri.pathSegments.orEmpty()

@@ -96,7 +96,7 @@ fun AboutScreen(
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-        val name = pkg.versionName ?: "1.0.0"
+        val name = pkg.versionName ?: "1.2.3"
         val code =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.longVersionCode
             else @Suppress("DEPRECATION") pkg.versionCode.toLong()
@@ -556,7 +556,7 @@ private fun AboutScreenPreview() {
     BetterTubeTheme(darkTheme = true) {
         Surface(color = MaterialTheme.colorScheme.background) {
             AboutScreen(
-                updateCheckResult = UpdateUtil.UpdateCheckResult.UpToDate("1.0.0"),
+                updateCheckResult = UpdateUtil.UpdateCheckResult.UpToDate("1.2.3"),
                 ytDlpVersion = "2026.01.01",
                 isUpdatingYtDlp = false,
                 onCheckForUpdates = {},

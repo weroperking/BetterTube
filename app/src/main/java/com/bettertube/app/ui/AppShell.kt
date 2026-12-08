@@ -3,6 +3,8 @@ package com.bettertube.app.ui
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -120,12 +122,16 @@ import com.bettertube.app.ui.components.OtaUpdateDialog
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.MediaItemCategory
+import com.bettertube.app.util.MetroListPlaylistParser
 import com.bettertube.app.util.NetworkUtil
 import com.bettertube.app.util.PreferenceUtil.getInt
 import com.bettertube.app.util.PreferenceUtil.updateInt
 import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.WELCOME_DIALOG
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 enum class BottomTab(
@@ -172,6 +178,9 @@ fun BetterTubeAppShell(
     onRequestedTabConsumed: () -> Unit = {},
     requestedUrl: String? = null,
     onRequestedUrlConsumed: () -> Unit = {},
+    requestedVaultToken: Int = 0,
+    requestedVaultCategory: MediaItemCategory? = null,
+    onRequestedVaultConsumed: () -> Unit = {},
     downloadTabViewModel: DownloadTabViewModel = koinViewModel(),
     accountViewModel: AccountViewModel = koinViewModel(),
 ) {
@@ -303,10 +312,34 @@ fun BetterTubeAppShell(
     val isSearchActive by downloadTabViewModel.isSearchActive.collectAsStateWithLifecycle()
     val hotSearches by downloadTabViewModel.hotSearches.collectAsStateWithLifecycle()
 
+    val importPlaylistLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                shellScope.launch {
+                    val parsed =
+                        withContext(Dispatchers.IO) {
+                            MetroListPlaylistParser.parseFromUri(context, uri)
+                        }
+                    if (parsed != null && parsed.tracks.isNotEmpty()) {
+                        downloadTabViewModel.loadImportedPlaylist(parsed)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.playlist_import_empty_error),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
+
     BetterTubeShellContent(
         modifier = modifier,
         requestedTab = requestedTab,
         onRequestedTabConsumed = onRequestedTabConsumed,
+        requestedVaultToken = requestedVaultToken,
+        requestedVaultCategory = requestedVaultCategory,
+        onRequestedVaultConsumed = onRequestedVaultConsumed,
         showWelcomeDialog = showWelcomeDialog,
         onDismissWelcomeDialog = {
             WELCOME_DIALOG.updateInt(0)
@@ -396,6 +429,21 @@ fun BetterTubeAppShell(
         onToggleGallerySelectAll = downloadTabViewModel::toggleGallerySelectAll,
         onToggleGalleryConvertToGif = downloadTabViewModel::toggleGalleryConvertToGif,
         onToggleGalleryIncludeAudio = downloadTabViewModel::toggleGalleryIncludeAudio,
+        onImportPlaylistClick = {
+            importPlaylistLauncher.launch(
+                arrayOf(
+                    "text/csv",
+                    "text/comma-separated-values",
+                    "application/csv",
+                    "audio/x-mpegurl",
+                    "audio/mpegurl",
+                    "application/x-mpegurl",
+                    "application/vnd.apple.mpegurl",
+                    "text/plain",
+                    "*/*",
+                )
+            )
+        },
     )
 }
 
@@ -462,9 +510,13 @@ private fun BetterTubeShellContent(
     onToggleGallerySelectAll: () -> Unit = {},
     onToggleGalleryConvertToGif: () -> Unit = {},
     onToggleGalleryIncludeAudio: () -> Unit = {},
+    onImportPlaylistClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     requestedTab: BottomTab? = null,
     onRequestedTabConsumed: () -> Unit = {},
+    requestedVaultToken: Int = 0,
+    requestedVaultCategory: MediaItemCategory? = null,
+    onRequestedVaultConsumed: () -> Unit = {},
     showWelcomeDialog: Boolean = false,
     onDismissWelcomeDialog: () -> Unit = {},
     mandatoryUpdateState: UpdateUtil.MandatoryUpdateUiState =
@@ -476,6 +528,8 @@ private fun BetterTubeShellContent(
     var activeHowToPlatformName by rememberSaveable { mutableStateOf<String?>(null) }
     var activeBrowserUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsShowsBottomBar by rememberSaveable { mutableStateOf(true) }
+    var settingsVaultToken by remember { mutableIntStateOf(0) }
+    var settingsVaultCategory by remember { mutableStateOf<MediaItemCategory?>(null) }
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -484,6 +538,18 @@ private fun BetterTubeShellContent(
             onClosePlaylist()
             selectedTab = requestedTab
             onRequestedTabConsumed()
+        }
+    }
+
+    LaunchedEffect(requestedVaultToken) {
+        if (requestedVaultToken > 0) {
+            activeHowToPlatformName = null
+            activeBrowserUrl = null
+            onClosePlaylist()
+            selectedTab = BottomTab.Settings
+            settingsVaultCategory = requestedVaultCategory
+            settingsVaultToken += 1
+            onRequestedVaultConsumed()
         }
     }
     val activeHowToPlatform =
@@ -601,6 +667,7 @@ private fun BetterTubeShellContent(
                                     onPlaylistClick = { playlist ->
                                         onOpenUrlForDownload(playlist.url)
                                     },
+                                    onImportPlaylistClick = onImportPlaylistClick,
                                 )
 
                             BottomTab.Play ->
@@ -616,6 +683,12 @@ private fun BetterTubeShellContent(
                                     },
                                     onOpenYouTubeSignIn = onOpenYouTubeSignIn,
                                     onOpenUrlForDownload = onOpenUrlForDownload,
+                                    requestedVaultToken = settingsVaultToken,
+                                    requestedVaultCategory = settingsVaultCategory,
+                                    onRequestedVaultConsumed = {
+                                        settingsVaultToken = 0
+                                        settingsVaultCategory = null
+                                    },
                                 )
                         }
                     }
@@ -922,6 +995,7 @@ private fun DownloadTabContent(
     onOpenPlatformInBrowser: (PlatformInfo) -> Unit,
     onOpenUrlInBrowser: (String) -> Unit,
     onPlaylistClick: (LibraryPlaylistCollage) -> Unit = {},
+    onImportPlaylistClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val initialOnline = remember(context) { NetworkUtil.isOnline(context) }
@@ -1029,6 +1103,7 @@ private fun DownloadTabContent(
                         onToggleMixes = onToggleMixes,
                         onSongClick = onSongClick,
                         onPlaylistClick = onPlaylistClick,
+                        onImportPlaylistClick = onImportPlaylistClick,
                     )
 
                 DownloadTopTab.More ->

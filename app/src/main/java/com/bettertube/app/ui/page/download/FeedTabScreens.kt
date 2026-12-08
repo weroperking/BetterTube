@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MusicNote
@@ -134,6 +136,7 @@ fun MusicFeedTab(
     onToggleMixes: () -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
     onPlaylistClick: (LibraryPlaylistCollage) -> Unit = {},
+    onImportPlaylistClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(isOnline) {
@@ -159,7 +162,7 @@ fun MusicFeedTab(
             val mixes = state.data.songMixes
             val libraryPlaylists = state.data.libraryPlaylists
             val trending = state.data.trendingSongs
-            if (mixes.isEmpty() && libraryPlaylists.isEmpty() && trending.isEmpty()) {
+            if (mixes.isEmpty() && libraryPlaylists.isEmpty() && trending.isEmpty() && onImportPlaylistClick == null) {
                 EmptyFeedMessage(onRefresh = onRetry, modifier = modifier)
             } else {
                 val visibleMixes = if (mixesExpanded) mixes else mixes.take(4)
@@ -167,6 +170,14 @@ fun MusicFeedTab(
                     modifier = modifier.fillMaxSize().testTag("music_feed_list"),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                 ) {
+                    if (onImportPlaylistClick != null) {
+                        item(key = "import_playlist_card") {
+                            PlaylistImportBanner(
+                                onClick = onImportPlaylistClick,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                     if (mixes.isNotEmpty()) {
                         item(key = "header_mixes") {
                             Text(
@@ -271,6 +282,64 @@ fun MusicFeedTab(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistImportBanner(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().testTag("music_import_playlist_card"),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FileOpen,
+                    contentDescription = null,
+                    tint = MaterialTheme.betterTubeColors.accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.playlist_import_action),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.metrolist_sync_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.cd_chevron_right),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
