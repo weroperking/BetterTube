@@ -147,7 +147,15 @@ def classify_failure(stderr: str, default_category: str = "DOWNLOAD_FAILED") -> 
         return "YOUTUBE_BOT_CHECK"
     if "no impersonate target" in lower or "impersonat" in lower:
         return "IMPERSONATION_UNAVAILABLE"
-    if "http error 403" in lower or "status 403" in lower or "403 forbidden" in lower or "you've been blocked" in lower:
+    if (
+        "captcha" in lower
+        or "access denied" in lower
+        or "blocked by" in lower
+        or "http error 403" in lower
+        or "status 403" in lower
+        or "403 forbidden" in lower
+        or "you've been blocked" in lower
+    ):
         return "HTTP_403_FORBIDDEN"
 
     # Strip yt-dlp generic --cookies wiki boilerplate before checking genuine auth gates
@@ -182,7 +190,17 @@ def classify_failure(stderr: str, default_category: str = "DOWNLOAD_FAILED") -> 
         or "oauth" in cleaned
     ):
         return "AUTH_OR_COOKIES_REQUIRED"
-    if "timed out" in lower or "timeout" in lower:
+    if (
+        "timed out" in lower
+        or "timeout" in lower
+        or "curl: (28)" in lower
+        or "curl: (7)" in lower
+        or "curl: (35)" in lower
+        or "curl: (56)" in lower
+        or "failed to connect" in lower
+        or "connection reset" in lower
+        or "recv failure" in lower
+    ):
         return "NETWORK_TIMEOUT"
     if "requested format is not available" in lower:
         return "FORMAT_UNAVAILABLE"
@@ -339,7 +357,52 @@ def http_get_with_url(
         )
 
 
-def http_get_bytes(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 15) -> tuple[int, str, bytes]:
+def http_get_bytes(
+    url: str,
+    headers: Optional[dict[str, str]] = None,
+    timeout: int = 15,
+    max_bytes: Optional[int] = None,
+) -> tuple[int, str, bytes]:
+    if max_bytes is not None and max_bytes > 0:
+        req_headers = {
+            "User-Agent": DEFAULT_USER_AGENT,
+            "Accept-Language": "en-US,en;q=0.9",
+            "Range": f"bytes=0-{max_bytes - 1}",
+        }
+        if headers:
+            req_headers.update(headers)
+        if cffi_requests is not None:
+            resp = cffi_requests.get(
+                url,
+                headers=req_headers,
+                impersonate="chrome",
+                timeout=timeout,
+                allow_redirects=True,
+                stream=True,
+            )
+            try:
+                ctype = resp.headers.get("content-type", "")
+                buf = bytearray()
+                for chunk in resp.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    need = max_bytes - len(buf)
+                    if need <= 0:
+                        break
+                    buf.extend(chunk[:need])
+                    if len(buf) >= max_bytes:
+                        break
+                return resp.status_code, ctype, bytes(buf)
+            finally:
+                resp.close()
+        req = urllib.request.Request(url, headers=req_headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", 200)
+                ctype = resp.headers.get("Content-Type", "")
+                return status, ctype, resp.read(max_bytes)
+        except urllib.error.HTTPError as err:
+            return err.code, err.headers.get("Content-Type", "") if err.headers else "", err.read(max_bytes) or b""
     try:
         status, _, ctype, data = http_get_with_url(url, headers=headers, timeout=timeout, use_cffi=True)
         return status, ctype, data
@@ -416,45 +479,53 @@ def download_media_urls(
     default_ext: str = "bin",
     limit: int = 15,
     timeout: int = 45,
+    max_bytes: Optional[int] = None,
+    errors_out: Optional[list[str]] = None,
 ) -> list[Path]:
     downloaded: list[Path] = []
     seen: set[str] = set()
     headers = {"User-Agent": user_agent}
     if referer:
         headers["Referer"] = referer
+    accepted_statuses = (200, 206) if (max_bytes is not None and max_bytes > 0) else (200,)
     for raw_url in urls:
         clean = unescape_json_url(raw_url).strip()
         if not clean.startswith("http") or clean in seen:
             continue
         seen.add(clean)
         try:
-            st, ctype, blob = http_get_bytes(clean, headers=headers, timeout=timeout)
+            st, ctype, blob = http_get_bytes(clean, headers=headers, timeout=timeout, max_bytes=max_bytes)
             ctype_lo = ctype.lower()
             if (
-                st == 200
+                st in accepted_statuses
                 and blob
                 and len(blob) > 256
                 and not any(bad_ct in ctype_lo for bad_ct in ("text/html", "application/json", "text/plain", "application/xml"))
             ):
                 ext = default_ext
-                if "mp4" in ctype.lower() or ".mp4" in clean.lower():
+                if "mp4" in ctype_lo or ".mp4" in clean.lower():
                     ext = "mp4"
-                elif "png" in ctype.lower() or ".png" in clean.lower():
+                elif "png" in ctype_lo or ".png" in clean.lower():
                     ext = "png"
-                elif "webp" in ctype.lower() or ".webp" in clean.lower():
+                elif "webp" in ctype_lo or ".webp" in clean.lower():
                     ext = "webp"
-                elif "gif" in ctype.lower() or ".gif" in clean.lower():
+                elif "gif" in ctype_lo or ".gif" in clean.lower():
                     ext = "gif"
-                elif "jpeg" in ctype.lower() or "jpg" in ctype.lower() or ".jpg" in clean.lower():
+                elif "jpeg" in ctype_lo or "jpg" in ctype_lo or ".jpg" in clean.lower():
                     ext = "jpg"
-                elif "mpeg" in ctype.lower() or ".mp3" in clean.lower():
+                elif "mpeg" in ctype_lo or ".mp3" in clean.lower():
                     ext = "mp3"
+                case_dir.mkdir(parents=True, exist_ok=True)
                 out = case_dir / f"{prefix}_{len(downloaded) + 1}.{ext}"
                 out.write_bytes(blob)
                 downloaded.append(out)
                 if len(downloaded) >= limit:
                     break
-        except Exception:
+            elif errors_out is not None:
+                errors_out.append(f"Media {clean[:90]} -> HTTP {st} ({ctype or 'unknown'}, {len(blob) if blob else 0}B)")
+        except Exception as exc:
+            if errors_out is not None:
+                errors_out.append(f"Media {clean[:90]} -> {exc}")
             continue
     return downloaded
 
@@ -1246,34 +1317,75 @@ def try_kwai_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]
 
 
 def try_okru_fallback(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
-    """Mirrors FastShortFormExtractors.parseOkRuFromHtml (data-options JSON player metadata)."""
+    """Mirrors FastShortFormExtractors.parseOkRuFromHtml (videoembed + m.ok.ru + ok.ru data-options)."""
+    vid_id_m = re.search(r"/(?:video|videoembed)/(\d+)", url)
+    embed_url = f"https://ok.ru/videoembed/{vid_id_m.group(1)}" if vid_id_m else ""
     candidates = list(dict.fromkeys([
+        *( [embed_url] if embed_url else [] ),
         url.replace("://ok.ru/", "://m.ok.ru/").replace("://www.ok.ru/", "://m.ok.ru/"),
         url,
     ]))
+    quality_rank = {
+        "mobile": 0,
+        "lowest": 1,
+        "low": 2,
+        "sd": 3,
+        "hd": 4,
+        "full": 5,
+        "quad": 6,
+        "ultra": 7,
+    }
     errors: list[str] = []
     for target in candidates:
         try:
-            st, final_url, _, raw = http_get_with_url(target, headers={"Referer": "https://ok.ru/"})
+            st, final_url, _, raw = http_get_with_url(target, headers={"Referer": "https://ok.ru/"}, timeout=20)
             if st != 200 or not raw:
                 errors.append(f"OK.ru {target} -> HTTP {st}")
                 continue
             page = raw.decode("utf-8", errors="replace")
             m = re.search(r'data-options=["\']([^"\']+)["\']', page, re.I)
             if not m:
+                lower_p = page.lower()
+                if "captcha" in lower_p or "access denied" in lower_p or "you've been blocked" in lower_p:
+                    errors.append(f"OK.ru {target} -> blocked/captcha page (HTTP 403)")
+                else:
+                    errors.append(f"OK.ru {target} -> data-options missing")
                 continue
             opts = json.loads(html_lib.unescape(m.group(1)))
             meta_raw = (opts.get("flashvars") or {}).get("metadata")
             if not meta_raw:
+                errors.append(f"OK.ru {target} -> flashvars.metadata missing")
                 continue
             meta = meta_raw if isinstance(meta_raw, dict) else json.loads(meta_raw)
             title = ((meta.get("movie") or {}).get("title") or "OK.ru Video").strip()[:100]
-            vid_urls = [v["url"] for v in (meta.get("videos") or []) if isinstance(v, dict) and str(v.get("url", "")).startswith("http")]
-            dl = download_media_urls(vid_urls, case_dir, "okru", referer=final_url, default_ext="mp4", limit=1, timeout=60)
+            videos = [
+                v for v in (meta.get("videos") or [])
+                if isinstance(v, dict) and str(v.get("url", "")).startswith("http")
+            ]
+            videos.sort(key=lambda v: quality_rank.get(str(v.get("name", "")).lower(), 8))
+            # Pick the 2 lowest-bandwidth MP4 streams and fetch up to 2 MB via Range/stream
+            # so throttled/huge Russian CDN videos don't exhaust 60s*12=720s total timeouts.
+            vid_urls = [v["url"] for v in videos[:2]]
+            dl_errs: list[str] = []
+            dl = download_media_urls(
+                vid_urls,
+                case_dir,
+                "okru",
+                referer=final_url or "https://ok.ru/",
+                default_ext="mp4",
+                limit=1,
+                timeout=30,
+                max_bytes=2 * 1024 * 1024,
+                errors_out=dl_errs,
+            )
             if dl:
                 return True, title, dl, ""
+            if dl_errs:
+                errors.extend(dl_errs)
+            elif not vid_urls:
+                errors.append(f"OK.ru {target} -> metadata contained 0 MP4 streams")
         except Exception as exc:
-            errors.append(f"OK.ru err: {exc}")
+            errors.append(f"OK.ru err ({target}): {exc}")
     return False, "", [], " | ".join(errors) or "OK.ru data-options fallback found no video"
 
 
@@ -1378,8 +1490,20 @@ def is_datacenter_or_auth_warning(
         return False, failure_cat
     if failure_cat == "AUTH_OR_COOKIES_REQUIRED":
         return True, failure_cat
-    if failure_cat == "HTTP_403_FORBIDDEN" and platform in ("Reddit", "Vimeo", "Facebook", "YouTube", "YouTube Music", "Instagram", "Threads"):
+    if failure_cat == "HTTP_403_FORBIDDEN" and platform in (
+        "Reddit",
+        "Vimeo",
+        "Facebook",
+        "YouTube",
+        "YouTube Music",
+        "Instagram",
+        "Threads",
+        "OK.ru",
+        "Kwai",
+    ):
         return True, "DATACENTER_IP_403"
+    if platform == "OK.ru" and failure_cat == "NETWORK_TIMEOUT":
+        return True, "DATACENTER_CDN_TIMEOUT"
     if is_youtube_url(url) and failure_cat in ("YOUTUBE_PO_TOKEN_OR_CLIENT", "YOUTUBE_BOT_CHECK", "MEDIA_UNAVAILABLE", "FORMAT_UNAVAILABLE"):
         if is_youtube_live_via_oembed(url):
             return True, "YOUTUBE_DATACENTER_BLOCK"

@@ -760,12 +760,16 @@ internal object FastShortFormExtractors {
         url: String,
         cookieHeader: String = "",
     ): FastExtractResult? {
+        val videoId = Regex("""/(?:video|videoembed)/(\d+)""").find(url)?.groupValues?.getOrNull(1)
         val candidates =
-            listOf(
-                url.replace("://ok.ru/", "://m.ok.ru/", ignoreCase = true)
-                    .replace("://www.ok.ru/", "://m.ok.ru/", ignoreCase = true),
-                url,
-            ).distinct()
+            buildList {
+                if (videoId != null) add("https://ok.ru/videoembed/$videoId")
+                add(
+                    url.replace("://ok.ru/", "://m.ok.ru/", ignoreCase = true)
+                        .replace("://www.ok.ru/", "://m.ok.ru/", ignoreCase = true)
+                )
+                add(url)
+            }.distinct()
         for (target in candidates) {
             val (finalUrl, html) =
                 FastMediaExtractor.fetchTextWithFinalUrl(
