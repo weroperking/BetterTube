@@ -148,6 +148,18 @@ def classify_failure(stderr: str, default_category: str = "DOWNLOAD_FAILED") -> 
     if "no impersonate target" in lower or "impersonat" in lower:
         return "IMPERSONATION_UNAVAILABLE"
     if (
+        "http error 429" in lower
+        or "status 429" in lower
+        or "http 429" in lower
+        or "429 too many requests" in lower
+        or "local_rate_limited" in lower
+        or "rate limit" in lower
+        or "rate-limit" in lower
+        or "too many requests" in lower
+        or "please wait a few minutes before you try again" in lower
+    ):
+        return "HTTP_429_RATE_LIMIT"
+    if (
         "captcha" in lower
         or "access denied" in lower
         or "blocked by" in lower
@@ -181,6 +193,10 @@ def classify_failure(stderr: str, default_category: str = "DOWNLOAD_FAILED") -> 
         or "login required" in cleaned
         or "please log in" in cleaned
         or "redirected to login" in cleaned
+        or "/accounts/login" in cleaned
+        or "require_login" in cleaned
+        or "checkpoint_required" in cleaned
+        or "login_and_signup_page" in cleaned
         or "sign in to confirm" in cleaned
         or "sign in to view" in cleaned
         or "sign in to watch" in cleaned
@@ -892,6 +908,21 @@ def try_tiktok_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], st
     return False, "", [], " | ".join(errors) or "TikTok extraction failed"
 
 
+def _fetch_with_429_retry(
+    url: str,
+    headers: Optional[dict[str, str]] = None,
+    timeout: int = 15,
+    retries: int = 1,
+) -> tuple[int, str, str, bytes]:
+    st, final_url, ctype, raw = http_get_with_url(url, headers=headers, timeout=timeout, use_cffi=True)
+    for attempt in range(retries):
+        if st not in (429, 502, 503):
+            break
+        time.sleep(2.5 + attempt * 1.5)
+        st, final_url, ctype, raw = http_get_with_url(url, headers=headers, timeout=timeout, use_cffi=True)
+    return st, final_url, ctype, raw
+
+
 def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
     """Mirrors FastMediaExtractor + FastSocialExtractors Instagram (/embed/captioned, __a=1, GraphQL)."""
     errors: list[str] = []
@@ -909,11 +940,25 @@ def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
         lo = u.lower()
         return any(k in lo for k in ("s150x150", "s100x100", "p150x150", "t51.82787-19", "t51.2885-19", "profile_pic", "/static/", "static.cdninstagram.com", "rsrc.php"))
 
+    nav_headers = {
+        "User-Agent": MOBILE_SAFARI_UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+    }
+
     # 1. Embed HTML
     embed_url = f"{clean}/embed/captioned/" if shortcode else clean
     try:
-        st, _, raw = http_get_bytes(embed_url, headers={"User-Agent": MOBILE_SAFARI_UA, "Referer": "https://www.instagram.com/"})
-        if st == 200 and raw:
+        st, final_url, _, raw = _fetch_with_429_retry(embed_url, headers=nav_headers, retries=1)
+        if st != 200 or not raw:
+            errors.append(f"IG embed {embed_url} -> HTTP {st}")
+        elif "/accounts/login" in final_url.lower():
+            errors.append(f"IG embed redirected to {final_url}")
+        else:
             page = raw.decode("utf-8", errors="replace")
             imgs: list[str] = []
             vids: list[str] = []
@@ -931,16 +976,23 @@ def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
                             u = html_lib.unescape(sm.group(1))
                             if u.startswith("http") and not is_ig_ui(u):
                                 imgs.append(u)
-            dl = download_media_urls(vids + imgs, case_dir, "ig_embed", referer="https://www.instagram.com/", user_agent=MOBILE_SAFARI_UA)
+            dl_errs: list[str] = []
+            dl = download_media_urls(vids + imgs, case_dir, "ig_embed", referer="https://www.instagram.com/", user_agent=MOBILE_SAFARI_UA, errors_out=dl_errs)
             if dl:
                 return True, f"Instagram {shortcode or ''}".strip(), dl, ""
+            if dl_errs:
+                errors.extend(dl_errs)
+            elif "login" in page.lower() and "/accounts/login" in page.lower():
+                errors.append("IG embed returned login wall (/accounts/login)")
+            else:
+                errors.append("IG embed returned 0 media URLs")
     except Exception as exc:
         errors.append(f"IG embed err: {exc}")
 
     # 2. ?__a=1&__d=dis
     if shortcode:
         try:
-            st, ctype, raw = http_get_bytes(
+            st, final_url, ctype, raw = _fetch_with_429_retry(
                 f"{clean}/?__a=1&__d=dis",
                 headers={
                     "User-Agent": MOBILE_SAFARI_UA,
@@ -948,9 +1000,15 @@ def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
                     "Accept": "application/json, */*;q=0.8",
                     "Referer": "https://www.instagram.com/",
                 },
+                retries=1,
             )
-            if st == 200 and "json" in ctype.lower() and raw:
-                item = (json.loads(raw.decode("utf-8", errors="replace")).get("items") or [None])[0]
+            if st != 200 or not raw:
+                errors.append(f"IG __a=1 -> HTTP {st}")
+            elif "/accounts/login" in final_url.lower() or "json" not in ctype.lower():
+                errors.append(f"IG __a=1 -> non-JSON/login ({ctype or 'unknown'}, {final_url})")
+            else:
+                parsed = json.loads(raw.decode("utf-8", errors="replace"))
+                item = (parsed.get("items") or [None])[0]
                 if isinstance(item, dict):
                     media_urls: list[str] = []
                     for slide in item.get("carousel_media") or []:
@@ -963,10 +1021,15 @@ def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
                         im = pick_best_ver((item.get("image_versions2") or {}).get("candidates"))
                         if v or im:
                             media_urls.append(v or im)
-                    dl = download_media_urls(media_urls, case_dir, "ig_a1", referer="https://www.instagram.com/", user_agent=MOBILE_SAFARI_UA)
+                    dl_errs = []
+                    dl = download_media_urls(media_urls, case_dir, "ig_a1", referer="https://www.instagram.com/", user_agent=MOBILE_SAFARI_UA, errors_out=dl_errs)
                     if dl:
                         cap = ((item.get("caption") or {}).get("text") or f"Instagram {shortcode}")[:80]
                         return True, cap, dl, ""
+                    errors.extend(dl_errs or ["IG __a=1 returned 0 media"])
+                else:
+                    msg = parsed.get("message") or ("require_login" if parsed.get("require_login") else "empty items")
+                    errors.append(f"IG __a=1 -> {msg}")
         except Exception as exc:
             errors.append(f"IG __a=1 err: {exc}")
 
@@ -978,8 +1041,11 @@ def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
                 data={"variables": json.dumps({"shortcode": shortcode}), "doc_id": "8845758582119845"},
                 headers={"X-IG-App-ID": "936619743392459", "Accept": "application/json", "Referer": "https://www.instagram.com/"},
             )
-            if st == 200 and raw:
-                data = json.loads(raw.decode("utf-8", errors="replace")).get("data") or {}
+            if st != 200 or not raw:
+                errors.append(f"IG GraphQL -> HTTP {st}")
+            else:
+                parsed = json.loads(raw.decode("utf-8", errors="replace"))
+                data = parsed.get("data") or {}
                 media = data.get("xdt_shortcode_media") or data.get("shortcode_media") or {}
                 media_urls = []
                 for edge in (media.get("edge_sidecar_to_children") or {}).get("edges") or []:
@@ -991,9 +1057,15 @@ def try_instagram_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path],
                     u = media.get("video_url") if media.get("is_video") else media.get("display_url")
                     if u:
                         media_urls.append(u)
-                dl = download_media_urls(media_urls, case_dir, "ig_gql", referer="https://www.instagram.com/")
+                dl_errs = []
+                dl = download_media_urls(media_urls, case_dir, "ig_gql", referer="https://www.instagram.com/", errors_out=dl_errs)
                 if dl:
                     return True, f"Instagram {shortcode}", dl, ""
+                if dl_errs:
+                    errors.extend(dl_errs)
+                else:
+                    msg = parsed.get("message") or ("require_login" if parsed.get("require_login") else "empty GraphQL payload")
+                    errors.append(f"IG GraphQL -> {msg}")
         except Exception as exc:
             errors.append(f"IG GraphQL err: {exc}")
 
@@ -1039,90 +1111,96 @@ def try_x_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
 
 def try_pinterest_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
     """Mirrors FastMediaExtractor.extractPinterest + story_pin_data/carousel extraction."""
-    try:
-        st, final_url, _, raw = http_get_with_url(url, headers={"User-Agent": DEFAULT_USER_AGENT}, use_cffi=True)
-        if st != 200 or not raw:
-            return False, "", [], f"Pinterest HTTP {st}"
-        page = raw.decode("utf-8", errors="replace")
-        title_m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
-        title = html_lib.unescape(title_m.group(1)) if title_m else "Pinterest"
+    errors: list[str] = []
+    for ua in (DEFAULT_USER_AGENT, MOBILE_SAFARI_UA):
+        try:
+            st, final_url, _, raw = _fetch_with_429_retry(url, headers={"User-Agent": ua}, retries=1)
+            if st != 200 or not raw:
+                snippet = raw[:120].decode("utf-8", errors="replace").strip() if raw else ""
+                errors.append(f"Pinterest HTTP {st}" + (f" ({snippet})" if snippet else ""))
+                continue
+            page = raw.decode("utf-8", errors="replace")
+            title_m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+            title = html_lib.unescape(title_m.group(1)) if title_m else "Pinterest"
 
-        videos: list[str] = []
-        images: list[str] = []
+            videos: list[str] = []
+            images: list[str] = []
 
-        def upgrade_pin(u: str) -> str:
-            return re.sub(r"/\d+x(?:_RS)?/", "/originals/", u) if "pinimg.com" in u.lower() else u
+            def upgrade_pin(u: str) -> str:
+                return re.sub(r"/\d+x(?:_RS)?/", "/originals/", u) if "pinimg.com" in u.lower() else u
 
-        def walk_node(node: Any) -> None:
-            nonlocal title
-            if isinstance(node, dict):
-                t = node.get("title") or node.get("gridTitle")
-                if isinstance(t, str) and t.strip() and title == "Pinterest":
-                    title = t.strip()[:100]
-                for k in ("images_orig", "images_1200x", "images_736x", "images_474x", "orig", "736x", "1200x"):
-                    val = node.get(k)
-                    if isinstance(val, dict) and isinstance(val.get("url"), str):
-                        images.append(upgrade_pin(val["url"]))
-                    elif isinstance(val, str) and val.startswith("http"):
-                        images.append(upgrade_pin(val))
-                vlist = node.get("video_list")
-                if isinstance(vlist, dict):
-                    mp4s = [v for v in vlist.values() if isinstance(v, dict) and ".mp4" in str(v.get("url", "")).lower()]
-                    if mp4s:
-                        best = max(mp4s, key=lambda x: int(x.get("width") or 0))
-                        videos.append(best["url"])
-                vurl = node.get("video_url")
-                if isinstance(vurl, str) and ".mp4" in vurl.lower():
-                    videos.append(vurl)
-                for v in node.values():
-                    walk_node(v)
-            elif isinstance(node, list):
-                for item in node:
-                    walk_node(item)
+            def walk_node(node: Any) -> None:
+                nonlocal title
+                if isinstance(node, dict):
+                    t = node.get("title") or node.get("gridTitle")
+                    if isinstance(t, str) and t.strip() and title == "Pinterest":
+                        title = t.strip()[:100]
+                    for k in ("images_orig", "images_1200x", "images_736x", "images_474x", "orig", "736x", "1200x"):
+                        val = node.get(k)
+                        if isinstance(val, dict) and isinstance(val.get("url"), str):
+                            images.append(upgrade_pin(val["url"]))
+                        elif isinstance(val, str) and val.startswith("http"):
+                            images.append(upgrade_pin(val))
+                    vlist = node.get("video_list")
+                    if isinstance(vlist, dict):
+                        mp4s = [v for v in vlist.values() if isinstance(v, dict) and ".mp4" in str(v.get("url", "")).lower()]
+                        if mp4s:
+                            best = max(mp4s, key=lambda x: int(x.get("width") or 0))
+                            videos.append(best["url"])
+                    vurl = node.get("video_url")
+                    if isinstance(vurl, str) and ".mp4" in vurl.lower():
+                        videos.append(vurl)
+                    for v in node.values():
+                        walk_node(v)
+                elif isinstance(node, list):
+                    for item in node:
+                        walk_node(item)
 
-        # 1. Inspect window.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__
-        for m in re.finditer(r'window\.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__\([^,]+,\s*(\{.*?\})\);', page, re.S):
-            try:
-                walk_node(json.loads(m.group(1)))
-            except Exception:
-                pass
+            # 1. Inspect window.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__
+            for m in re.finditer(r'window\.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__\([^,]+,\s*(\{.*?\})\);', page, re.S):
+                try:
+                    walk_node(json.loads(m.group(1)))
+                except Exception:
+                    pass
 
-        # 2. Inspect __PWS_DATA__
-        pws_m = re.search(r'<script[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
-        if pws_m:
-            try:
-                walk_node(json.loads(pws_m.group(1).strip()))
-            except Exception:
-                pass
+            # 2. Inspect __PWS_DATA__
+            pws_m = re.search(r'<script[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', page, re.S | re.I)
+            if pws_m:
+                try:
+                    walk_node(json.loads(pws_m.group(1).strip()))
+                except Exception:
+                    pass
 
-        # 3. Direct HTML / JSON regex for pinimg images and videos
-        if not videos:
-            videos.extend(re.findall(r"https://v\d*\.pinimg\.com/videos/[^\"'\s\\<>]+\.mp4", page, re.I))
+            # 3. Direct HTML / JSON regex for pinimg images and videos
+            if not videos:
+                videos.extend(re.findall(r"https://v\d*\.pinimg\.com/videos/[^\"'\s\\<>]+\.mp4", page, re.I))
 
-        # Robust regex for Pinterest image hashes: [2]/[2]/[2]/[32].[ext]
-        raw_hashes = re.findall(r'https://i\.pinimg\.com/(?:originals|\d+x)/([a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{32}\.(?:jpg|png|webp))', page)
-        for h in raw_hashes:
-            images.append(f"https://i.pinimg.com/originals/{h}")
-            images.append(f"https://i.pinimg.com/1200x/{h}")
-            images.append(f"https://i.pinimg.com/736x/{h}")
+            # Robust regex for Pinterest image hashes: [2]/[2]/[2]/[32].[ext]
+            raw_hashes = re.findall(r'https://i\.pinimg\.com/(?:originals|\d+x)/([a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{32}\.(?:jpg|png|webp))', page)
+            for h in raw_hashes:
+                images.append(f"https://i.pinimg.com/originals/{h}")
+                images.append(f"https://i.pinimg.com/1200x/{h}")
+                images.append(f"https://i.pinimg.com/736x/{h}")
 
-        og_imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
-        images.extend(upgrade_pin(html_lib.unescape(u)) for u in og_imgs if u.startswith("http"))
+            og_imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', page, re.I)
+            images.extend(upgrade_pin(html_lib.unescape(u)) for u in og_imgs if u.startswith("http"))
 
-        dedup_videos = list(dict.fromkeys(videos))
-        dedup_images = list(dict.fromkeys(images))
+            dedup_videos = list(dict.fromkeys(videos))
+            dedup_images = list(dict.fromkeys(images))
 
-        targets = dedup_videos if dedup_videos else dedup_images
-        dl = download_media_urls(targets, case_dir, "pinterest", referer=final_url)
-        if dl:
-            return True, title, dl, ""
-        return False, title, [], "No downloadable Pinterest media found"
-    except Exception as exc:
-        return False, "", [], f"Pinterest error: {exc}"
+            targets = dedup_videos if dedup_videos else dedup_images
+            dl_errs: list[str] = []
+            dl = download_media_urls(targets, case_dir, "pinterest", referer=final_url, errors_out=dl_errs)
+            if dl:
+                return True, title, dl, ""
+            errors.extend(dl_errs or ["No downloadable Pinterest media found"])
+        except Exception as exc:
+            errors.append(f"Pinterest error: {exc}")
+    return False, "", [], " | ".join(errors) or "No downloadable Pinterest media found"
 
 
 def try_threads_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], str]:
-    """Mirrors FastShortFormExtractors.parseThreadsFromHtml."""
+    """Mirrors FastShortFormExtractors.parseThreadsFromHtml with Sec-Fetch navigate headers."""
     clean = url.split("?")[0].rstrip("/")
     candidates = list(dict.fromkeys([
         clean.replace("://www.threads.net", "://www.threads.com").replace("://threads.net", "://www.threads.com"),
@@ -1132,12 +1210,24 @@ def try_threads_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], s
     for target in candidates:
         for ua in (MOBILE_SAFARI_UA, DEFAULT_USER_AGENT):
             try:
-                st, final_url, _, raw = http_get_with_url(target, headers={"User-Agent": ua, "Referer": "https://www.threads.com/"})
+                nav_headers = {
+                    "User-Agent": ua,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                    "Accept-Language": "en-US,en;q=0.9",
+                    "Sec-Fetch-Dest": "document",
+                    "Sec-Fetch-Mode": "navigate",
+                    "Sec-Fetch-Site": "none",
+                    "Sec-Fetch-User": "?1",
+                }
+                st, final_url, _, raw = _fetch_with_429_retry(target, headers=nav_headers, retries=1)
                 if st != 200 or not raw:
-                    errors.append(f"{target} -> HTTP {st}")
+                    errors.append(f"Threads {target} -> HTTP {st}")
                     continue
                 if "error=invalid_post" in final_url.lower():
                     return False, "", [], "Threads returned error=invalid_post (deleted/private post)"
+                if "/login" in final_url.lower():
+                    errors.append(f"Threads redirected to login ({final_url})")
+                    continue
                 page = raw.decode("utf-8", errors="replace")
                 media_urls: list[str] = []
                 title = "Threads Post"
@@ -1188,9 +1278,16 @@ def try_threads_fast(url: str, case_dir: Path) -> tuple[bool, str, list[Path], s
                                 break
 
                 media_urls = [u for u in media_urls if not any(b in u.lower() for b in ("s150x150", "t51.2885-19", "t51.82787-19", "profile_pic", "rsrc.php"))]
-                dl = download_media_urls(media_urls, case_dir, "threads", referer="https://www.threads.com/", user_agent=ua)
+                dl_errs: list[str] = []
+                dl = download_media_urls(media_urls, case_dir, "threads", referer="https://www.threads.com/", user_agent=ua, errors_out=dl_errs)
                 if dl:
                     return True, title, dl, ""
+                if dl_errs:
+                    errors.extend(dl_errs)
+                elif "rate limit" in page.lower() or "please wait a few minutes" in page.lower():
+                    errors.append(f"Threads {target} -> rate limited")
+                else:
+                    errors.append(f"Threads {target} -> 0 downloadable media URLs")
             except Exception as exc:
                 errors.append(f"Threads err: {exc}")
     return False, "", [], " | ".join(errors) or "Threads fast extraction failed"
@@ -1490,6 +1587,19 @@ def is_datacenter_or_auth_warning(
         return False, failure_cat
     if failure_cat == "AUTH_OR_COOKIES_REQUIRED":
         return True, failure_cat
+    if failure_cat == "HTTP_429_RATE_LIMIT" and platform in (
+        "Pinterest",
+        "Threads",
+        "Instagram",
+        "Reddit",
+        "TikTok",
+        "X",
+        "YouTube",
+        "YouTube Music",
+        "OK.ru",
+        "Kwai",
+    ):
+        return True, "DATACENTER_IP_429_RATE_LIMIT"
     if failure_cat == "HTTP_403_FORBIDDEN" and platform in (
         "Reddit",
         "Vimeo",
@@ -1498,6 +1608,7 @@ def is_datacenter_or_auth_warning(
         "YouTube Music",
         "Instagram",
         "Threads",
+        "Pinterest",
         "OK.ru",
         "Kwai",
     ):
@@ -1850,7 +1961,11 @@ def main() -> int:
 
         results: list[CaseResult] = []
         work_root = output_dir / "downloads"
+        prev_platform = ""
         for idx, case in enumerate(cases, start=1):
+            if idx > 1 and case["platform"] == prev_platform and case["platform"] in ("Pinterest", "Threads", "Instagram", "TikTok"):
+                time.sleep(1.5)
+            prev_platform = case["platform"]
             print(f"\n[{idx}/{len(cases)}] === {case['platform']} | {case['content_type']} ===")
             print(f"URL: {case['url']} | Engine: {case.get('engine')}")
             res = run_single_case(case, work_root, cookies_file, js_runtime, bgutil_base_url)

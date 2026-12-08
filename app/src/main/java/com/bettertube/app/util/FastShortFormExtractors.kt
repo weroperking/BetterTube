@@ -43,6 +43,16 @@ internal object FastShortFormExtractors {
     private fun parseJsonArray(raw: String): JsonArray? =
         runCatching { json.parseToJsonElement(raw).asArr() }.getOrNull()
 
+    private val THREADS_NAV_HEADERS =
+        mapOf(
+            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language" to "en-US,en;q=0.9",
+            "Sec-Fetch-Dest" to "document",
+            "Sec-Fetch-Mode" to "navigate",
+            "Sec-Fetch-Site" to "none",
+            "Sec-Fetch-User" to "?1",
+        )
+
     // ============================================================================================
     // THREADS (threads.net / threads.com)
     // ============================================================================================
@@ -66,7 +76,8 @@ internal object FastShortFormExtractors {
                             url = comUrl,
                             userAgent = MOBILE_SAFARI_UA,
                             cookieHeader = cookieHeader,
-                            referer = "https://www.threads.com/",
+                            referer = "",
+                            extraHeaders = THREADS_NAV_HEADERS,
                         ) ?: return@raceFirstNonNull null
                     parseThreadsFromHtml(
                         html = html,
@@ -82,7 +93,8 @@ internal object FastShortFormExtractors {
                             url = netUrl,
                             userAgent = DESKTOP_UA,
                             cookieHeader = cookieHeader,
-                            referer = "https://www.threads.net/",
+                            referer = "",
+                            extraHeaders = THREADS_NAV_HEADERS,
                         ) ?: return@raceFirstNonNull null
                     parseThreadsFromHtml(
                         html = html,
