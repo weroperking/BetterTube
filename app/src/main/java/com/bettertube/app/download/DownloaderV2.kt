@@ -37,7 +37,9 @@ import com.bettertube.app.util.NotificationUtil
 import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.PreferenceUtil.getInt
 import com.bettertube.app.util.VideoInfo
+import com.bettertube.app.util.YouTubeMusicSyncHelper
 import com.yausername.youtubedl_android.YoutubeDL
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -504,6 +506,66 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         ) {
                             return@onFailure
                         }
+
+                        val isYouTube = FastMediaExtractor.isLikelyYouTubeUrl(url)
+                        if (isYouTube && preferences.extractAudio) {
+                            val directPath =
+                                runCatching {
+                                    val targetDir =
+                                        File(
+                                            if (preferences.privateDirectory) App.privateDownloadDir
+                                            else App.audioDownloadDir
+                                        )
+                                    YouTubeMusicSyncHelper.downloadDirectAudioStream(
+                                        watchUrl = url,
+                                        targetDir = targetDir,
+                                        customTitle = preferences.newTitle.ifBlank { info?.title.orEmpty() },
+                                        preferredExt = if (preferences.audioConvertFormat == CONVERT_MP3) "mp3" else "m4a",
+                                        cookieHeader = preferences.cookieHeader,
+                                        progressCallback = { pct, text ->
+                                            val progress = pct / 100f
+                                            when (val preState = downloadState) {
+                                                is Running -> {
+                                                    downloadState = preState.copy(progress = progress, progressText = text)
+                                                    NotificationUtil.notifyProgress(
+                                                        notificationId = notificationId,
+                                                        progress = pct.toInt(),
+                                                        text = text,
+                                                        title = viewState.title,
+                                                        taskId = id,
+                                                    )
+                                                }
+                                                else -> {}
+                                            }
+                                        },
+                                    )
+                                }.getOrNull()
+
+                            if (directPath != null) {
+                                downloadState = Completed(directPath)
+                                val text = appContext.getString(R.string.download_finish_notification)
+                                val thumbnailBitmap = loadNotificationThumbnail(viewState.thumbnailUrl)
+                                FileUtil.createIntentForOpeningFile(directPath).run {
+                                    NotificationUtil.finishNotification(
+                                        notificationId = notificationId,
+                                        title = viewState.title,
+                                        text = text,
+                                        intent =
+                                            if (this != null)
+                                                PendingIntent.getActivity(
+                                                    appContext,
+                                                    notificationId,
+                                                    this,
+                                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                                                )
+                                            else null,
+                                        largeIcon = thumbnailBitmap,
+                                    )
+                                }
+                                return@launch
+                            }
+                        }
+
                         downloadState = Error(throwable = throwable, action = Download)
                         val host = BrokenSiteReportUtil.extractHostOnly(url)
                         NotificationUtil.notifyError(

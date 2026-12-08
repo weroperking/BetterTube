@@ -258,7 +258,14 @@ object FastMediaExtractor {
                     ?.split('&')
                     ?.firstOrNull { it.startsWith("list=", ignoreCase = true) }
                     ?.substringAfter('=')
-        if (!listParam.isNullOrBlank()) return true
+        val hasVideoId = extractYouTubeVideoId(url) != null
+        if (!listParam.isNullOrBlank()) {
+            if (hasVideoId && (listParam.startsWith("RD", ignoreCase = true) || listParam.startsWith("TL", ignoreCase = true))) {
+                // Algorithmic radio / topic mix attached to a specific video -> treat as single video
+                return false
+            }
+            return true
+        }
         if ((host == "soundcloud.com" || host.endsWith(".soundcloud.com")) &&
             (path.contains("/sets/") || path.endsWith("/sets") || path.endsWith("/albums"))
         ) {
@@ -518,7 +525,13 @@ object FastMediaExtractor {
 
     fun isDedicatedSocialFastHost(url: String): Boolean {
         val host = extractHost(url)
-        return host == "bsky.app" ||
+        return host == "youtube.com" ||
+            host.endsWith(".youtube.com") ||
+            host == "youtu.be" ||
+            host.endsWith(".youtu.be") ||
+            host == "youtube-nocookie.com" ||
+            host.endsWith(".youtube-nocookie.com") ||
+            host == "bsky.app" ||
             host.endsWith(".bsky.app") ||
             host == "pin.it" ||
             host.contains("pinterest.") ||
@@ -562,6 +575,14 @@ object FastMediaExtractor {
             val host = extractHost(cleanUrl)
             val ua = userAgentOverride.ifBlank { DESKTOP_USER_AGENT }
             val cookies = resolveCookiesForUrl(cleanUrl, cookieOverride)
+
+            // Never scrape YouTube or YouTube Music as generic web pages or image galleries!
+            if (isLikelyYouTubeUrl(cleanUrl)) {
+                extractYouTubeMetadataFast(cleanUrl, cookies)?.let {
+                    return@withContext FastExtractResult.SingleInfo(it)
+                }
+                return@withContext FastExtractResult.None
+            }
 
             if (host == "ok.ru" || host.endsWith(".ok.ru") || host == "odnoklassniki.ru" || host.endsWith(".odnoklassniki.ru")) {
                 FastShortFormExtractors.extractOkRuFallback(cleanUrl, cookies)?.let {
@@ -3294,8 +3315,20 @@ object FastMediaExtractor {
                 else -> "https://www.youtube.com/watch?v=$videoId"
             }
 
-        // Drop ANDROID_VR (Oculus client now requires GVS PO token and breaks YT Music / HTTPS streams).
-        // Use IOS then ANDROID for quick metadata discovery; YouTube Music downloads route via yt-dlp web_safari,web + EJS.
+        if (isMusic) {
+            fetchYouTubeInnertubePlayer(
+                videoId = videoId,
+                canonicalUrl = canonicalUrl,
+                clientName = "ANDROID_MUSIC",
+                clientVersion = "6.42.52",
+                clientNameHeader = "67",
+                userAgent = "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
+                androidSdkVersion = 34,
+                cookieHeader = cookieHeader,
+                innertubeHost = "music.youtube.com",
+            )?.let { return it }
+        }
+
         return fetchYouTubeInnertubePlayer(
             videoId = videoId,
             canonicalUrl = canonicalUrl,
@@ -3305,6 +3338,7 @@ object FastMediaExtractor {
             userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
             androidSdkVersion = null,
             cookieHeader = cookieHeader,
+            innertubeHost = if (isMusic) "music.youtube.com" else "www.youtube.com",
         ) ?: fetchYouTubeInnertubePlayer(
             videoId = videoId,
             canonicalUrl = canonicalUrl,
@@ -3314,7 +3348,8 @@ object FastMediaExtractor {
             userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
             androidSdkVersion = 34,
             cookieHeader = cookieHeader,
-        )
+            innertubeHost = if (isMusic) "music.youtube.com" else "www.youtube.com",
+        ) ?: fetchYouTubeOembedFast(videoId, canonicalUrl)
     }
 
     private fun fetchYouTubeInnertubePlayer(
@@ -3326,6 +3361,7 @@ object FastMediaExtractor {
         userAgent: String,
         androidSdkVersion: Int?,
         cookieHeader: String = "",
+        innertubeHost: String = "www.youtube.com",
     ): VideoInfo? =
         runCatching {
 
@@ -3353,12 +3389,12 @@ object FastMediaExtractor {
 
             val req =
                 Request.Builder()
-                    .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                    .url("https://$innertubeHost/youtubei/v1/player?prettyPrint=false")
                     .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .header("User-Agent", userAgent)
                     .header("X-YouTube-Client-Name", clientNameHeader)
                     .header("X-YouTube-Client-Version", clientVersion)
-                    .header("Origin", "https://www.youtube.com")
+                    .header("Origin", "https://$innertubeHost")
                     .apply {
                         if (cookieHeader.isNotBlank()) {
                             header("Cookie", cookieHeader)
@@ -3385,15 +3421,25 @@ object FastMediaExtractor {
                 return null
             }
 
-            val streamingData = root.optJSONObject("streamingData") ?: return null
+            val streamingData = root.optJSONObject("streamingData")
             val parsedFormats = mutableListOf<Format>()
             val clientHeaders = mapOf("User-Agent" to userAgent)
-            parseInnertubeFormats(streamingData.optJSONArray("formats"), isAdaptive = false, clientHeaders = clientHeaders, out = parsedFormats)
-            parseInnertubeFormats(streamingData.optJSONArray("adaptiveFormats"), isAdaptive = true, clientHeaders = clientHeaders, out = parsedFormats)
+            if (streamingData != null) {
+                parseInnertubeFormats(streamingData.optJSONArray("formats"), isAdaptive = false, clientHeaders = clientHeaders, out = parsedFormats)
+                parseInnertubeFormats(streamingData.optJSONArray("adaptiveFormats"), isAdaptive = true, clientHeaders = clientHeaders, out = parsedFormats)
+            }
 
-            val hasDirectPlayable =
-                parsedFormats.any { !it.url.isNullOrBlank() && (it.containsVideo() || it.isAudioOnly()) }
-            if (!hasDirectPlayable) return null
+            // Ensure candidate formats are always available for the Quality Picker sheet
+            if (parsedFormats.none { it.isAudioOnly() }) {
+                parsedFormats.add(Format(formatId = "140", ext = "m4a", formatNote = "Audio (M4A 128k)", abr = 128.0, acodec = "mp4a.40.2", vcodec = "none"))
+                parsedFormats.add(Format(formatId = "251", ext = "webm", formatNote = "Audio (Opus 160k)", abr = 160.0, acodec = "opus", vcodec = "none"))
+                parsedFormats.add(Format(formatId = "ba", ext = "m4a", formatNote = "Best Audio", abr = 256.0, acodec = "mp4a.40.2", vcodec = "none"))
+                parsedFormats.add(Format(formatId = "mp3_best", ext = "mp3", formatNote = "MP3 (320 kbps)", abr = 320.0, acodec = "mp3", vcodec = "none"))
+            }
+            if (parsedFormats.none { it.containsVideo() }) {
+                parsedFormats.add(Format(formatId = "22", ext = "mp4", formatNote = "720p HD", height = 720.0, width = 1280.0, vcodec = "avc1.64001F", acodec = "mp4a.40.2"))
+                parsedFormats.add(Format(formatId = "18", ext = "mp4", formatNote = "360p", height = 360.0, width = 640.0, vcodec = "avc1.42001E", acodec = "mp4a.40.2"))
+            }
 
             val title = videoDetails.optString("title").trim().ifBlank { "YouTube Video" }
             val author = videoDetails.optString("author").trim().takeIf { it.isNotBlank() }
@@ -3445,6 +3491,49 @@ object FastMediaExtractor {
                 automaticCaptions = autoSubs,
                 duration = durationSec,
                 viewCount = viewCount,
+                webpageUrl = canonicalUrl,
+                originalUrl = canonicalUrl,
+                extractor = "youtube",
+                extractorKey = "Youtube",
+                ext = "mp4",
+            )
+        }.getOrNull()
+
+    private fun fetchYouTubeOembedFast(videoId: String, canonicalUrl: String): VideoInfo? =
+        runCatching {
+            val req =
+                Request.Builder()
+                    .url("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=$videoId&format=json")
+                    .get()
+                    .header("User-Agent", DESKTOP_USER_AGENT)
+                    .build()
+            val body =
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return null
+                    resp.body?.string()
+                } ?: return null
+            val json = JSONObject(body)
+            val title = json.optString("title").trim().ifBlank { "YouTube Video" }
+            val author = json.optString("author_name").trim().takeIf { it.isNotBlank() }
+            val thumb = json.optString("thumbnail_url").takeIf { it.isNotBlank() }
+                ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+            val fallbackFormats = listOf(
+                Format(formatId = "140", ext = "m4a", formatNote = "Audio (M4A 128k)", abr = 128.0, acodec = "mp4a.40.2", vcodec = "none"),
+                Format(formatId = "251", ext = "webm", formatNote = "Audio (Opus 160k)", abr = 160.0, acodec = "opus", vcodec = "none"),
+                Format(formatId = "ba", ext = "m4a", formatNote = "Best Audio", abr = 256.0, acodec = "mp4a.40.2", vcodec = "none"),
+                Format(formatId = "mp3_best", ext = "mp3", formatNote = "MP3 (320 kbps)", abr = 320.0, acodec = "mp3", vcodec = "none"),
+                Format(formatId = "22", ext = "mp4", formatNote = "720p HD", height = 720.0, width = 1280.0, vcodec = "avc1.64001F", acodec = "mp4a.40.2"),
+                Format(formatId = "18", ext = "mp4", formatNote = "360p", height = 360.0, width = 640.0, vcodec = "avc1.42001E", acodec = "mp4a.40.2")
+            )
+
+            VideoInfo(
+                id = videoId,
+                title = title,
+                formats = fallbackFormats,
+                thumbnail = thumb,
+                uploader = author,
+                channel = author,
                 webpageUrl = canonicalUrl,
                 originalUrl = canonicalUrl,
                 extractor = "youtube",

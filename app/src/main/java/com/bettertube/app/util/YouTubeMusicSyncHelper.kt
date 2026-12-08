@@ -438,4 +438,127 @@ object YouTubeMusicSyncHelper {
             else -> null
         }
     }
+
+    fun downloadDirectAudioStream(
+        watchUrl: String,
+        targetDir: File,
+        customTitle: String = "",
+        preferredExt: String = "m4a",
+        cookieHeader: String = "",
+        progressCallback: ((Float, String) -> Unit)? = null,
+    ): String? {
+        val videoId = FastMediaExtractor.extractYouTubeVideoId(watchUrl) ?: return null
+        val root = fetchPlayerJson(videoId, cookieHeader) ?: return null
+        val videoDetails = root.optJSONObject("videoDetails")
+        val trackTitle =
+            customTitle.ifBlank {
+                videoDetails?.optString("title").orEmpty().ifBlank { "YouTube Audio ($videoId)" }
+            }
+        val streamingData = root.optJSONObject("streamingData") ?: return null
+
+        val candidateFormats = mutableListOf<JSONObject>()
+        val adaptiveArr = streamingData.optJSONArray("adaptiveFormats")
+        if (adaptiveArr != null) {
+            for (i in 0 until adaptiveArr.length()) {
+                val fmt = adaptiveArr.optJSONObject(i) ?: continue
+                val mime = fmt.optString("mimeType")
+                val url = fmt.optString("url")
+                if (mime.startsWith("audio/") && url.startsWith("http")) {
+                    candidateFormats.add(fmt)
+                }
+            }
+        }
+        val formatsArr = streamingData.optJSONArray("formats")
+        if (formatsArr != null) {
+            for (i in 0 until formatsArr.length()) {
+                val fmt = formatsArr.optJSONObject(i) ?: continue
+                val mime = fmt.optString("mimeType")
+                val url = fmt.optString("url")
+                if (url.startsWith("http")) {
+                    candidateFormats.add(fmt)
+                }
+            }
+        }
+
+        if (candidateFormats.isEmpty()) return null
+
+        val bestFormat =
+            candidateFormats.maxByOrNull {
+                val isM4a = it.optString("mimeType").startsWith("audio/mp4")
+                val bitrate = it.optLong("bitrate", 0L)
+                bitrate + if (isM4a) 50000L else 0L
+            } ?: candidateFormats.first()
+
+        val streamUrl = bestFormat.optString("url")
+        if (streamUrl.isBlank()) return null
+
+        val mime = bestFormat.optString("mimeType")
+        val effectiveExt =
+            when {
+                preferredExt.equals("mp3", ignoreCase = true) -> "m4a"
+                mime.startsWith("audio/mp4") -> "m4a"
+                mime.startsWith("audio/webm") -> "webm"
+                else -> "m4a"
+            }
+
+        val safeStem = DownloadUtil.sanitizeStrictTrackFilename(trackTitle)
+        targetDir.mkdirs()
+        val finalFile = File(targetDir, "$safeStem.$effectiveExt")
+        val tempFile = File(targetDir, "$safeStem.downloading.tmp")
+
+        val req =
+            Request.Builder()
+                .url(streamUrl)
+                .get()
+                .header(
+                    "User-Agent",
+                    "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
+                )
+                .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
+                .build()
+
+        progressCallback?.invoke(5f, "Connecting direct audio stream...")
+
+        return runCatching {
+            FastMediaExtractor.httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val body = resp.body ?: return@runCatching null
+                val totalBytes = body.contentLength()
+                val inputStream = body.byteStream()
+                tempFile.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var bytesRead: Int
+                    var totalRead = 0L
+                    var lastUpdate = System.currentTimeMillis()
+                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                        output.write(buffer, 0, bytesRead)
+                        totalRead += bytesRead
+                        val now = System.currentTimeMillis()
+                        if (now - lastUpdate > 250) {
+                            lastUpdate = now
+                            val pct =
+                                if (totalBytes > 0) {
+                                    (totalRead.toFloat() / totalBytes * 100f).coerceIn(0f, 99f)
+                                } else {
+                                    50f
+                                }
+                            progressCallback?.invoke(pct, "Downloading direct audio stream...")
+                        }
+                    }
+                }
+                if (tempFile.exists() && tempFile.length() > 0) {
+                    if (finalFile.exists()) finalFile.delete()
+                    if (tempFile.renameTo(finalFile)) {
+                        progressCallback?.invoke(100f, "Download complete")
+                        finalFile.absolutePath
+                    } else {
+                        tempFile.absolutePath
+                    }
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
 }
+

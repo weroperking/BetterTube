@@ -1047,20 +1047,119 @@ object DownloadUtil {
                         )
                 }
                 .onFailure { th ->
-                    return if (
+                    if (
                         sponsorBlock &&
                             th.message?.contains("Unable to communicate with SponsorBlock API") ==
                                 true
                     ) {
                         th.printStackTrace()
-                        onFinishDownloading(
+                        return onFinishDownloading(
                             preferences = this,
                             videoInfo = videoInfo,
                             downloadPath = pathBuilder.toString(),
                             sdcardUri = sdcardUri,
                             downloadStartedAt = downloadStartedAt,
                         )
-                    } else Result.failure(th)
+                    }
+
+                    val isYouTube = FastMediaExtractor.isLikelyYouTubeUrl(url)
+                    val thMsg = th.message.orEmpty()
+                    val isFormatOrImageIssue =
+                        thMsg.contains("Only images are available for download", ignoreCase = true) ||
+                            thMsg.contains("Requested format is not available", ignoreCase = true) ||
+                            thMsg.contains("format is not available", ignoreCase = true)
+
+                    if (isYouTube && isFormatOrImageIssue) {
+                        Log.w(TAG, "Retrying YouTube download with resilient mobile client and fallback format...")
+                        val isMusic = url.contains("music.youtube.com", ignoreCase = true)
+                        val retryReq =
+                            YoutubeDLRequest(url).apply {
+                                addOption("--no-mtime")
+                                addOption("--trim-filenames", 150)
+                                addOption("--no-playlist")
+                                val fallbackClient = if (isMusic) "android_music,android" else "android,ios"
+                                buildYouTubeExtractorArgs(
+                                    url = url,
+                                    skipTranslatedSubs = downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles,
+                                    forInfoFetch = false,
+                                    playerClientOverride = fallbackClient,
+                                )?.let { addOption("--extractor-args", it) }
+                                if (cookies || (cookieHeader.isBlank() && context.getCookiesFile().exists())) {
+                                    enableCookies(userAgentString)
+                                }
+                                applyHttpHeaders(this@with)
+                                if (proxy) enableProxy(proxyUrl)
+                                if (forceIpv4) addOption("-4")
+                                addOption("--socket-timeout", "15")
+                                addOption("--retries", "3")
+                                addOption("--fragment-retries", "5")
+                                if (isAudioPath) {
+                                    addOption("-x")
+                                    addOption("-f", "ba/b/bestaudio/worst[ext=m4a]/best")
+                                } else {
+                                    addOption("-f", "b/best/worst[ext=mp4]/best")
+                                }
+                                if (sdcard) {
+                                    addOption("-P", context.getSdcardTempDir(videoInfo.id).absolutePath)
+                                } else {
+                                    addOption("-P", pathBuilder.toString())
+                                }
+                                addOption("-o", outputBuilder.toString())
+                            }
+                        val retryResult =
+                            runCatching {
+                                var retryLastPercent = -1f
+                                YoutubeDL.getInstance().execute(
+                                    request = retryReq,
+                                    processId = "${taskId}_retry",
+                                    callback = { progress, etaInSeconds, line ->
+                                        val computedPercent =
+                                            parseDownloadProgressPercent(
+                                                rawProgress = progress,
+                                                line = line,
+                                                durationSeconds = videoInfo.duration,
+                                                lastKnownPercent = retryLastPercent,
+                                            )
+                                        if (computedPercent >= 0f) retryLastPercent = computedPercent
+                                        val sanitized =
+                                            if (
+                                                line.startsWith("WARNING:", ignoreCase = true) ||
+                                                    line.startsWith("ERROR:", ignoreCase = true)
+                                            ) {
+                                                ""
+                                            } else {
+                                                line
+                                            }
+                                        progressCallback?.invoke(computedPercent, etaInSeconds, sanitized)
+                                    },
+                                )
+                            }
+                        if (retryResult.isSuccess) {
+                            if (strictTrackNaming && newTitle.isNotBlank() && downloadSubtitle) {
+                                val targetDir =
+                                    if (sdcard) context.getSdcardTempDir(videoInfo.id)
+                                    else File(pathBuilder.toString())
+                                ensureStrictTrackSubtitles(
+                                    watchUrl = url,
+                                    downloadDir = targetDir,
+                                    safeStem = sanitizeStrictTrackFilename(newTitle),
+                                    requestedLanguages = subtitleLanguage,
+                                    convertSubtitleMode = convertSubtitle,
+                                    cookieHeader = cookieHeader,
+                                    startedAtMs = downloadStartedAt,
+                                )
+                            }
+                            return onFinishDownloading(
+                                preferences = this,
+                                videoInfo = videoInfo,
+                                downloadPath = pathBuilder.toString(),
+                                sdcardUri = sdcardUri,
+                                downloadStartedAt = downloadStartedAt,
+                            )
+                        }
+                    }
+
+                    return Result.failure(th)
                 }
             if (strictTrackNaming && newTitle.isNotBlank() && downloadSubtitle) {
                 val targetDir =
@@ -1864,18 +1963,29 @@ object DownloadUtil {
         url: String,
         skipTranslatedSubs: Boolean,
         forInfoFetch: Boolean,
+        playerClientOverride: String? = null,
     ): String? {
         if (!FastMediaExtractor.isLikelyYouTubeUrl(url)) return null
+        val isMusic = url.contains("music.youtube.com", ignoreCase = true)
         val args = mutableListOf<String>()
-        val syncId = YOUTUBE_DATA_SYNC_ID.getString("").trim()
+        val syncId = runCatching { YOUTUBE_DATA_SYNC_ID.getString("").trim() }.getOrDefault("")
         val isSignedIn =
-            YOUTUBE_SIGNED_IN.getBoolean(false) &&
-                syncId.isNotEmpty() &&
-                runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
-        if (!isSignedIn) {
-            // Drop android_vr (requires GVS PO token and breaks YT Music/HTTPS streams);
-            // use web_safari,web powered by QuickJS + EJS remote components.
-            args.add("player_client=web_safari,web")
+            runCatching {
+                YOUTUBE_SIGNED_IN.getBoolean(false) &&
+                    syncId.isNotEmpty() &&
+                    runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
+            }.getOrDefault(false)
+        if (!playerClientOverride.isNullOrBlank()) {
+            args.add("player_client=$playerClientOverride")
+        } else if (!isSignedIn) {
+            // Drop android_vr (requires GVS PO token and breaks YT Music/HTTPS streams).
+            // For YouTube Music, use android_music,android,ios,web to receive real audio/video streams.
+            // For standard YouTube, use android,ios,web.
+            if (isMusic) {
+                args.add("player_client=android_music,android,ios,web")
+            } else {
+                args.add("player_client=android,ios,web")
+            }
         }
         if (isSignedIn) {
             args.add("data_sync_id=$syncId")
