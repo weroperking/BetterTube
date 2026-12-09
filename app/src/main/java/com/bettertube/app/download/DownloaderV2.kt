@@ -29,6 +29,7 @@ import com.bettertube.app.util.CONVERT_MP3
 import com.bettertube.app.util.DownloadUtil
 import com.bettertube.app.util.FastExtractResult
 import com.bettertube.app.util.FastMediaExtractor
+import com.bettertube.app.util.FORMAT_COMPATIBILITY
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.MAX_MOBILE_TASKS
 import com.bettertube.app.util.MAX_WIFI_TASKS
@@ -36,6 +37,12 @@ import com.bettertube.app.util.NetworkUtil
 import com.bettertube.app.util.NotificationUtil
 import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.PreferenceUtil.getInt
+import com.bettertube.app.util.RES_1080P
+import com.bettertube.app.util.RES_1440P
+import com.bettertube.app.util.RES_2160P
+import com.bettertube.app.util.RES_360P
+import com.bettertube.app.util.RES_480P
+import com.bettertube.app.util.RES_720P
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.YouTubeMusicSyncHelper
 import com.yausername.youtubedl_android.YoutubeDL
@@ -275,9 +282,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private fun effectiveMaxConcurrency(): Int {
         val isMetered = App.connectivityManager.isActiveNetworkMetered
         return if (isMetered) {
-            MAX_MOBILE_TASKS.getInt().coerceIn(1, 10)
+            MAX_MOBILE_TASKS.getInt().coerceIn(1, 12)
         } else {
-            MAX_WIFI_TASKS.getInt().coerceIn(1, 10)
+            MAX_WIFI_TASKS.getInt().coerceIn(1, 12)
         }
     }
 
@@ -290,7 +297,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     (state.downloadState == ReadyWithInfo || state.downloadState == Idle)
             }
         val maxConcurrency =
-            if (hasDirectMedia) maxOf(effectiveMaxConcurrency(), 6) else effectiveMaxConcurrency()
+            if (hasDirectMedia) maxOf(effectiveMaxConcurrency(), 8) else effectiveMaxConcurrency()
         while (!isServiceTimedOut &&
             PreferenceUtil.isNetworkAvailableForDownload() &&
             taskStateMap.countRunning() < maxConcurrency
@@ -408,8 +415,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             return
         }
         val currentInfo = info
+        val usesGenericFormatSelection =
+            preferences.formatIdString.isBlank() ||
+                preferences.formatIdString.contains("height<=")
         if (
             currentInfo != null &&
+                usesGenericFormatSelection &&
                 !preferences.sponsorBlock &&
                 !preferences.useDownloadArchive &&
                 !preferences.downloadSubtitle &&
@@ -427,7 +438,16 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     .find(preferences.formatIdString)
                     ?.groupValues
                     ?.getOrNull(1)
-                    ?.toIntOrNull() ?: 720
+                    ?.toIntOrNull()
+                    ?: when (preferences.videoResolution) {
+                        RES_2160P -> 2160
+                        RES_1440P -> 1440
+                        RES_1080P -> 1080
+                        RES_720P -> 720
+                        RES_480P -> 480
+                        RES_360P -> 360
+                        else -> 1080
+                    }
             val directSpec =
                 FastMediaExtractor.resolveDirectDownloadSpec(
                     info = currentInfo,
@@ -445,6 +465,27 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             if (directSpec != null) {
                 downloadDirect(directSpec)
                 return
+            }
+
+            if (!preferences.extractAudio) {
+                val adaptiveSpec =
+                    FastMediaExtractor.resolveAdaptiveDirectSpec(
+                        info = currentInfo,
+                        maxVideoHeight = maxVideoHeight,
+                        preferCompatibility = preferences.videoFormat == FORMAT_COMPATIBILITY,
+                        mergeToMkv = preferences.mergeToMkv,
+                        hasSubtitles = preferences.downloadSubtitle,
+                        hasClips = preferences.videoClips.isNotEmpty(),
+                        splitByChapter = preferences.splitByChapter,
+                        customTitle = preferences.newTitle,
+                        refererOverride = preferences.refererUrl,
+                        cookieOverride = preferences.cookieHeader,
+                        userAgentOverride = preferences.userAgentString,
+                    )
+                if (adaptiveSpec != null) {
+                    downloadAdaptiveDirect(adaptiveSpec)
+                    return
+                }
             }
         }
         scope
@@ -578,6 +619,135 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                     host,
                                 ),
                         )
+                    }
+            }
+            .also { job -> downloadState = Running(job = job, taskId = id) }
+    }
+
+    private fun Task.downloadAdaptiveDirect(spec: FastMediaExtractor.AdaptiveDirectMediaSpec) {
+        scope
+            .launch(Dispatchers.IO) {
+                DownloadUtil.downloadAdaptiveDirectMedia(
+                        spec = spec,
+                        sourceUrl = url,
+                        downloadPreferences = preferences,
+                        progressCallback = { progressPercentage, _, text ->
+                            val progress = progressPercentage / 100f
+                            when (val preState = downloadState) {
+                                is Running -> {
+                                    downloadState =
+                                        preState.copy(progress = progress, progressText = text)
+                                    NotificationUtil.notifyProgress(
+                                        notificationId = notificationId,
+                                        progress = progressPercentage.toInt(),
+                                        text = text,
+                                        title = viewState.title,
+                                        taskId = id,
+                                    )
+                                }
+                                else -> Unit
+                            }
+                        },
+                    )
+                    .onSuccess { pathList ->
+                        downloadState = Completed(pathList.firstOrNull())
+                        val text =
+                            appContext.getString(
+                                if (pathList.isEmpty()) R.string.status_completed
+                                else R.string.download_finish_notification
+                            )
+                        val thumbnailBitmap = loadNotificationThumbnail(viewState.thumbnailUrl)
+                        FileUtil.createIntentForOpeningFile(pathList.firstOrNull()).run {
+                            NotificationUtil.finishNotification(
+                                notificationId = notificationId,
+                                title = viewState.title,
+                                text = text,
+                                intent =
+                                    if (this != null)
+                                        PendingIntent.getActivity(
+                                            appContext,
+                                            notificationId,
+                                            this,
+                                            PendingIntent.FLAG_UPDATE_CURRENT or
+                                                PendingIntent.FLAG_IMMUTABLE,
+                                        )
+                                    else null,
+                                largeIcon = thumbnailBitmap,
+                            )
+                        }
+                    }
+                    .onFailure { throwable ->
+                        if (throwable is CancellationException) {
+                            return@onFailure
+                        }
+                        val fallbackInfo = info
+                        if (fallbackInfo != null) {
+                            Log.w(TAG, "Adaptive direct download failed (${throwable.message}); falling back to yt-dlp", throwable)
+                            DownloadUtil.downloadVideo(
+                                videoInfo = fallbackInfo,
+                                taskId = id,
+                                downloadPreferences = preferences,
+                                progressCallback = { progressPercentage, _, text ->
+                                    val progress = progressPercentage / 100f
+                                    when (val preState = downloadState) {
+                                        is Running -> {
+                                            downloadState =
+                                                preState.copy(progress = progress, progressText = text)
+                                            NotificationUtil.notifyProgress(
+                                                notificationId = notificationId,
+                                                progress = progressPercentage.toInt(),
+                                                text = text,
+                                                title = viewState.title,
+                                                taskId = id,
+                                            )
+                                        }
+                                        else -> Unit
+                                    }
+                                },
+                            ).onSuccess { pathList ->
+                                downloadState = Completed(pathList.firstOrNull())
+                                val text =
+                                    appContext.getString(
+                                        if (pathList.isEmpty()) R.string.status_completed
+                                        else R.string.download_finish_notification
+                                    )
+                                val thumbnailBitmap = loadNotificationThumbnail(viewState.thumbnailUrl)
+                                FileUtil.createIntentForOpeningFile(pathList.firstOrNull()).run {
+                                    NotificationUtil.finishNotification(
+                                        notificationId = notificationId,
+                                        title = viewState.title,
+                                        text = text,
+                                        intent =
+                                            if (this != null)
+                                                PendingIntent.getActivity(
+                                                    appContext,
+                                                    notificationId,
+                                                    this,
+                                                    PendingIntent.FLAG_UPDATE_CURRENT or
+                                                        PendingIntent.FLAG_IMMUTABLE,
+                                                )
+                                            else null,
+                                        largeIcon = thumbnailBitmap,
+                                    )
+                                }
+                                return@launch
+                            }.onFailure { fallbackErr ->
+                                downloadState = Error(throwable = fallbackErr, action = Download)
+                                val host = BrokenSiteReportUtil.extractHostOnly(url)
+                                NotificationUtil.notifyError(
+                                    title = viewState.title,
+                                    textId = R.string.download_error_msg,
+                                    notificationId = notificationId,
+                                    report =
+                                        BrokenSiteReportUtil.sanitizeErrorExcerpt(
+                                            fallbackErr.message ?: fallbackErr.toString(),
+                                            host,
+                                        ),
+                                )
+                                return@launch
+                            }
+                        }
+                        downloadState = Error(throwable = throwable, action = Download)
                     }
             }
             .also { job -> downloadState = Running(job = job, taskId = id) }

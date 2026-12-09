@@ -5,6 +5,7 @@ import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -49,9 +50,11 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -92,6 +96,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,6 +118,7 @@ import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
+import com.bettertube.app.util.VaultMediaStreaming
 import com.bettertube.app.util.VaultSecurityState
 import com.bettertube.app.util.VaultSecurityUtil
 import java.io.File
@@ -141,6 +147,9 @@ fun VaultRouteScreen(
     val isMultiSelectMode by viewModel.isMultiSelectMode.collectAsStateWithLifecycle()
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
+    val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
+    val pendingRestoreUri by viewModel.pendingRestoreUri.collectAsStateWithLifecycle()
+    val restorePinError by viewModel.restorePinError.collectAsStateWithLifecycle()
     val biometricAutoPromptConsumed by
         viewModel.biometricAutoPromptConsumed.collectAsStateWithLifecycle()
 
@@ -172,6 +181,29 @@ fun VaultRouteScreen(
             viewModel.importFiles(uris, MediaItemCategory.Music)
         }
 
+    val deleteOriginalLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartIntentSenderForResult()
+        ) { _ -> }
+
+    val exportBackupLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+        ) { uri ->
+            if (uri != null) {
+                viewModel.exportEncryptedBackup(uri)
+            }
+        }
+
+    val restoreBackupLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                viewModel.requestRestoreFromUri(uri)
+            }
+        }
+
     LaunchedEffect(deepLinkToken) {
         viewModel.resetSessionOnEntry(initialCategory)
     }
@@ -179,6 +211,14 @@ fun VaultRouteScreen(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.pendingDeleteRequests.collect { sender ->
+            runCatching {
+                deleteOriginalLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            }
         }
     }
 
@@ -229,6 +269,7 @@ fun VaultRouteScreen(
             VaultOnboardingIntroScreen(
                 onNavigateBack = onNavigateBack,
                 onGetStarted = viewModel::startOnboardingPinSetup,
+                onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("*/*")) },
                 modifier = modifier,
             )
         }
@@ -319,7 +360,12 @@ fun VaultRouteScreen(
                 },
                 onUnlockItem = viewModel::unlockItem,
                 onShareItem = { item ->
-                    val intent = FileUtil.createIntentForSharingFile(item.info.videoPath)
+                    val intent =
+                        FileUtil.createIntentForSharingFile(
+                            path = item.info.videoPath,
+                            hintTitle = item.info.videoTitle,
+                            hintQualityTag = item.qualityTag,
+                        )
                     if (intent != null) {
                         context.startActivity(
                             Intent.createChooser(intent, context.getString(R.string.play_action_share))
@@ -353,11 +399,14 @@ fun VaultRouteScreen(
             VaultSecuritySettingsScreen(
                 securityState = securityState,
                 biometricAvailable = biometricAvailable,
+                backupBusy = backupBusy,
                 onNavigateBack = viewModel::closeSecuritySettings,
                 onTogglePassword = viewModel::togglePasswordEnabled,
                 onChangePassword = viewModel::startChangePassword,
                 onToggleBiometric = viewModel::setBiometricEnabled,
                 onEditSecurityEmail = { showSecurityEmailDialog = true },
+                onExportBackup = { exportBackupLauncher.launch("BetterTube_Vault.btvault") },
+                onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("*/*")) },
                 modifier = modifier,
             )
         }
@@ -421,6 +470,15 @@ fun VaultRouteScreen(
                 viewModel.saveSecurityEmail(updated)
                 showSecurityEmailDialog = false
             },
+        )
+    }
+
+    if (pendingRestoreUri != null) {
+        RestoreBackupPinDialog(
+            isBusy = backupBusy,
+            errorMessage = restorePinError,
+            onDismiss = viewModel::dismissRestoreDialog,
+            onConfirm = viewModel::confirmRestoreWithPin,
         )
     }
 }
@@ -1196,9 +1254,13 @@ private fun VaultMediaRow(
                         File(item.info.videoPath)
                     } else null
 
+            val rowContext = LocalContext.current
+            val vaultImageLoader =
+                remember(rowContext) { VaultMediaStreaming.getVaultImageLoader(rowContext) }
             if (thumbModel != null) {
                 AsyncImage(
                     model = thumbModel,
+                    imageLoader = vaultImageLoader,
                     contentDescription = stringResource(R.string.cd_video_thumbnail),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -1327,11 +1389,14 @@ private fun VaultMediaRow(
 private fun VaultSecuritySettingsScreen(
     securityState: VaultSecurityState,
     biometricAvailable: Boolean,
+    backupBusy: Boolean,
     onNavigateBack: () -> Unit,
     onTogglePassword: (Boolean) -> Unit,
     onChangePassword: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onEditSecurityEmail: () -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1346,6 +1411,15 @@ private fun VaultSecuritySettingsScreen(
             onNavigateBack = onNavigateBack,
             backTestTag = "vault_security_back_button",
         )
+
+        if (backupBusy) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                color = MaterialTheme.betterTubeColors.accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeCap = StrokeCap.Round,
+            )
+        }
 
         ToggleRow(
             title = stringResource(R.string.vault_password_title),
@@ -1388,7 +1462,108 @@ private fun VaultSecuritySettingsScreen(
             onClick = onEditSecurityEmail,
             testTag = "vault_security_email_row",
         )
+
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.betterTubeColors.divider,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+
+        if (securityState.hasPin) {
+            SettingsRow(
+                icon = Icons.Outlined.UploadFile,
+                title = stringResource(R.string.vault_backup_export_title),
+                onClick = { if (!backupBusy) onExportBackup() },
+                testTag = "vault_backup_export_row",
+            )
+        }
+
+        SettingsRow(
+            icon = Icons.Outlined.Restore,
+            title = stringResource(R.string.vault_backup_restore_title),
+            onClick = { if (!backupBusy) onRestoreBackup() },
+            testTag = "vault_backup_restore_row",
+        )
     }
+}
+
+@Composable
+private fun RestoreBackupPinDialog(
+    isBusy: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var pin by rememberSaveable { mutableStateOf("") }
+    val valid = pin.length == 4 && pin.all { it.isDigit() }
+
+    AlertDialog(
+        onDismissRequest = { if (!isBusy) onDismiss() },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = stringResource(R.string.vault_backup_restore_dialog_title),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.vault_backup_restore_dialog_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { raw ->
+                        pin = raw.filter { it.isDigit() }.take(4)
+                    },
+                    singleLine = true,
+                    enabled = !isBusy,
+                    isError = !errorMessage.isNullOrBlank(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    placeholder = { Text(stringResource(R.string.vault_backup_pin_hint)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.betterTubeColors.accent,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    modifier = Modifier.fillMaxWidth().testTag("vault_restore_pin_input"),
+                )
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isBusy) {
+                Text(
+                    text = stringResource(R.string.dialog_cancel),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(pin) },
+                enabled = valid && !isBusy,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.betterTubeColors.accent,
+                        contentColor = MaterialTheme.betterTubeColors.onAccent,
+                    ),
+                modifier = Modifier.testTag("vault_restore_confirm_button"),
+            ) {
+                Text(text = stringResource(R.string.vault_backup_restore_confirm))
+            }
+        },
+    )
 }
 
 @Composable
@@ -1534,6 +1709,7 @@ private fun ForgotPinEmailDialog(
 private fun VaultOnboardingIntroScreen(
     onNavigateBack: () -> Unit,
     onGetStarted: () -> Unit,
+    onRestoreBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1594,12 +1770,37 @@ private fun VaultOnboardingIntroScreen(
             )
         }
 
-        PrimaryButton(
-            text = stringResource(R.string.vault_onboarding_get_started),
-            onClick = onGetStarted,
-            testTag = "vault_onboarding_get_started",
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PrimaryButton(
+                text = stringResource(R.string.vault_onboarding_get_started),
+                onClick = onGetStarted,
+                testTag = "vault_onboarding_get_started",
+            )
+            OutlinedButton(
+                onClick = onRestoreBackup,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("vault_onboarding_restore_backup"),
+                shape = RoundedCornerShape(50),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Restore,
+                    contentDescription = null,
+                    tint = MaterialTheme.betterTubeColors.accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.vault_backup_restore_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
     }
 }
 

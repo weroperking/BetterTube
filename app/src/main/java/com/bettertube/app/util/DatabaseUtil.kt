@@ -42,6 +42,8 @@ object DatabaseUtil {
 
     fun getVaultItemsFlow() = dao.getVaultItemsFlow()
 
+    suspend fun getVaultItems(): List<DownloadedVideoInfo> = dao.getVaultItems()
+
     suspend fun getExpiredTrashedItems(cutoffMillis: Long): List<DownloadedVideoInfo> =
         dao.getExpiredTrashedItems(cutoffMillis)
 

@@ -234,6 +234,7 @@ fun SettingsTabRoot(
                 isUpdatingYtDlp = isUpdatingYtDlp,
                 onCheckForUpdates = viewModel::checkForUpdates,
                 onUpdateYtDlp = viewModel::updateYtDlp,
+                onShareApk = viewModel::prepareApkForShare,
                 onOpenPolicies = { currentRoute = SettingsRoute.Policies },
                 onOpenCredits = { currentRoute = SettingsRoute.Credits },
                 onNavigateBack = { currentRoute = SettingsRoute.Main },

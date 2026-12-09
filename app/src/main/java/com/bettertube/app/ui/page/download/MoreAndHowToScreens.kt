@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +58,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bettertube.app.R
 import com.bettertube.app.data.PlatformCatalog
+import com.bettertube.app.data.PlatformCategory
 import com.bettertube.app.data.PlatformInfo
 import com.bettertube.app.ui.components.HowToStepIllustration
 import com.bettertube.app.ui.components.PlatformLogo
@@ -67,16 +74,119 @@ fun MorePlatformsTab(
     onOpenPlatformInBrowser: (PlatformInfo) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("more_platforms_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    var selectedCategory by rememberSaveable { mutableStateOf<PlatformCategory?>(null) }
+    val filteredPlatforms =
+        remember(platforms, selectedCategory) {
+            if (selectedCategory == null) platforms
+            else platforms.filter { it.category == selectedCategory }
+        }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "all") {
+                CategoryFilterChip(
+                    label = stringResource(R.string.more_category_all, platforms.size),
+                    selected = selectedCategory == null,
+                    onClick = { selectedCategory = null },
+                    testTag = "more_filter_all",
+                )
+            }
+            item(key = "video_live") {
+                CategoryFilterChip(
+                    label = stringResource(R.string.more_category_video_live),
+                    selected = selectedCategory == PlatformCategory.VideoAndLive,
+                    onClick = {
+                        selectedCategory =
+                            if (selectedCategory == PlatformCategory.VideoAndLive) null
+                            else PlatformCategory.VideoAndLive
+                    },
+                    testTag = "more_filter_video_live",
+                )
+            }
+            item(key = "social") {
+                CategoryFilterChip(
+                    label = stringResource(R.string.more_category_social),
+                    selected = selectedCategory == PlatformCategory.SocialAndShortForm,
+                    onClick = {
+                        selectedCategory =
+                            if (selectedCategory == PlatformCategory.SocialAndShortForm) null
+                            else PlatformCategory.SocialAndShortForm
+                    },
+                    testTag = "more_filter_social",
+                )
+            }
+            item(key = "music") {
+                CategoryFilterChip(
+                    label = stringResource(R.string.more_category_music),
+                    selected = selectedCategory == PlatformCategory.MusicAndAudio,
+                    onClick = {
+                        selectedCategory =
+                            if (selectedCategory == PlatformCategory.MusicAndAudio) null
+                            else PlatformCategory.MusicAndAudio
+                    },
+                    testTag = "more_filter_music",
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().weight(1f).testTag("more_platforms_list"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "more_subtitle_banner") {
+                Text(
+                    text = stringResource(R.string.more_header_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+            items(items = filteredPlatforms, key = { it.id.name }) { platform ->
+                PlatformGuideCard(
+                    platform = platform,
+                    onClick = { onPlatformClick(platform) },
+                    onBrowseClick = { onOpenPlatformInBrowser(platform) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color =
+            if (selected) MaterialTheme.betterTubeColors.accent
+            else MaterialTheme.colorScheme.surfaceVariant,
+        border =
+            if (selected) null
+            else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.heightIn(min = 40.dp).testTag(testTag),
     ) {
-        items(items = platforms, key = { it.id.name }) { platform ->
-            PlatformGuideCard(
-                platform = platform,
-                onClick = { onPlatformClick(platform) },
-                onBrowseClick = { onOpenPlatformInBrowser(platform) },
+        Box(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color =
+                    if (selected) MaterialTheme.betterTubeColors.onAccent
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -107,11 +217,11 @@ private fun PlatformGuideCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(132.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 136.dp)) {
             Column(
                 modifier =
                     Modifier.align(Alignment.CenterStart)
-                        .padding(start = 20.dp, end = 120.dp, top = 16.dp, bottom = 16.dp),
+                        .padding(start = 20.dp, end = 112.dp, top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,12 +231,12 @@ private fun PlatformGuideCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = platformName,
                         style =
                             MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -134,7 +244,30 @@ private fun PlatformGuideCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                if (platform.supportsLive || platform.isNew) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (platform.isNew) {
+                            PlatformStatusPill(
+                                label = stringResource(R.string.more_badge_new),
+                                containerColor = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.18f),
+                                contentColor = MaterialTheme.betterTubeColors.accent,
+                            )
+                        }
+                        if (platform.supportsLive) {
+                            PlatformStatusPill(
+                                label = stringResource(R.string.more_badge_live_vod),
+                                containerColor = MaterialTheme.betterTubeColors.progressBlue.copy(alpha = 0.18f),
+                                contentColor = MaterialTheme.betterTubeColors.link,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -144,13 +277,13 @@ private fun PlatformGuideCard(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.betterTubeColors.accent,
                         modifier =
-                            Modifier.heightIn(min = 36.dp)
+                            Modifier.heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable(role = Role.Button, onClick = onClick)
                                 .testTag("how_to_start_$tagKey"),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -169,7 +302,7 @@ private fun PlatformGuideCard(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier =
-                            Modifier.size(36.dp)
+                            Modifier.size(40.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable(role = Role.Button, onClick = onBrowseClick)
                                 .testTag("browse_platform_$tagKey"),
@@ -194,6 +327,27 @@ private fun PlatformGuideCard(
                         .size(96.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun PlatformStatusPill(
+    label: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 }
 

@@ -252,8 +252,8 @@ private fun MaxDownloadTasksDialog(
     onDismiss: () -> Unit,
     onConfirm: (wifi: Int, mobile: Int) -> Unit,
 ) {
-    var wifiCount by remember(initialWifi) { mutableIntStateOf(initialWifi.coerceIn(1, 10)) }
-    var mobileCount by remember(initialMobile) { mutableIntStateOf(initialMobile.coerceIn(1, 10)) }
+    var wifiCount by remember(initialWifi) { mutableIntStateOf(initialWifi.coerceIn(1, 12)) }
+    var mobileCount by remember(initialMobile) { mutableIntStateOf(initialMobile.coerceIn(1, 12)) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -276,7 +276,7 @@ private fun MaxDownloadTasksDialog(
                     label = stringResource(R.string.max_tasks_wifi_label),
                     value = wifiCount,
                     onDecrease = { if (wifiCount > 1) wifiCount-- },
-                    onIncrease = { if (wifiCount < 10) wifiCount++ },
+                    onIncrease = { if (wifiCount < 12) wifiCount++ },
                     testTagPrefix = "wifi_tasks",
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -284,7 +284,7 @@ private fun MaxDownloadTasksDialog(
                     label = stringResource(R.string.max_tasks_mobile_label),
                     value = mobileCount,
                     onDecrease = { if (mobileCount > 1) mobileCount-- },
-                    onIncrease = { if (mobileCount < 10) mobileCount++ },
+                    onIncrease = { if (mobileCount < 12) mobileCount++ },
                     testTagPrefix = "mobile_tasks",
                 )
                 Spacer(modifier = Modifier.height(24.dp))

@@ -1,6 +1,7 @@
 package com.bettertube.app.ui.page.play
 
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
@@ -19,6 +20,8 @@ import com.bettertube.app.util.MediaLibraryActions.mediaCategory
 import com.bettertube.app.util.MediaLibraryRestoreUtil
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +32,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 enum class LibraryMediaFilter {
     All,
@@ -104,6 +109,9 @@ class PlayTabViewModel(
 
     private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val uiMessages = _uiMessages.asSharedFlow()
+
+    private val _pendingDeleteRequests = MutableSharedFlow<IntentSender>(extraBufferCapacity = 4)
+    val pendingDeleteRequests = _pendingDeleteRequests.asSharedFlow()
 
     private val historyFlow = DatabaseUtil.getDownloadHistoryFlow()
 
@@ -192,10 +200,20 @@ class PlayTabViewModel(
         pending.forEach { enrichedIds.add(it.id) }
 
         viewModelScope.launch(Dispatchers.IO) {
+            val semaphore = Semaphore(4)
+            val results =
+                pending
+                    .map { info ->
+                        async {
+                            semaphore.withPermit {
+                                info to MediaLibraryActions.extractLocalMediaMetadata(appContext, info)
+                            }
+                        }
+                    }
+                    .awaitAll()
             val extracted = LinkedHashMap<Int, LocalMediaMetadata>(pending.size)
             val updatedRows = mutableListOf<DownloadedVideoInfo>()
-            pending.forEach { info ->
-                val meta = MediaLibraryActions.extractLocalMediaMetadata(appContext, info)
+            results.forEach { (info, meta) ->
                 extracted[info.id] = meta
                 if (
                     meta.fileSizeBytes != info.fileSizeBytes ||
@@ -330,8 +348,15 @@ class PlayTabViewModel(
     fun lockIntoVault(item: PlayLibraryItem) {
         _activeActionsItemId.value = null
         viewModelScope.launch {
-            MediaLibraryActions.moveItemToVault(appContext, item.info)
+            val outcome = MediaLibraryActions.moveItemToVault(appContext, item.info)
             _uiMessages.tryEmit(appContext.getString(R.string.play_moved_to_vault))
+            val pendingUri = outcome.pendingDeleteUri
+            if (pendingUri != null) {
+                MediaLibraryActions.createMediaStoreDeleteIntentSender(
+                    appContext,
+                    listOf(pendingUri),
+                )?.let { sender -> _pendingDeleteRequests.tryEmit(sender) }
+            }
         }
     }
 

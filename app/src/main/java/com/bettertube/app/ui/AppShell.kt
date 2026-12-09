@@ -311,6 +311,7 @@ fun BetterTubeAppShell(
         downloadTabViewModel.showDownloadStartedDialog.collectAsStateWithLifecycle()
     val isSearchActive by downloadTabViewModel.isSearchActive.collectAsStateWithLifecycle()
     val hotSearches by downloadTabViewModel.hotSearches.collectAsStateWithLifecycle()
+    val searchSuggestions by downloadTabViewModel.searchSuggestions.collectAsStateWithLifecycle()
 
     val importPlaylistLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -363,6 +364,7 @@ fun BetterTubeAppShell(
         selectedSubChannelId = selectedSubChannelId,
         isSearchActive = isSearchActive,
         hotSearches = hotSearches,
+        searchSuggestions = searchSuggestions,
         qualitySheetState = qualitySheetState,
         playlistSelectionState = playlistSelectionState,
         qualitySheetStep = qualitySheetStep,
@@ -459,6 +461,7 @@ private fun BetterTubeShellContent(
     selectedSubChannelId: String?,
     isSearchActive: Boolean = false,
     hotSearches: List<String> = emptyList(),
+    searchSuggestions: List<String> = emptyList(),
     qualitySheetState: QualitySheetState,
     playlistSelectionState: PlaylistSelectionState?,
     qualitySheetStep: QualitySheetStep,
@@ -636,6 +639,7 @@ private fun BetterTubeShellContent(
                                     selectedSubChannelId = selectedSubChannelId,
                                     isSearchActive = isSearchActive,
                                     hotSearches = hotSearches,
+                                    searchSuggestions = searchSuggestions,
                                     onQueryChange = onQueryChange,
                                     onSubmitQuery = onSubmitQuery,
                                     onClearSearch = onClearSearch,
@@ -972,6 +976,7 @@ private fun DownloadTabContent(
     selectedSubChannelId: String?,
     isSearchActive: Boolean,
     hotSearches: List<String>,
+    searchSuggestions: List<String> = emptyList(),
     onQueryChange: (String) -> Unit,
     onSubmitQuery: () -> Unit,
     onClearSearch: () -> Unit,
@@ -1026,6 +1031,7 @@ private fun DownloadTabContent(
                 onOpenInBrowser = onOpenUrlInBrowser,
                 isSearchActive = true,
                 hotSearches = hotSearches,
+                searchSuggestions = searchSuggestions,
                 onActivateSearch = onActivateSearch,
                 onDeactivateSearch = onDeactivateSearch,
                 onSelectHotSearch = onSelectHotSearch,
@@ -1066,6 +1072,7 @@ private fun DownloadTabContent(
                             onOpenInBrowser = onOpenUrlInBrowser,
                             isSearchActive = false,
                             hotSearches = hotSearches,
+                            searchSuggestions = searchSuggestions,
                             onActivateSearch = onActivateSearch,
                             onDeactivateSearch = onDeactivateSearch,
                             onSelectHotSearch = onSelectHotSearch,

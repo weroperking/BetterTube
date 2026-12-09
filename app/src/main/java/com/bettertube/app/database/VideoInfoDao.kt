@@ -28,6 +28,9 @@ interface VideoInfoDao {
     @Query("SELECT * FROM DownloadedVideoInfo WHERE isVaulted = 1 AND isTrashed = 0 ORDER BY id DESC")
     fun getVaultItemsFlow(): Flow<List<DownloadedVideoInfo>>
 
+    @Query("SELECT * FROM DownloadedVideoInfo WHERE isVaulted = 1 AND isTrashed = 0 ORDER BY id DESC")
+    suspend fun getVaultItems(): List<DownloadedVideoInfo>
+
     @Query(
         "SELECT * FROM DownloadedVideoInfo WHERE isTrashed = 1 AND trashedAtMillis > 0 AND trashedAtMillis <= :cutoffMillis"
     )

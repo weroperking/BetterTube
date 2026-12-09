@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import com.bettertube.app.ui.components.BetterDialog
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.MediaItemCategory
+import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.VaultShareHelper
 import com.bettertube.app.util.makeToast
 import kotlinx.coroutines.launch
@@ -57,6 +60,11 @@ class VaultShareReceiverActivity : AppCompatActivity() {
 
     private var uiState by mutableStateOf<VaultShareUiState>(VaultShareUiState.Importing)
     private var importGeneration = 0
+
+    private val deleteOriginalLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { _ ->
+            // After user confirms or declines MediaStore original removal, completion card stays interactive
+        }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,6 +171,16 @@ class VaultShareReceiverActivity : AppCompatActivity() {
                         lockedCount = result.lockedCount,
                         primaryCategory = result.primaryCategory,
                     )
+                val deleteSender =
+                    MediaLibraryActions.createMediaStoreDeleteIntentSender(
+                        applicationContext,
+                        result.pendingDeleteUris,
+                    )
+                if (deleteSender != null) {
+                    runCatching {
+                        deleteOriginalLauncher.launch(IntentSenderRequest.Builder(deleteSender).build())
+                    }
+                }
             }
         }
     }

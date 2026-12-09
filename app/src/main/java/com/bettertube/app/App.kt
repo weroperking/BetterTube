@@ -45,6 +45,7 @@ import com.bettertube.app.util.FileUtil.createEmptyFile
 import com.bettertube.app.util.FileUtil.getCookiesFile
 import com.bettertube.app.util.FileUtil.getExternalDownloadDirectory
 import com.bettertube.app.util.FileUtil.getExternalPrivateDownloadDirectory
+import com.bettertube.app.util.HeadlessWebViewExtractor
 import com.bettertube.app.util.NotificationUtil
 import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.PreferenceUtil.getBoolean
@@ -120,6 +121,15 @@ class App : Application() {
 
         applicationScope.launch(Dispatchers.IO) {
             FastMediaExtractor.warmUp()
+            HeadlessWebViewExtractor.warmUp()
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { MediaLibraryActions.purgeExpiredTrash(this@App) }
+            runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(this@App) }
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
             try {
                 YoutubeDL.init(this@App)
                 if (COOKIES.getBoolean(false) && !getCookiesFile().exists()) {
@@ -148,8 +158,6 @@ class App : Application() {
                 }
             }
             runCatching { UpdateUtil.deleteOutdatedApk() }
-            runCatching { MediaLibraryActions.purgeExpiredTrash(this@App) }
-            runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(this@App) }
             UpdateUtil.maybeAutoUpdateYtDlp(this@App)
             UpdateUtil.maybeNotifyNewTools(this@App)
         }

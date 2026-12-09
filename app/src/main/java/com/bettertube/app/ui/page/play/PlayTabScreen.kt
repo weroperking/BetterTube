@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -140,10 +141,23 @@ fun PlayTabScreen(
             }
         }
 
+    val deleteOriginalLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartIntentSenderForResult()
+        ) { _ -> }
+
     LaunchedEffect(viewModel) {
         viewModel.rescanLocalFolders()
         viewModel.uiMessages.collect { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.pendingDeleteRequests.collect { sender ->
+            runCatching {
+                deleteOriginalLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            }
         }
     }
 
@@ -238,7 +252,12 @@ fun PlayTabScreen(
             onLockIntoVault = viewModel::lockIntoVault,
             onConvertToAudio = viewModel::convertToAudio,
             onShare = { item ->
-                val shareIntent = FileUtil.createIntentForSharingFile(item.info.videoPath)
+                val shareIntent =
+                    FileUtil.createIntentForSharingFile(
+                        path = item.info.videoPath,
+                        hintTitle = item.info.videoTitle,
+                        hintQualityTag = item.qualityTag,
+                    )
                 if (shareIntent != null) {
                     val chooser =
                         Intent.createChooser(

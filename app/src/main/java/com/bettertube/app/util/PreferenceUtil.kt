@@ -195,6 +195,8 @@ const val VAULT_PIN_HASH = "vault_pin_hash"
 const val VAULT_BIOMETRIC_ENABLED = "vault_biometric_enabled"
 const val VAULT_SECURITY_EMAIL = "vault_security_email"
 const val VAULT_ONBOARDING_COMPLETED = "vault_onboarding_completed"
+const val VAULT_BIO_WRAPPED_KEY = "vault_bio_wrapped_key"
+const val VAULT_BIO_WRAP_IV = "vault_bio_wrap_iv"
 
 const val YOUTUBE_SIGNED_IN = "youtube_signed_in"
 const val YOUTUBE_ACCOUNT_NAME = "youtube_account_name"
@@ -231,7 +233,7 @@ private val BooleanPreferenceDefaults =
 private val IntPreferenceDefaults =
     mapOf(
         TEMPLATE_ID to 0,
-        CONCURRENT to 8,
+        CONCURRENT to 12,
         LANGUAGE to SYSTEM_DEFAULT,
         DARK_THEME_VALUE to DarkThemePreference.ON,
         WELCOME_DIALOG to 1,
@@ -243,8 +245,8 @@ private val IntPreferenceDefaults =
         DOWNLOAD_TYPE_INITIALIZATION to USE_PREVIOUS_SELECTION,
         YT_DLP_UPDATE_CHANNEL to YT_DLP_NIGHTLY,
         DOWNLOAD_TYPE to DownloadType.Video.ordinal,
-        MAX_WIFI_TASKS to 3,
-        MAX_MOBILE_TASKS to 2,
+        MAX_WIFI_TASKS to 6,
+        MAX_MOBILE_TASKS to 4,
     )
 
 private val LongPreferenceDefaults = mapOf(YT_DLP_UPDATE_INTERVAL to DEFAULT_INTERVAL)
@@ -395,8 +397,8 @@ object PreferenceUtil {
 
     data class AppSettings(
         val darkTheme: DarkThemePreference = DarkThemePreference(),
-        val maxWifiTasks: Int = 3,
-        val maxMobileTasks: Int = 2,
+        val maxWifiTasks: Int = 6,
+        val maxMobileTasks: Int = 4,
         val cellularDownload: Boolean = false,
         val rateLimit: Boolean = false,
         val maxRate: String = "1000",
@@ -418,8 +420,8 @@ object PreferenceUtil {
                         darkThemeValue = kv.decodeInt(DARK_THEME_VALUE, DarkThemePreference.ON),
                         isHighContrastModeEnabled = kv.decodeBool(HIGH_CONTRAST, false),
                     ),
-                maxWifiTasks = kv.decodeInt(MAX_WIFI_TASKS, 3).coerceIn(1, 10),
-                maxMobileTasks = kv.decodeInt(MAX_MOBILE_TASKS, 2).coerceIn(1, 10),
+                maxWifiTasks = kv.decodeInt(MAX_WIFI_TASKS, 6).coerceIn(1, 12),
+                maxMobileTasks = kv.decodeInt(MAX_MOBILE_TASKS, 4).coerceIn(1, 12),
                 cellularDownload = kv.decodeBool(CELLULAR_DOWNLOAD, false),
                 rateLimit = kv.decodeBool(RATE_LIMIT, false),
                 maxRate = kv.decodeString(MAX_RATE) ?: "1000",
@@ -454,8 +456,8 @@ object PreferenceUtil {
     }
 
     fun modifyMaxDownloadTasks(wifiTasks: Int, mobileTasks: Int) {
-        val safeWifi = wifiTasks.coerceIn(1, 10)
-        val safeMobile = mobileTasks.coerceIn(1, 10)
+        val safeWifi = wifiTasks.coerceIn(1, 12)
+        val safeMobile = mobileTasks.coerceIn(1, 12)
         kv.encode(MAX_WIFI_TASKS, safeWifi)
         kv.encode(MAX_MOBILE_TASKS, safeMobile)
         mutableAppSettingsStateFlow.update {

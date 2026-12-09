@@ -95,9 +95,11 @@ fun SearchTabScreen(
     onOpenInBrowser: (String) -> Unit = {},
     isSearchActive: Boolean = false,
     hotSearches: List<String> = emptyList(),
+    searchSuggestions: List<String> = emptyList(),
     onActivateSearch: () -> Unit = {},
     onDeactivateSearch: () -> Unit = {},
     onSelectHotSearch: (String) -> Unit = {},
+    onSelectSuggestion: (String) -> Unit = onSelectHotSearch,
     onViewAllSites: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -197,13 +199,47 @@ fun SearchTabScreen(
 
             when (searchState) {
                 is SearchUiState.Idle -> {
-                    // Hub view: "Hot searches" and "View sites"
+                    // Hub view: Instant Suggestions (when typing), "Hot searches" and "View sites"
                     Column(
                         modifier =
                             Modifier.fillMaxSize()
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
+                        if (query.isNotBlank() && searchSuggestions.isNotEmpty()) {
+                            searchSuggestions.forEach { suggestion ->
+                                Row(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                keyboardController?.hide()
+                                                onSelectSuggestion(suggestion)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp)
+                                            .testTag("search_suggestion_${suggestion.hashCode()}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = suggestion,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+
                         if (hotSearches.isNotEmpty()) {
                             HotSearchesSection(
                                 hotSearches = hotSearches,

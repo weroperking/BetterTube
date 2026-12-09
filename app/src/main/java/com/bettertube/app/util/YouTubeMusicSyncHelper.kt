@@ -439,7 +439,7 @@ object YouTubeMusicSyncHelper {
         }
     }
 
-    fun downloadDirectAudioStream(
+    suspend fun downloadDirectAudioStream(
         watchUrl: String,
         targetDir: File,
         customTitle: String = "",
@@ -472,7 +472,6 @@ object YouTubeMusicSyncHelper {
         if (formatsArr != null) {
             for (i in 0 until formatsArr.length()) {
                 val fmt = formatsArr.optJSONObject(i) ?: continue
-                val mime = fmt.optString("mimeType")
                 val url = fmt.optString("url")
                 if (url.startsWith("http")) {
                     candidateFormats.add(fmt)
@@ -506,58 +505,39 @@ object YouTubeMusicSyncHelper {
         val finalFile = File(targetDir, "$safeStem.$effectiveExt")
         val tempFile = File(targetDir, "$safeStem.downloading.tmp")
 
-        val req =
-            Request.Builder()
-                .url(streamUrl)
-                .get()
-                .header(
-                    "User-Agent",
-                    "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
-                )
-                .apply { if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader) }
-                .build()
-
         progressCallback?.invoke(5f, "Connecting direct audio stream...")
 
         return runCatching {
-            FastMediaExtractor.httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@runCatching null
-                val body = resp.body ?: return@runCatching null
-                val totalBytes = body.contentLength()
-                val inputStream = body.byteStream()
-                tempFile.outputStream().use { output ->
-                    val buffer = ByteArray(32 * 1024)
-                    var bytesRead: Int
-                    var totalRead = 0L
-                    var lastUpdate = System.currentTimeMillis()
-                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                        output.write(buffer, 0, bytesRead)
-                        totalRead += bytesRead
-                        val now = System.currentTimeMillis()
-                        if (now - lastUpdate > 250) {
-                            lastUpdate = now
-                            val pct =
-                                if (totalBytes > 0) {
-                                    (totalRead.toFloat() / totalBytes * 100f).coerceIn(0f, 99f)
-                                } else {
-                                    50f
-                                }
-                            progressCallback?.invoke(pct, "Downloading direct audio stream...")
+            ParallelRangeDownloader.downloadToFile(
+                url = streamUrl,
+                destFile = tempFile,
+                userAgent = "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
+                cookie = cookieHeader,
+                onProgress = { downloaded, totalBytes, speedBytesPerSec ->
+                    val pct =
+                        if (totalBytes > 0L) {
+                            (downloaded.toFloat() / totalBytes * 100f).coerceIn(5f, 99f)
+                        } else {
+                            50f
                         }
-                    }
-                }
-                if (tempFile.exists() && tempFile.length() > 0) {
-                    if (finalFile.exists()) finalFile.delete()
-                    if (tempFile.renameTo(finalFile)) {
-                        progressCallback?.invoke(100f, "Download complete")
-                        finalFile.absolutePath
-                    } else {
-                        tempFile.absolutePath
-                    }
+                    val speed = ParallelRangeDownloader.formatSpeedText(speedBytesPerSec)
+                    progressCallback?.invoke(pct, speed.ifBlank { "Downloading direct audio stream..." })
+                },
+            )
+            if (tempFile.exists() && tempFile.length() > 0) {
+                if (finalFile.exists()) finalFile.delete()
+                if (tempFile.renameTo(finalFile)) {
+                    progressCallback?.invoke(100f, "Download complete")
+                    finalFile.absolutePath
                 } else {
-                    null
+                    tempFile.absolutePath
                 }
+            } else {
+                tempFile.delete()
+                null
             }
+        }.onFailure {
+            tempFile.delete()
         }.getOrNull()
     }
 }

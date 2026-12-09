@@ -10,6 +10,7 @@ import java.util.Locale
 data class VaultShareImportResult(
     val lockedCount: Int,
     val primaryCategory: MediaItemCategory,
+    val pendingDeleteUris: List<Uri> = emptyList(),
 )
 
 object VaultShareHelper {
@@ -110,10 +111,13 @@ object VaultShareHelper {
         var totalLocked = 0
         var bestCategory: MediaItemCategory? = null
         var bestCount = -1
+        val allPendingDeletes = mutableListOf<Uri>()
 
         grouped.forEach { (category, groupUris) ->
-            val imported = MediaLibraryActions.importMediaIntoVault(context, groupUris, category)
+            val outcome = MediaLibraryActions.importMediaIntoVault(context, groupUris, category)
+            val imported = outcome.importedCount
             totalLocked += imported
+            allPendingDeletes += outcome.pendingDeleteUris
             if (imported > bestCount) {
                 bestCount = imported
                 bestCategory = category
@@ -124,6 +128,7 @@ object VaultShareHelper {
         return VaultShareImportResult(
             lockedCount = totalLocked,
             primaryCategory = if (totalLocked > 0) bestCategory ?: fallbackCategory else fallbackCategory,
+            pendingDeleteUris = allPendingDeletes.distinctBy { it.toString() },
         )
     }
 

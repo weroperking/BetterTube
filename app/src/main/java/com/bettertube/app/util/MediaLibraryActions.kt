@@ -1,11 +1,17 @@
 package com.bettertube.app.util
 
+import android.content.ContentUris
 import android.content.Context
+import android.content.IntentSender
 import android.graphics.Bitmap
+import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
@@ -13,9 +19,12 @@ import com.bettertube.app.App
 import com.bettertube.app.database.objects.DownloadedVideoInfo
 import com.bettertube.app.util.FileUtil.createEmptyFile
 import com.bettertube.app.util.FileUtil.getFileSize
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.util.Locale
+import javax.crypto.SecretKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,6 +48,16 @@ data class LocalMediaMetadata(
     val hasSubtitles: Boolean,
 )
 
+data class VaultImportOutcome(
+    val importedCount: Int,
+    val pendingDeleteUris: List<Uri> = emptyList(),
+)
+
+data class VaultMoveOutcome(
+    val moved: Boolean,
+    val pendingDeleteUri: Uri? = null,
+)
+
 object MediaLibraryActions {
     private val videoExtensions = setOf("mp4", "mkv", "webm", "mov", "avi", "flv", "3gp", "m4v", "ts")
     private val audioExtensions = setOf("mp3", "m4a", "opus", "aac", "flac", "wav", "ogg", "wma")
@@ -47,12 +66,18 @@ object MediaLibraryActions {
 
     fun DownloadedVideoInfo.mediaCategory(): MediaItemCategory {
         val ext = extractExtension(videoPath)
+        val origExt = extractExtension(originalPath)
         val tagLower = qualityTag.trim().lowercase(Locale.US)
         return when {
             ext in audioExtensions -> MediaItemCategory.Music
             ext in imageExtensions -> MediaItemCategory.Picture
             tagLower in audioExtensions -> MediaItemCategory.Music
             tagLower in imageExtensions -> MediaItemCategory.Picture
+            origExt in audioExtensions -> MediaItemCategory.Music
+            origExt in imageExtensions -> MediaItemCategory.Picture
+            VaultCryptoEngine.isEncryptedVaultPath(videoPath) &&
+                thumbnailUrl.isNotBlank() &&
+                thumbnailUrl == videoPath -> MediaItemCategory.Picture
             videoPath.startsWith("content://") -> {
                 val mime = runCatching { App.context.contentResolver.getType(Uri.parse(videoPath)) }.getOrNull().orEmpty()
                 when {
@@ -67,6 +92,7 @@ object MediaLibraryActions {
 
     fun DownloadedVideoInfo.recoverCategory(): RecoverItemCategory {
         val ext = extractExtension(videoPath)
+        val origExt = extractExtension(originalPath)
         val tagLower = qualityTag.trim().lowercase(Locale.US)
         return when {
             ext in audioExtensions -> RecoverItemCategory.Audio
@@ -74,6 +100,9 @@ object MediaLibraryActions {
             ext in videoExtensions -> RecoverItemCategory.Video
             tagLower in audioExtensions -> RecoverItemCategory.Audio
             tagLower in imageExtensions -> RecoverItemCategory.Photo
+            origExt in audioExtensions -> RecoverItemCategory.Audio
+            origExt in imageExtensions -> RecoverItemCategory.Photo
+            origExt in videoExtensions -> RecoverItemCategory.Video
             videoPath.startsWith("content://") -> {
                 val mime = runCatching { App.context.contentResolver.getType(Uri.parse(videoPath)) }.getOrNull().orEmpty()
                 when {
@@ -82,7 +111,7 @@ object MediaLibraryActions {
                     else -> RecoverItemCategory.Video
                 }
             }
-            ext.isBlank() -> RecoverItemCategory.Video
+            ext.isBlank() || ext == VaultCryptoEngine.ENCRYPTED_BLOB_EXTENSION -> RecoverItemCategory.Video
             else -> RecoverItemCategory.Other
         }
     }
@@ -122,16 +151,25 @@ object MediaLibraryActions {
         item: DownloadedVideoInfo,
     ): LocalMediaMetadata =
         withContext(Dispatchers.IO) {
+            val file = File(item.videoPath)
+            val isEncrypted =
+                file.isFile &&
+                    (VaultCryptoEngine.isEncryptedVaultPath(item.videoPath) ||
+                        VaultCryptoEngine.isBtSecFile(file))
+
             val size =
                 item.fileSizeBytes.takeIf { it > 0L }
-                    ?: item.videoPath.getFileSize()
+                    ?: if (isEncrypted) {
+                        runCatching { VaultCryptoEngine.readHeader(file).plaintextSize }.getOrDefault(0L)
+                    } else {
+                        item.videoPath.getFileSize()
+                    }
 
             var durationSec = item.durationSeconds
             var qualityTag = item.qualityTag
             var hasSubtitles = item.hasSubtitles
 
-            val file = File(item.videoPath)
-            if (!hasSubtitles && file.exists()) {
+            if (!hasSubtitles && !isEncrypted && file.exists()) {
                 val parent = file.parentFile
                 val base = file.nameWithoutExtension
                 hasSubtitles =
@@ -147,12 +185,15 @@ object MediaLibraryActions {
                 if (category != MediaItemCategory.Picture) {
                     val retriever = MediaMetadataRetriever()
                     runCatching {
-                        if (file.exists()) {
-                            retriever.setDataSource(file.absolutePath)
-                        } else if (item.videoPath.startsWith("content://")) {
-                            retriever.setDataSource(context, Uri.parse(item.videoPath))
-                        } else {
-                            return@runCatching
+                        when {
+                            isEncrypted -> {
+                                val key = resolveUnlockedKey(context) ?: return@runCatching
+                                retriever.setDataSource(VaultMediaDataSource(file, key))
+                            }
+                            file.exists() -> retriever.setDataSource(file.absolutePath)
+                            item.videoPath.startsWith("content://") ->
+                                retriever.setDataSource(context, Uri.parse(item.videoPath))
+                            else -> return@runCatching
                         }
                         if (durationSec <= 0) {
                             val ms =
@@ -163,7 +204,9 @@ object MediaLibraryActions {
                         }
                         if (qualityTag.isBlank()) {
                             if (category == MediaItemCategory.Music) {
-                                qualityTag = extractExtension(item.videoPath).uppercase(Locale.US)
+                                qualityTag =
+                                    extractExtension(item.originalPath.ifBlank { item.videoPath })
+                                        .uppercase(Locale.US)
                             } else {
                                 val height =
                                     retriever
@@ -194,6 +237,75 @@ object MediaLibraryActions {
             )
         }
 
+    suspend fun migratePlaintextVaultIfNeeded(context: Context): Int =
+        withContext(Dispatchers.IO) {
+            val key = VaultCryptoEngine.getActiveKeyIfUnlocked() ?: return@withContext 0
+            val vaulted = DatabaseUtil.getVaultItems()
+            var migrated = 0
+            vaulted.forEach { item ->
+                val srcFile = File(item.videoPath)
+                val alreadyEncrypted =
+                    VaultCryptoEngine.isEncryptedVaultPath(item.videoPath) ||
+                        VaultCryptoEngine.isBtSecFile(srcFile)
+                if (alreadyEncrypted || !srcFile.isFile) return@forEach
+
+                val blobFile = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = false)
+                val encryptedOk =
+                    runCatching {
+                            BufferedInputStream(srcFile.inputStream(), 256 * 1024).use { input ->
+                                VaultCryptoEngine.encryptStreamToFile(input, blobFile, key)
+                            }
+                            true
+                        }
+                        .getOrDefault(false)
+                if (!encryptedOk) {
+                    blobFile.delete()
+                    return@forEach
+                }
+
+                val category = item.mediaCategory()
+                val newThumbUrl =
+                    if (category == MediaItemCategory.Picture) {
+                        blobFile.absolutePath
+                    } else {
+                        val oldThumb = item.thumbnailUrl
+                        val oldThumbFile = oldThumb.takeIf { it.isNotBlank() && !it.startsWith("http") }?.let(::File)
+                        if (oldThumbFile != null && oldThumbFile.isFile && !VaultCryptoEngine.isBtSecFile(oldThumbFile)) {
+                            val thumbBlob = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = true)
+                            val ok =
+                                runCatching {
+                                        BufferedInputStream(oldThumbFile.inputStream(), 64 * 1024).use { tIn ->
+                                            VaultCryptoEngine.encryptStreamToFile(tIn, thumbBlob, key)
+                                        }
+                                        oldThumbFile.delete()
+                                        true
+                                    }
+                                    .getOrDefault(false)
+                            if (ok) thumbBlob.absolutePath else oldThumb
+                        } else {
+                            oldThumb
+                        }
+                    }
+
+                val plainSize = srcFile.length()
+                val origRef = item.originalPath.ifBlank { srcFile.name }
+                srcFile.delete()
+                DatabaseUtil.updateInfo(
+                    item.copy(
+                        videoPath = blobFile.absolutePath,
+                        thumbnailUrl = newThumbUrl,
+                        originalPath = origRef,
+                        fileSizeBytes = item.fileSizeBytes.takeIf { it > 0L } ?: plainSize,
+                    )
+                )
+                migrated++
+            }
+            if (migrated > 0) {
+                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            }
+            migrated
+        }
+
     suspend fun moveItemsToTrash(
         context: Context,
         items: List<DownloadedVideoInfo>,
@@ -208,21 +320,49 @@ object MediaLibraryActions {
             val now = System.currentTimeMillis()
             val updatedItems = mutableListOf<DownloadedVideoInfo>()
             val pathsToRescan = mutableListOf<String>()
+            var touchedVault = false
 
             items.forEach { item ->
-                val movedPath = moveItemToDirectory(context, item.videoPath, trashDir, item.videoTitle)
-                if (movedPath != null && !item.videoPath.startsWith("content://")) {
+                val srcFile = File(item.videoPath)
+                val isEncrypted =
+                    srcFile.isFile &&
+                        (VaultCryptoEngine.isEncryptedVaultPath(item.videoPath) ||
+                            VaultCryptoEngine.isBtSecFile(srcFile))
+
+                val movedPath =
+                    if (isEncrypted) {
+                        touchedVault = true
+                        decryptVaultBlobToDirectory(context, item, srcFile, trashDir)
+                    } else {
+                        moveItemToDirectory(context, item.videoPath, trashDir, item.videoTitle)
+                    }
+
+                val cleanedThumb =
+                    if (isEncrypted && VaultCryptoEngine.isEncryptedVaultPath(item.thumbnailUrl)) {
+                        if (item.thumbnailUrl != item.videoPath) {
+                            runCatching { File(item.thumbnailUrl).delete() }
+                        }
+                        ""
+                    } else {
+                        item.thumbnailUrl
+                    }
+
+                if (movedPath != null && !item.videoPath.startsWith("content://") && !isEncrypted) {
                     pathsToRescan += item.videoPath
                 }
                 updatedItems +=
                     item.copy(
                         originalPath = item.originalPath.ifBlank { item.videoPath },
                         videoPath = movedPath ?: item.videoPath,
+                        thumbnailUrl = cleanedThumb,
                         isTrashed = true,
                         trashedAtMillis = now,
                     )
             }
             DatabaseUtil.updateInfoList(updatedItems)
+            if (touchedVault) {
+                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            }
             if (pathsToRescan.isNotEmpty()) {
                 MediaScannerConnection.scanFile(
                     context,
@@ -237,51 +377,161 @@ object MediaLibraryActions {
     suspend fun moveItemToVault(
         context: Context,
         item: DownloadedVideoInfo,
-    ): Boolean =
+    ): VaultMoveOutcome =
         withContext(Dispatchers.IO) {
-            val vaultDir =
-                File(context.filesDir, "vault").apply {
-                    mkdirs()
-                    createEmptyFile(".nomedia")
+            val key = VaultCryptoEngine.ensureActiveKeyForWrite(context)
+            val blobFile = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = false)
+            val category = item.mediaCategory()
+            val enrichedMeta = extractLocalMediaMetadata(context, item)
+
+            var pendingDeleteUri: Uri? = null
+            var encryptedPlaintextSize = 0L
+
+            val srcFile = File(item.videoPath)
+            val encryptedOk =
+                when {
+                    srcFile.isFile && VaultCryptoEngine.isBtSecFile(srcFile) -> {
+                        // Already encrypted outside or re-homing
+                        blobFile.delete()
+                        false
+                    }
+                    srcFile.isFile -> {
+                        runCatching {
+                                BufferedInputStream(srcFile.inputStream(), 256 * 1024).use { input ->
+                                    encryptedPlaintextSize =
+                                        VaultCryptoEngine.encryptStreamToFile(input, blobFile, key)
+                                }
+                                true
+                            }
+                            .getOrDefault(false)
+                    }
+                    item.videoPath.startsWith("content://") -> {
+                        val uri = Uri.parse(item.videoPath)
+                        runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { raw ->
+                                    BufferedInputStream(raw, 256 * 1024).use { input ->
+                                        encryptedPlaintextSize =
+                                            VaultCryptoEngine.encryptStreamToFile(input, blobFile, key)
+                                    }
+                                } ?: return@runCatching false
+                                true
+                            }
+                            .getOrDefault(false)
+                    }
+                    else -> false
                 }
-            val movedPath = moveItemToDirectory(context, item.videoPath, vaultDir, item.videoTitle)
-            if (movedPath != null && !item.videoPath.startsWith("content://")) {
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(item.videoPath),
-                    null,
-                    null,
-                )
+
+            val finalBlobPath: String
+            val finalThumbPath: String
+
+            if (encryptedOk && blobFile.isFile) {
+                finalBlobPath = blobFile.absolutePath
+                finalThumbPath =
+                    when {
+                        category == MediaItemCategory.Picture -> finalBlobPath
+                        item.thumbnailUrl.isNotBlank() &&
+                            !item.thumbnailUrl.startsWith("http") &&
+                            File(item.thumbnailUrl).isFile -> {
+                            val localThumb = File(item.thumbnailUrl)
+                            val thumbBlob = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = true)
+                            val tOk =
+                                runCatching {
+                                        BufferedInputStream(localThumb.inputStream(), 64 * 1024).use { tIn ->
+                                            VaultCryptoEngine.encryptStreamToFile(tIn, thumbBlob, key)
+                                        }
+                                        true
+                                    }
+                                    .getOrDefault(false)
+                            if (tOk) {
+                                runCatching { localThumb.delete() }
+                                thumbBlob.absolutePath
+                            } else {
+                                item.thumbnailUrl
+                            }
+                        }
+                        item.thumbnailUrl.isBlank() && category == MediaItemCategory.Video -> {
+                            extractEncryptedThumbnailFromFileOrUri(
+                                context = context,
+                                encryptedBlobFile = blobFile,
+                                fallbackSourceUri = null,
+                                key = key,
+                            ) ?: ""
+                        }
+                        else -> item.thumbnailUrl
+                    }
+
+                // Remove original plaintext file from public phone storage
+                if (srcFile.isFile) {
+                    val deleted = runCatching { srcFile.delete() }.getOrDefault(false)
+                    if (deleted) {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(item.videoPath),
+                            null,
+                            null,
+                        )
+                    }
+                } else if (item.videoPath.startsWith("content://")) {
+                    val srcUri = Uri.parse(item.videoPath)
+                    val deletedDirect = deleteUriDirectly(context, srcUri)
+                    if (!deletedDirect) {
+                        pendingDeleteUri = resolveDeletableMediaStoreUri(context, srcUri)
+                    }
+                }
+            } else {
+                blobFile.delete()
+                finalBlobPath = item.videoPath
+                finalThumbPath = item.thumbnailUrl
             }
+
+            val ext =
+                extractExtension(item.videoPath)
+                    .ifBlank { extractExtension(item.originalPath) }
+                    .ifBlank {
+                        when (category) {
+                            MediaItemCategory.Video -> "mp4"
+                            MediaItemCategory.Music -> "mp3"
+                            MediaItemCategory.Picture -> "jpg"
+                        }
+                    }
+            val origRef =
+                item.originalPath.ifBlank {
+                    if (item.videoPath.startsWith("content://")) "${sanitizeFileName(item.videoTitle)}.$ext"
+                    else item.videoPath
+                }
+
             DatabaseUtil.updateInfo(
                 item.copy(
-                    originalPath = item.originalPath.ifBlank { item.videoPath },
-                    videoPath = movedPath ?: item.videoPath,
+                    originalPath = origRef,
+                    videoPath = finalBlobPath,
+                    thumbnailUrl = finalThumbPath,
+                    durationSeconds =
+                        enrichedMeta.durationSeconds.takeIf { it > 0 } ?: item.durationSeconds,
+                    fileSizeBytes =
+                        encryptedPlaintextSize.takeIf { it > 0L }
+                            ?: enrichedMeta.fileSizeBytes.takeIf { it > 0L }
+                            ?: item.fileSizeBytes,
+                    qualityTag = enrichedMeta.qualityTag.ifBlank { item.qualityTag },
+                    hasSubtitles = enrichedMeta.hasSubtitles || item.hasSubtitles,
                     isVaulted = true,
                 )
             )
-            true
+            VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            VaultMoveOutcome(moved = true, pendingDeleteUri = pendingDeleteUri)
         }
 
     suspend fun importMediaIntoVault(
         context: Context,
         uris: List<Uri>,
         category: MediaItemCategory,
-    ): Int =
+    ): VaultImportOutcome =
         withContext(Dispatchers.IO) {
-            if (uris.isEmpty()) return@withContext 0
-            val vaultDir =
-                File(context.filesDir, "vault").apply {
-                    mkdirs()
-                    createEmptyFile(".nomedia")
-                }
-            val thumbsDir =
-                File(context.filesDir, "vault_thumbs").apply {
-                    mkdirs()
-                    createEmptyFile(".nomedia")
-                }
+            if (uris.isEmpty()) return@withContext VaultImportOutcome(0)
+            val key = VaultCryptoEngine.ensureActiveKeyForWrite(context)
 
             var importedCount = 0
+            val pendingDeleteUris = mutableListOf<Uri>()
+
             uris.forEach { uri ->
                 val rawName = resolveDisplayName(context, uri)
                 val extFromName = rawName.substringAfterLast('.', "").lowercase(Locale.US)
@@ -305,71 +555,98 @@ object MediaLibraryActions {
                         }
                     }
                 val safeTitle = sanitizeFileName(baseTitle).ifBlank { "media" }
-                val destFile = uniqueFile(vaultDir, safeTitle, ext)
+                val blobFile = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = false)
 
-                val copied =
+                var plaintextSize = 0L
+                val encrypted =
                     runCatching {
-                            context.contentResolver.openInputStream(uri)?.use { input ->
-                                destFile.outputStream().use { output -> input.copyTo(output) }
+                            context.contentResolver.openInputStream(uri)?.use { raw ->
+                                BufferedInputStream(raw, 256 * 1024).use { buffered ->
+                                    plaintextSize =
+                                        VaultCryptoEngine.encryptStreamToFile(buffered, blobFile, key)
+                                }
                             } ?: return@runCatching false
                             true
                         }
                         .getOrDefault(false)
 
-                if (!copied || !destFile.exists()) {
-                    destFile.delete()
+                if (!encrypted || !blobFile.isFile) {
+                    blobFile.delete()
                     return@forEach
                 }
 
-                // Attempt to remove source if document provider allows writable delete (SAF),
-                // otherwise safely keep copied version inside private Vault without failing.
-                runCatching {
-                    val doc = DocumentFile.fromSingleUri(context, uri)
-                    if (doc != null && doc.canWrite()) {
-                        doc.delete()
+                val thumbPath =
+                    when (category) {
+                        MediaItemCategory.Picture -> blobFile.absolutePath
+                        MediaItemCategory.Video ->
+                            extractEncryptedThumbnailFromFileOrUri(
+                                context = context,
+                                encryptedBlobFile = blobFile,
+                                fallbackSourceUri = uri,
+                                key = key,
+                            ) ?: ""
+                        MediaItemCategory.Music -> ""
                     }
-                }
 
                 val initialInfo =
                     DownloadedVideoInfo(
                         id = 0,
-                        videoTitle = destFile.nameWithoutExtension,
+                        videoTitle = safeTitle,
                         videoAuthor = "",
                         videoUrl = "",
-                        thumbnailUrl =
-                            if (category == MediaItemCategory.Picture) {
-                                destFile.absolutePath
-                            } else {
-                                extractVideoThumbnailFile(destFile, thumbsDir)
-                                    ?.absolutePath
-                                    .orEmpty()
-                            },
-                        videoPath = destFile.absolutePath,
+                        thumbnailUrl = thumbPath,
+                        videoPath = blobFile.absolutePath,
                         extractor = "Local",
                         durationSeconds = 0,
-                        fileSizeBytes = destFile.length(),
+                        fileSizeBytes = plaintextSize,
                         qualityTag =
                             if (category == MediaItemCategory.Music) ext.uppercase(Locale.US) else "",
                         hasSubtitles = false,
                         isTrashed = false,
                         trashedAtMillis = 0L,
                         isVaulted = true,
-                        originalPath = "",
+                        originalPath = "$safeTitle.$ext",
                     )
 
                 val meta = extractLocalMediaMetadata(context, initialInfo)
                 DatabaseUtil.insertInfoReturning(
                     initialInfo.copy(
                         durationSeconds = meta.durationSeconds,
-                        fileSizeBytes = meta.fileSizeBytes,
+                        fileSizeBytes = plaintextSize.takeIf { it > 0L } ?: meta.fileSizeBytes,
                         qualityTag = meta.qualityTag.ifBlank { initialInfo.qualityTag },
                         hasSubtitles = meta.hasSubtitles,
                     )
                 )
+
+                // Delete original file directly if permitted; otherwise queue for MediaStore confirmation
+                val deletedDirectly = deleteUriDirectly(context, uri)
+                if (!deletedDirectly) {
+                    resolveDeletableMediaStoreUri(context, uri)?.let { deletable ->
+                        pendingDeleteUris += deletable
+                    }
+                }
                 importedCount++
             }
-            importedCount
+
+            if (importedCount > 0) {
+                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            }
+            VaultImportOutcome(
+                importedCount = importedCount,
+                pendingDeleteUris = pendingDeleteUris.distinctBy { it.toString() },
+            )
         }
+
+    fun createMediaStoreDeleteIntentSender(
+        context: Context,
+        uris: List<Uri>,
+    ): IntentSender? {
+        if (uris.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val distinct = uris.distinctBy { it.toString() }
+        return runCatching {
+            MediaStore.createDeleteRequest(context.contentResolver, distinct).intentSender
+        }.getOrNull()
+    }
 
     suspend fun unlockVaultItems(
         context: Context,
@@ -382,20 +659,43 @@ object MediaLibraryActions {
 
             items.forEach { item ->
                 val destDir = resolveRestoreDirectory(context, item)
+                val srcFile = File(item.videoPath)
+                val isEncrypted =
+                    srcFile.isFile &&
+                        (VaultCryptoEngine.isEncryptedVaultPath(item.videoPath) ||
+                            VaultCryptoEngine.isBtSecFile(srcFile))
+
                 val movedPath =
-                    moveItemToDirectory(context, item.videoPath, destDir, item.videoTitle)
-                        ?: item.videoPath
+                    if (isEncrypted) {
+                        decryptVaultBlobToDirectory(context, item, srcFile, destDir)
+                    } else {
+                        moveItemToDirectory(context, item.videoPath, destDir, item.videoTitle)
+                    } ?: item.videoPath
+
                 if (!movedPath.startsWith("content://")) {
                     scanPaths += movedPath
                 }
+
+                val cleanedThumb =
+                    if (isEncrypted && VaultCryptoEngine.isEncryptedVaultPath(item.thumbnailUrl)) {
+                        if (item.thumbnailUrl != item.videoPath) {
+                            runCatching { File(item.thumbnailUrl).delete() }
+                        }
+                        if (item.mediaCategory() == MediaItemCategory.Picture) movedPath else ""
+                    } else {
+                        item.thumbnailUrl
+                    }
+
                 updated +=
                     item.copy(
                         videoPath = movedPath,
+                        thumbnailUrl = cleanedThumb,
                         isVaulted = false,
                         originalPath = "",
                     )
             }
             DatabaseUtil.updateInfoList(updated)
+            VaultCryptoEngine.syncVaultIndexFromDatabase(context)
             if (scanPaths.isNotEmpty()) {
                 MediaScannerConnection.scanFile(context, scanPaths.toTypedArray(), null, null)
             }
@@ -440,12 +740,17 @@ object MediaLibraryActions {
         withContext(Dispatchers.IO) {
             if (items.isEmpty()) return@withContext 0
             val thumbsRoot = File(context.filesDir, "vault_thumbs").absolutePath
+            val secretsRoot = VaultCryptoEngine.getSecretsDir(context).absolutePath
             items.forEach { item ->
-                if (item.thumbnailUrl.startsWith(thumbsRoot)) {
+                if (
+                    item.thumbnailUrl.startsWith(thumbsRoot) ||
+                        item.thumbnailUrl.startsWith(secretsRoot)
+                ) {
                     runCatching { File(item.thumbnailUrl).delete() }
                 }
             }
             DatabaseUtil.deleteInfoList(items, deleteFile = true)
+            VaultCryptoEngine.syncVaultIndexFromDatabase(context)
             items.size
         }
 
@@ -481,6 +786,13 @@ object MediaLibraryActions {
             }
 
             val srcFile = File(item.videoPath)
+            if (srcFile.exists() && VaultCryptoEngine.isEncryptedVaultPath(item.videoPath)) {
+                val updated = item.copy(videoTitle = sanitized)
+                DatabaseUtil.updateInfo(updated)
+                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+                return@withContext Result.success(updated)
+            }
+
             if (srcFile.exists()) {
                 val ext = srcFile.extension
                 val targetName = if (ext.isNotBlank()) "$sanitized.$ext" else sanitized
@@ -548,9 +860,23 @@ object MediaLibraryActions {
                         .joinToString(":")
 
                 var tempInput: File? = null
+                val rawFile = File(item.videoPath)
                 val inputFile =
-                    File(item.videoPath).takeIf { it.exists() }
-                        ?: run {
+                    when {
+                        rawFile.exists() && VaultCryptoEngine.isBtSecFile(rawFile) -> {
+                            val key = resolveUnlockedKey(context) ?: error("Vault is locked")
+                            val ext =
+                                extractExtension(item.originalPath)
+                                    .ifBlank { "mp4" }
+                            val tmp = File.createTempFile("ffmpeg_sec_", ".$ext", context.cacheDir)
+                            tmp.outputStream().use { out ->
+                                VaultCryptoEngine.decryptFileToStream(rawFile, out, key)
+                            }
+                            tempInput = tmp
+                            tmp
+                        }
+                        rawFile.exists() -> rawFile
+                        else -> {
                             val uri = Uri.parse(item.videoPath)
                             val ext = extractExtension(item.videoPath).ifBlank { "mp4" }
                             val tmp = File.createTempFile("ffmpeg_in_", ".$ext", context.cacheDir)
@@ -560,6 +886,7 @@ object MediaLibraryActions {
                             tempInput = tmp
                             tmp
                         }
+                    }
 
                 try {
                     val outputDir = File(App.audioDownloadDir).apply { mkdirs() }
@@ -641,6 +968,134 @@ object MediaLibraryActions {
             }
         }
 
+    private fun resolveUnlockedKey(context: Context): SecretKey? =
+        VaultCryptoEngine.getActiveKeyIfUnlocked()
+            ?: if (VaultCryptoEngine.unlockIfNoLockRequired(context)) {
+                VaultCryptoEngine.getActiveKeyIfUnlocked()
+            } else {
+                null
+            }
+
+    private fun decryptVaultBlobToDirectory(
+        context: Context,
+        item: DownloadedVideoInfo,
+        secFile: File,
+        destDir: File,
+    ): String? {
+        val key = resolveUnlockedKey(context) ?: return null
+        val extFromOriginal = extractExtension(item.originalPath)
+        val ext =
+            if (extFromOriginal.isNotBlank() && extFromOriginal != VaultCryptoEngine.ENCRYPTED_BLOB_EXTENSION) {
+                extFromOriginal
+            } else {
+                val firstChunk =
+                    runCatching {
+                            RandomAccessFile(secFile, "r").use { raf ->
+                                val hdr = VaultCryptoEngine.readHeaderFromRaf(raf)
+                                if (hdr.plaintextSize <= 0L) ByteArray(0)
+                                else VaultCryptoEngine.decryptChunk(raf, hdr, 0L, key)
+                            }
+                        }
+                        .getOrDefault(ByteArray(0))
+                FileUtil.inferExtensionFromHeaderAndHint(firstChunk, item.qualityTag)
+            }
+        val destFile = uniqueFile(destDir, sanitizeFileName(item.videoTitle), ext)
+        return runCatching {
+                destFile.outputStream().use { out ->
+                    VaultCryptoEngine.decryptFileToStream(secFile, out, key)
+                }
+                secFile.delete()
+                destFile.absolutePath
+            }
+            .onFailure { destFile.delete() }
+            .getOrNull()
+    }
+
+    private fun extractEncryptedThumbnailFromFileOrUri(
+        context: Context,
+        encryptedBlobFile: File,
+        fallbackSourceUri: Uri?,
+        key: SecretKey,
+    ): String? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            val dataSourceReady =
+                runCatching {
+                        retriever.setDataSource(VaultMediaDataSource(encryptedBlobFile, key))
+                        true
+                    }
+                    .getOrDefault(false)
+            if (!dataSourceReady && fallbackSourceUri != null) {
+                retriever.setDataSource(context, fallbackSourceUri)
+            } else if (!dataSourceReady) {
+                return null
+            }
+
+            val frame =
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.frameAtTime
+                    ?: return null
+            val baos = ByteArrayOutputStream(32 * 1024)
+            frame.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+            frame.recycle()
+            val thumbBlob = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = true)
+            VaultCryptoEngine.encryptBytesToFile(baos.toByteArray(), thumbBlob, key)
+            thumbBlob.absolutePath
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun deleteUriDirectly(context: Context, uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase(Locale.US)
+        if (scheme == "file") {
+            val path = uri.path ?: return false
+            return runCatching { File(path).delete() }.getOrDefault(false)
+        }
+        val deletedDoc =
+            runCatching {
+                    val doc = DocumentFile.fromSingleUri(context, uri)
+                    doc != null && doc.canWrite() && doc.delete()
+                }
+                .getOrDefault(false)
+        if (deletedDoc) return true
+
+        return runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+    }
+
+    private fun resolveDeletableMediaStoreUri(context: Context, uri: Uri): Uri? {
+        if (uri.scheme != "content") return null
+        if (uri.authority == MediaStore.AUTHORITY) {
+            // Picker URIs require MediaStore.getMediaUri on Android 13+ before createDeleteRequest
+            val isPickerUri = uri.pathSegments.firstOrNull()?.equals("picker", ignoreCase = true) == true
+            if (!isPickerUri) return uri
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolved = runCatching { MediaStore.getMediaUri(context, uri) }.getOrNull()
+            if (resolved != null) return resolved
+        }
+        if (uri.authority == "com.android.providers.media.documents") {
+            val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull().orEmpty()
+            val parts = docId.split(':')
+            if (parts.size == 2) {
+                val id = parts[1].toLongOrNull()
+                if (id != null) {
+                    val base =
+                        when (parts[0]) {
+                            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                            else -> null
+                        }
+                    if (base != null) return ContentUris.withAppendedId(base, id)
+                }
+            }
+        }
+        return null
+    }
+
     private fun runFfmpegCommand(
         ffmpegBin: File,
         ldLibraryPath: String,
@@ -714,7 +1169,12 @@ object MediaLibraryActions {
     ): File {
         val original = item.originalPath
         val filesRoot = context.filesDir.absolutePath
-        if (original.isNotBlank() && !original.startsWith("content://") && !original.startsWith(filesRoot)) {
+        if (
+            original.isNotBlank() &&
+                !original.startsWith("content://") &&
+                !original.startsWith(filesRoot) &&
+                original.contains('/')
+        ) {
             val parent = File(original).parentFile
             if (parent != null && (parent.exists() || parent.mkdirs()) && parent.canWrite()) {
                 return parent
@@ -767,26 +1227,6 @@ object MediaLibraryActions {
         return queried?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty()
     }
 
-    private fun extractVideoThumbnailFile(videoFile: File, thumbsDir: File): File? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(videoFile.absolutePath)
-            val frame = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.frameAtTime
-                ?: return null
-            val thumbFile = uniqueFile(thumbsDir, videoFile.nameWithoutExtension, "jpg")
-            FileOutputStream(thumbFile).use { out ->
-                frame.compress(Bitmap.CompressFormat.JPEG, 82, out)
-            }
-            frame.recycle()
-            thumbFile
-        } catch (_: Throwable) {
-            null
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
-
     private fun uniqueFile(dir: File, baseName: String, extension: String): File {
         val cleanBase = baseName.ifBlank { "file" }
         val extSuffix = if (extension.isNotBlank()) ".$extension" else ""
@@ -806,4 +1246,45 @@ object MediaLibraryActions {
 
     private fun sanitizeFileName(raw: String): String =
         raw.trim().replace(Regex("""[/\\:*?"<>|]"""), "_").take(180)
+}
+
+private class VaultMediaDataSource(
+    secFile: File,
+    private val key: SecretKey,
+) : MediaDataSource() {
+    private val raf = RandomAccessFile(secFile, "r")
+    private val header = VaultCryptoEngine.readHeaderFromRaf(raf)
+    private var cachedChunkIndex = -1L
+    private var cachedChunkData: ByteArray? = null
+
+    @Synchronized
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (position < 0L || position >= header.plaintextSize) return -1
+        if (size <= 0) return 0
+        val chunkSizeLong = header.chunkSize.toLong()
+        val chunkIndex = position / chunkSizeLong
+        val offsetInChunk = (position % chunkSizeLong).toInt()
+        val chunkBytes =
+            if (cachedChunkIndex == chunkIndex && cachedChunkData != null) {
+                cachedChunkData!!
+            } else {
+                VaultCryptoEngine.decryptChunk(raf, header, chunkIndex, key).also {
+                    cachedChunkIndex = chunkIndex
+                    cachedChunkData = it
+                }
+            }
+        val available = chunkBytes.size - offsetInChunk
+        if (available <= 0) return -1
+        val toRead = minOf(size, available)
+        System.arraycopy(chunkBytes, offsetInChunk, buffer, offset, toRead)
+        return toRead
+    }
+
+    override fun getSize(): Long = header.plaintextSize
+
+    @Synchronized
+    override fun close() {
+        cachedChunkData = null
+        raf.close()
+    }
 }

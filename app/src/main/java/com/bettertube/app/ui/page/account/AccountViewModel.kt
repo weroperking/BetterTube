@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bettertube.app.R
+import com.bettertube.app.data.FeedCacheStore
 import com.bettertube.app.data.FeedPlaylistItem
 import com.bettertube.app.data.FeedRepository
 import com.bettertube.app.data.FeedVideoItem
@@ -117,16 +118,40 @@ class AccountViewModel(
         }
     }
 
+    private fun scopeKey(): String {
+        val state = AccountAuthManager.accountState.value
+        return FeedCacheStore.authScopeKey(state.isSignedIn, state.restrictedModeEnabled)
+    }
+
     fun ensureLibraryLoaded(type: YouTubeLibraryType) {
+        val key = scopeKey()
         when (type) {
             YouTubeLibraryType.History -> {
-                if (_historyState.value is FeedUiState.Idle) refreshLibrary(type)
+                val cached = FeedCacheStore.get<List<FeedVideoItem>>("yt_hist_$key")
+                if (cached != null && cached.data.isNotEmpty() && _historyState.value !is FeedUiState.Success) {
+                    _historyState.value = FeedUiState.Success(cached.data)
+                }
+                if (_historyState.value is FeedUiState.Idle || (cached != null && !cached.isFresh)) {
+                    refreshLibrary(type)
+                }
             }
             YouTubeLibraryType.Playlists -> {
-                if (_playlistsState.value is FeedUiState.Idle) refreshLibrary(type)
+                val cached = FeedCacheStore.get<List<FeedPlaylistItem>>("yt_pl_$key")
+                if (cached != null && cached.data.isNotEmpty() && _playlistsState.value !is FeedUiState.Success) {
+                    _playlistsState.value = FeedUiState.Success(cached.data)
+                }
+                if (_playlistsState.value is FeedUiState.Idle || (cached != null && !cached.isFresh)) {
+                    refreshLibrary(type)
+                }
             }
             YouTubeLibraryType.WatchLater -> {
-                if (_watchLaterState.value is FeedUiState.Idle) refreshLibrary(type)
+                val cached = FeedCacheStore.get<List<FeedVideoItem>>("yt_wl_$key")
+                if (cached != null && cached.data.isNotEmpty() && _watchLaterState.value !is FeedUiState.Success) {
+                    _watchLaterState.value = FeedUiState.Success(cached.data)
+                }
+                if (_watchLaterState.value is FeedUiState.Idle || (cached != null && !cached.isFresh)) {
+                    refreshLibrary(type)
+                }
             }
         }
     }
@@ -135,50 +160,62 @@ class AccountViewModel(
         viewModelScope.launch {
             when (type) {
                 YouTubeLibraryType.History -> {
-                    _historyState.value = FeedUiState.Loading
+                    if (_historyState.value !is FeedUiState.Success) {
+                        _historyState.value = FeedUiState.Loading
+                    }
                     feedRepository
                         .youtubeHistory()
                         .onSuccess { items -> _historyState.value = FeedUiState.Success(items) }
                         .onFailure { err ->
-                            _historyState.value =
-                                FeedUiState.Error(
-                                    BrokenSiteReportUtil.formatUserFriendlyError(
-                                        appContext,
-                                        err.message,
+                            if (_historyState.value !is FeedUiState.Success) {
+                                _historyState.value =
+                                    FeedUiState.Error(
+                                        BrokenSiteReportUtil.formatUserFriendlyError(
+                                            appContext,
+                                            err.message,
+                                        )
                                     )
-                                )
+                            }
                         }
                 }
 
                 YouTubeLibraryType.Playlists -> {
-                    _playlistsState.value = FeedUiState.Loading
+                    if (_playlistsState.value !is FeedUiState.Success) {
+                        _playlistsState.value = FeedUiState.Loading
+                    }
                     feedRepository
                         .youtubePlaylists()
                         .onSuccess { items -> _playlistsState.value = FeedUiState.Success(items) }
                         .onFailure { err ->
-                            _playlistsState.value =
-                                FeedUiState.Error(
-                                    BrokenSiteReportUtil.formatUserFriendlyError(
-                                        appContext,
-                                        err.message,
+                            if (_playlistsState.value !is FeedUiState.Success) {
+                                _playlistsState.value =
+                                    FeedUiState.Error(
+                                        BrokenSiteReportUtil.formatUserFriendlyError(
+                                            appContext,
+                                            err.message,
+                                        )
                                     )
-                                )
+                            }
                         }
                 }
 
                 YouTubeLibraryType.WatchLater -> {
-                    _watchLaterState.value = FeedUiState.Loading
+                    if (_watchLaterState.value !is FeedUiState.Success) {
+                        _watchLaterState.value = FeedUiState.Loading
+                    }
                     feedRepository
                         .youtubeWatchLater()
                         .onSuccess { items -> _watchLaterState.value = FeedUiState.Success(items) }
                         .onFailure { err ->
-                            _watchLaterState.value =
-                                FeedUiState.Error(
-                                    BrokenSiteReportUtil.formatUserFriendlyError(
-                                        appContext,
-                                        err.message,
+                            if (_watchLaterState.value !is FeedUiState.Success) {
+                                _watchLaterState.value =
+                                    FeedUiState.Error(
+                                        BrokenSiteReportUtil.formatUserFriendlyError(
+                                            appContext,
+                                            err.message,
+                                        )
                                     )
-                                )
+                            }
                         }
                 }
             }
@@ -186,6 +223,7 @@ class AccountViewModel(
     }
 
     private fun invalidateLibraryCaches() {
+        FeedCacheStore.clearSessionScopedFeeds()
         _historyState.value = FeedUiState.Idle
         _playlistsState.value = FeedUiState.Idle
         _watchLaterState.value = FeedUiState.Idle

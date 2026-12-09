@@ -147,13 +147,14 @@ class OpenIssuesRegressionTests {
             twitchInfo.resolveBestThumbnailUrl(),
         )
         assertTrue(DownloadUtil.isHlsOrTwitchDownload("https://www.twitch.tv/videos/2950711597", twitchInfo))
-        assertNull(
+        val hlsSpec =
             FastMediaExtractor.resolveDirectDownloadSpec(
                 info = twitchInfo,
                 isAudioOnly = false,
                 maxVideoHeight = 360,
             )
-        )
+        assertTrue(hlsSpec != null)
+        assertEquals("m3u8", hlsSpec!!.fileExtension)
 
         val fragPct =
             DownloadUtil.parseDownloadProgressPercent(
@@ -420,7 +421,7 @@ class OpenIssuesRegressionTests {
     @Test
     fun testMorePlatformsCatalog_includesAllSupportedMorePlatformsAndRedditVimeoTwitch() {
         val ids = PlatformCatalog.platforms.map { it.id }.toSet()
-        assertEquals(16, PlatformCatalog.platforms.size)
+        assertEquals(28, PlatformCatalog.platforms.size)
         assertTrue(ids.contains(PlatformId.Reddit))
         assertTrue(ids.contains(PlatformId.Vimeo))
         assertTrue(ids.contains(PlatformId.Twitch))
@@ -428,6 +429,18 @@ class OpenIssuesRegressionTests {
         assertTrue(ids.contains(PlatformId.SnapChat))
         assertTrue(ids.contains(PlatformId.Kwai))
         assertTrue(ids.contains(PlatformId.OkRu))
+        assertTrue(ids.contains(PlatformId.Castr))
+        assertTrue(ids.contains(PlatformId.Kick))
+        assertTrue(ids.contains(PlatformId.Rumble))
+        assertTrue(ids.contains(PlatformId.Bilibili))
+        assertTrue(ids.contains(PlatformId.VK))
+        assertTrue(ids.contains(PlatformId.VKVideo))
+        assertTrue(ids.contains(PlatformId.Streamable))
+        assertTrue(ids.contains(PlatformId.Bandcamp))
+        assertTrue(ids.contains(PlatformId.Mixcloud))
+        assertTrue(ids.contains(PlatformId.Telegram))
+        assertTrue(ids.contains(PlatformId.Tumblr))
+        assertTrue(ids.contains(PlatformId.Periscope))
         assertTrue(FastMediaExtractor.isDedicatedSocialFastHost("https://t.snapchat.com/eEfU5ljk"))
         assertTrue(FastMediaExtractor.isDedicatedSocialFastHost("https://kwai-video.com/p/iCX5ckt5"))
         assertTrue(FastMediaExtractor.isDedicatedSocialFastHost("https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr"))

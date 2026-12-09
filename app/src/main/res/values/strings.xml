@@ -151,6 +151,26 @@
     <string name="platform_reddit">Reddit</string>
     <string name="platform_vimeo">Vimeo</string>
     <string name="platform_twitch">Twitch</string>
+    <string name="platform_castr">Castr</string>
+    <string name="platform_kick">Kick</string>
+    <string name="platform_rumble">Rumble</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_vk">VK</string>
+    <string name="platform_vk_video">VK Video</string>
+    <string name="platform_streamable">Streamable</string>
+    <string name="platform_bandcamp">Bandcamp</string>
+    <string name="platform_mixcloud">Mixcloud</string>
+    <string name="platform_telegram">Telegram</string>
+    <string name="platform_tumblr">Tumblr</string>
+    <string name="platform_periscope">Periscope</string>
+    <string name="more_category_all">All (%1$d)</string>
+    <string name="more_category_video_live">Video &amp; Live</string>
+    <string name="more_category_social">Social</string>
+    <string name="more_category_music">Music &amp; Audio</string>
+    <string name="more_badge_live_vod">LIVE + VOD</string>
+    <string name="more_badge_new">NEW</string>
+    <string name="more_badge_native">NATIVE FAST</string>
+    <string name="more_header_subtitle">All platforms extract natively in Kotlin with parallel acceleration.</string>
 
     <!-- Part 2: Quality picker sheet bridge -->
     <string name="quality_sheet_title">Download video as</string>
@@ -377,15 +397,24 @@
 
     <!-- About (D9), Policies, Credits & Tools preview -->
     <string name="about_title">About</string>
+    <string name="about_tagline">Next-Gen Native Kotlin Media &amp; Encrypted Vault Engine</string>
     <string name="about_version_format">Version %1$s (%2$d)</string>
-    <string name="about_check_for_updates">Check for updates</string>
+    <string name="about_share_apk">Share APK</string>
+    <string name="about_github_repo">GitHub</string>
+    <string name="about_check_for_updates">App Updates</string>
     <string name="about_checking_updates">Checking…</string>
     <string name="about_up_to_date">Up to date</string>
     <string name="about_update_available">Update available: %1$s</string>
     <string name="about_update_check_failed">Tap to retry</string>
+    <string name="about_update_check_now">Check</string>
+    <string name="about_update_install_now">Install</string>
     <string name="about_update_dialog_title">New version available</string>
     <string name="about_open_release">Open release</string>
-    <string name="about_ytdlp_version">yt-dlp version</string>
+    <string name="about_engine_section_title">Download &amp; Extraction Engines</string>
+    <string name="about_native_engine_title">BetterTube Native Kotlin Engine</string>
+    <string name="about_native_engine_desc">28+ platforms • HTTP/2 InnerTube • 8x Parallel Range • Turbo WebView • FFmpeg HLS</string>
+    <string name="about_ytdlp_version">yt-dlp Fallback &amp; Reference</string>
+    <string name="about_ytdlp_subtitle">Version %1$s • Fallback for 1,800+ niche sites</string>
     <string name="about_update_ytdlp">Update yt-dlp</string>
     <string name="about_updating_ytdlp">Updating…</string>
     <string name="about_ytdlp_updated">yt-dlp updated</string>
@@ -401,14 +430,15 @@
     <string name="policies_privacy_body">BetterTube contains zero ads, zero trackers, and zero third-party analytics. All download history, settings, cookies, and saved media stay locally on your device unless you explicitly choose to share or export them.</string>
     <string name="policies_view_license">View GPLv3 project repository</string>
 
-    <string name="credits_intro">BetterTube is built on open-source software and libraries.</string>
-    <string name="credits_seal_desc">Original Material 3 yt-dlp Android client foundation (GPLv3)</string>
-    <string name="credits_ytdlp_desc">Command-line audio and video extractor (The Unlicense)</string>
-    <string name="credits_youtubedl_android_desc">Android yt-dlp wrapper and native binary packaging (GPLv3)</string>
-    <string name="credits_ffmpeg_desc">Audio/video muxing and transcoding toolkit (LGPL / GPL)</string>
-    <string name="credits_aria2_desc">Multi-connection download accelerator (GPLv2)</string>
-    <string name="credits_jetpack_desc">Android Jetpack Compose, Room, Navigation, and Material 3 (Apache 2.0)</string>
-    <string name="credits_networking_desc">OkHttp, Coil, Koin, Kotlinx Serialization, and MMKV (Apache 2.0 / BSD)</string>
+    <string name="credits_intro">BetterTube is built on open-source software and libraries under GPLv3, LGPL, Apache 2.0, BSD, and public-domain licenses.</string>
+    <string name="credits_ytdlp_desc">Command-line audio and video extractor fallback and reference (The Unlicense)</string>
+    <string name="credits_youtubedl_android_desc">Android native binary packaging for yt-dlp, FFmpeg, and aria2c (GPLv3)</string>
+    <string name="credits_ffmpeg_desc">Fast native audio/video muxing, HLS capture, and transcoding toolkit (LGPL / GPL)</string>
+    <string name="credits_aria2_desc">Multi-connection download accelerator fallback (GPLv2)</string>
+    <string name="credits_jetpack_desc">Jetpack Compose, Material 3, Room, Navigation, WorkManager, and Biometric (Apache 2.0)</string>
+    <string name="credits_media3_desc">AndroidX Media3 ExoPlayer and UI for native in-app video &amp; encrypted Vault playback (Apache 2.0)</string>
+    <string name="credits_kotlin_desc">Kotlin, Coroutines, and Kotlinx Serialization JSON (Apache 2.0)</string>
+    <string name="credits_networking_desc">OkHttp, Coil, Accompanist Permissions, Koin, and MMKV (Apache 2.0 / BSD 3-Clause)</string>
     <string name="about_update_dialog_release_notes">Release notes</string>
     <string name="about_update_dialog_default_notes">Version %1$s is available on GitHub Releases.</string>
 
@@ -492,6 +522,19 @@
         <item quantity="one">%1$d item has been locked into your Vault.</item>
         <item quantity="other">%1$d items have been locked into your Vault.</item>
     </plurals>
+    <string name="vault_backup_export_title">Export encrypted backup</string>
+    <string name="vault_backup_export_subtitle">Save an encrypted .btvault file so media survives reinstall</string>
+    <string name="vault_backup_restore_title">Restore encrypted backup</string>
+    <string name="vault_backup_restore_subtitle">Import a .btvault backup using your Vault PIN</string>
+    <string name="vault_backup_restore_button">Restore encrypted backup</string>
+    <string name="vault_backup_restore_dialog_title">Unlock &amp; restore backup</string>
+    <string name="vault_backup_restore_dialog_desc">Enter the 4-digit PIN that was used when this .btvault backup was created.</string>
+    <string name="vault_backup_pin_hint">4-digit PIN</string>
+    <string name="vault_backup_restore_confirm">Restore</string>
+    <string name="vault_backup_export_done">Exported encrypted backup (%1$d items)</string>
+    <string name="vault_backup_export_failed">Failed to export encrypted backup</string>
+    <string name="vault_backup_restore_done">Restored %1$d encrypted items into Vault</string>
+    <string name="vault_backup_restore_failed">Unable to restore backup file</string>
 
     <!-- Part 7: Recover deleted files (E1) -->
     <string name="recover_tab_all">All</string>

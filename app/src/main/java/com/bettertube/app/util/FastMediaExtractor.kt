@@ -137,8 +137,37 @@ object FastMediaExtractor {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    private val sharedConnectionPool: okhttp3.ConnectionPool by lazy {
+        okhttp3.ConnectionPool(32, 5, TimeUnit.MINUTES)
+    }
+
+    private val apiDispatcher: okhttp3.Dispatcher by lazy {
+        okhttp3.Dispatcher(
+            java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+                Thread(runnable, "bt-api-net").apply { isDaemon = true }
+            }
+        ).apply {
+            maxRequests = 64
+            maxRequestsPerHost = 24
+        }
+    }
+
+    private val mediaDispatcher: okhttp3.Dispatcher by lazy {
+        okhttp3.Dispatcher(
+            java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+                Thread(runnable, "bt-media-net").apply { isDaemon = true }
+            }
+        ).apply {
+            maxRequests = 128
+            maxRequestsPerHost = 32
+        }
+    }
+
     val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
+            .dispatcher(apiDispatcher)
+            .protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .writeTimeout(5, TimeUnit.SECONDS)
@@ -150,6 +179,9 @@ object FastMediaExtractor {
 
     val extendedHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
+            .dispatcher(apiDispatcher)
+            .protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(18, TimeUnit.SECONDS)
             .writeTimeout(8, TimeUnit.SECONDS)
@@ -161,10 +193,13 @@ object FastMediaExtractor {
 
     val mediaDownloadClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
+            .dispatcher(mediaDispatcher)
+            .protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(120, TimeUnit.SECONDS)
+            .callTimeout(180, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -172,6 +207,9 @@ object FastMediaExtractor {
 
     private val noRedirectHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
+            .dispatcher(apiDispatcher)
+            .protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .writeTimeout(5, TimeUnit.SECONDS)
@@ -182,8 +220,25 @@ object FastMediaExtractor {
     }
 
     fun warmUp() {
-        runCatching { httpClient.dispatcher }
+        runCatching {
+            val client = httpClient
+            val warmupHosts = listOf(
+                "https://www.youtube.com/generate_204",
+                "https://music.youtube.com/generate_204",
+                "https://i.ytimg.com/generate_204",
+                "https://suggestqueries.google.com/generate_204",
+            )
+            warmupHosts.forEach { targetUrl ->
+                apiDispatcher.executorService.execute {
+                    runCatching {
+                        val req = Request.Builder().url(targetUrl).head().build()
+                        client.newCall(req).execute().close()
+                    }
+                }
+            }
+        }
         runCatching { extendedHttpClient.dispatcher }
+        runCatching { mediaDownloadClient.dispatcher }
     }
 
     internal suspend fun raceFirstNonNull(
@@ -377,6 +432,73 @@ object FastMediaExtractor {
                     host == "snd.sc" ->
                     FastPlaylistAndAudioExtractor.extractSoundCloudFast(cleanUrl, cookies)
                         ?: FastExtractResult.None
+                host == "twitch.tv" ||
+                    host.endsWith(".twitch.tv") ->
+                    FastLiveAndVideoExtractors.extractTwitchFast(cleanUrl)
+                        ?: FastExtractResult.None
+                host == "vimeo.com" ||
+                    host.endsWith(".vimeo.com") ->
+                    FastLiveAndVideoExtractors.extractVimeoFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "dailymotion.com" ||
+                    host.endsWith(".dailymotion.com") ||
+                    host == "dai.ly" ->
+                    FastLiveAndVideoExtractors.extractDailymotionFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "castr.io" ||
+                    host.endsWith(".castr.io") ||
+                    host == "castr.com" ||
+                    host.endsWith(".castr.com") ->
+                    FastLiveAndVideoExtractors.extractCastrFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "kick.com" ||
+                    host.endsWith(".kick.com") ->
+                    FastLiveAndVideoExtractors.extractKickFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "rumble.com" ||
+                    host.endsWith(".rumble.com") ->
+                    FastLiveAndVideoExtractors.extractRumbleFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "streamable.com" ||
+                    host.endsWith(".streamable.com") ->
+                    FastLiveAndVideoExtractors.extractStreamableFast(cleanUrl)
+                        ?: FastExtractResult.None
+                host == "bandcamp.com" ||
+                    host.endsWith(".bandcamp.com") ->
+                    FastCommunityExtractors.extractBandcampFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "bilibili.com" ||
+                    host.endsWith(".bilibili.com") ||
+                    host == "b23.tv" ->
+                    FastCommunityExtractors.extractBilibiliFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "vk.com" ||
+                    host.endsWith(".vk.com") ||
+                    host == "vk.ru" ||
+                    host.endsWith(".vk.ru") ||
+                    host == "vkvideo.ru" ||
+                    host.endsWith(".vkvideo.ru") ->
+                    FastCommunityExtractors.extractVkFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "t.me" ||
+                    host == "telegram.me" ||
+                    host.endsWith(".telegram.me") ->
+                    FastCommunityExtractors.extractTelegramFast(cleanUrl)
+                        ?: FastExtractResult.None
+                host == "pscp.tv" ||
+                    host.endsWith(".pscp.tv") ||
+                    host == "periscope.tv" ||
+                    host.endsWith(".periscope.tv") ->
+                    FastCommunityExtractors.extractPeriscopeFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "mixcloud.com" ||
+                    host.endsWith(".mixcloud.com") ->
+                    FastCommunityExtractors.extractMixcloudFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
+                host == "tumblr.com" ||
+                    host.endsWith(".tumblr.com") ->
+                    FastCommunityExtractors.extractTumblrFast(cleanUrl, cookies)
+                        ?: FastExtractResult.None
                 host == "facebook.com" ||
                     host.endsWith(".facebook.com") ||
                     host == "fb.watch" ||
@@ -559,7 +681,49 @@ object FastMediaExtractor {
             host.endsWith(".kwai.com") ||
             host == "kwai-video.com" ||
             host.endsWith(".kwai-video.com") ||
-            host == "kw.ai"
+            host == "kw.ai" ||
+            host == "soundcloud.com" ||
+            host.endsWith(".soundcloud.com") ||
+            host == "snd.sc" ||
+            host == "twitch.tv" ||
+            host.endsWith(".twitch.tv") ||
+            host == "vimeo.com" ||
+            host.endsWith(".vimeo.com") ||
+            host == "dailymotion.com" ||
+            host.endsWith(".dailymotion.com") ||
+            host == "dai.ly" ||
+            host == "castr.io" ||
+            host.endsWith(".castr.io") ||
+            host == "castr.com" ||
+            host.endsWith(".castr.com") ||
+            host == "kick.com" ||
+            host.endsWith(".kick.com") ||
+            host == "rumble.com" ||
+            host.endsWith(".rumble.com") ||
+            host == "streamable.com" ||
+            host.endsWith(".streamable.com") ||
+            host == "bandcamp.com" ||
+            host.endsWith(".bandcamp.com") ||
+            host == "bilibili.com" ||
+            host.endsWith(".bilibili.com") ||
+            host == "b23.tv" ||
+            host == "vk.com" ||
+            host.endsWith(".vk.com") ||
+            host == "vk.ru" ||
+            host.endsWith(".vk.ru") ||
+            host == "vkvideo.ru" ||
+            host.endsWith(".vkvideo.ru") ||
+            host == "t.me" ||
+            host == "telegram.me" ||
+            host.endsWith(".telegram.me") ||
+            host == "pscp.tv" ||
+            host.endsWith(".pscp.tv") ||
+            host == "periscope.tv" ||
+            host.endsWith(".periscope.tv") ||
+            host == "mixcloud.com" ||
+            host.endsWith(".mixcloud.com") ||
+            host == "tumblr.com" ||
+            host.endsWith(".tumblr.com")
     }
 
     suspend fun extractFallbackAfterYtDlpFailure(
@@ -2904,6 +3068,35 @@ object FastMediaExtractor {
                     source.buffer.clone().readUtf8()
                 } ?: return@runCatching null
 
+                FastLiveAndVideoExtractors.findNativeEmbedIframeUrl(html)?.let { embedUrl ->
+                    val embedLower = embedUrl.lowercase(Locale.US)
+                    val embeddedResult =
+                        when {
+                            embedLower.contains("castr.") ->
+                                kotlinx.coroutines.runBlocking {
+                                    FastLiveAndVideoExtractors.extractCastrFast(embedUrl, cookieHeader)
+                                }
+                            embedLower.contains("vimeo.com") ->
+                                kotlinx.coroutines.runBlocking {
+                                    FastLiveAndVideoExtractors.extractVimeoFast(embedUrl, cookieHeader)
+                                }
+                            embedLower.contains("dailymotion.com") ->
+                                kotlinx.coroutines.runBlocking {
+                                    FastLiveAndVideoExtractors.extractDailymotionFast(embedUrl, cookieHeader)
+                                }
+                            embedLower.contains("rumble.com") ->
+                                kotlinx.coroutines.runBlocking {
+                                    FastLiveAndVideoExtractors.extractRumbleFast(embedUrl, cookieHeader)
+                                }
+                            embedLower.contains("kick.com") ->
+                                kotlinx.coroutines.runBlocking {
+                                    FastLiveAndVideoExtractors.extractKickFast(embedUrl, cookieHeader)
+                                }
+                            else -> null
+                        }
+                    if (embeddedResult != null) return@runCatching embeddedResult
+                }
+
                 parseGenericWebMediaHtml(
                     finalUrl = finalUrl,
                     html = html,
@@ -3675,34 +3868,70 @@ object FastMediaExtractor {
         if (isAudioOnly) {
             val cleanDesiredExt = desiredAudioExt.lowercase(Locale.US)
             val directAudio =
-                formats.firstOrNull { fmt ->
-                    val u = fmt.url
-                    !u.isNullOrBlank() &&
-                        u.startsWith("http") &&
-                        !fmt.isHlsStream() &&
-                        fmt.isAudioOnly() &&
-                        fmt.ext.equals(cleanDesiredExt, ignoreCase = true)
-                } ?: return null
+                formats
+                    .filter { fmt ->
+                        val u = fmt.url
+                        !u.isNullOrBlank() &&
+                            u.startsWith("http") &&
+                            !fmt.isHlsStream() &&
+                            fmt.isAudioOnly() &&
+                            fmt.ext.equals(cleanDesiredExt, ignoreCase = true)
+                    }
+                    .maxByOrNull { it.abr ?: it.tbr ?: 0.0 }
 
+            if (directAudio != null) {
+                val effectiveUa =
+                    userAgentOverride.ifBlank { directAudio.httpHeaders?.get("User-Agent").orEmpty() }
+                val effectiveReferer =
+                    refererOverride.ifBlank { directAudio.httpHeaders?.get("Referer").orEmpty() }.ifBlank { sourceUrl }
+                return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
+                    mediaUrl = directAudio.url!!,
+                    title = resolvedTitle,
+                    author = author,
+                    extractorKey = info.extractorKey,
+                    thumbnailUrl = resolvedThumbnail,
+                    fileExtension = cleanDesiredExt,
+                    isImageOrGif = false,
+                    convertMp4ToGif = false,
+                    refererUrl = effectiveReferer,
+                    cookieHeader = cookieOverride,
+                    userAgent = effectiveUa,
+                    durationSeconds = durationSec,
+                )
+            }
+
+            // Native HLS audio fallback (e.g. Mixcloud / Twitch audio-only HLS) -> FFmpeg native remux
+            val hlsAudio =
+                formats
+                    .filter { fmt ->
+                        val u = fmt.url
+                        !u.isNullOrBlank() &&
+                            u.startsWith("http") &&
+                            fmt.isHlsStream() &&
+                            fmt.isAudioOnly()
+                    }
+                    .maxByOrNull { it.abr ?: it.tbr ?: 0.0 } ?: return null
             val effectiveUa =
-                userAgentOverride.ifBlank { directAudio.httpHeaders?.get("User-Agent").orEmpty() }
+                userAgentOverride.ifBlank { hlsAudio.httpHeaders?.get("User-Agent").orEmpty() }
+            val effectiveReferer =
+                refererOverride.ifBlank { hlsAudio.httpHeaders?.get("Referer").orEmpty() }.ifBlank { sourceUrl }
             return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
-                mediaUrl = directAudio.url!!,
+                mediaUrl = hlsAudio.url!!,
                 title = resolvedTitle,
                 author = author,
                 extractorKey = info.extractorKey,
                 thumbnailUrl = resolvedThumbnail,
-                fileExtension = cleanDesiredExt,
+                fileExtension = if (cleanDesiredExt in setOf("mp3", "m4a")) cleanDesiredExt else "m4a",
                 isImageOrGif = false,
                 convertMp4ToGif = false,
-                refererUrl = pageReferer,
+                refererUrl = effectiveReferer,
                 cookieHeader = cookieOverride,
                 userAgent = effectiveUa,
                 durationSeconds = durationSec,
             )
         }
 
-        // Video: require a progressive stream containing BOTH video + audio (never HLS or DASH video-only)
+        // Video: prefer progressive stream containing BOTH video + audio (never HLS or DASH video-only)
         val progressiveVideos =
             formats.filter { fmt ->
                 val u = fmt.url
@@ -3712,10 +3941,45 @@ object FastMediaExtractor {
                     fmt.containsVideo() &&
                     fmt.containsAudio()
             }
-        if (progressiveVideos.isEmpty()) return null
+        if (progressiveVideos.isEmpty()) {
+            // Native HLS fallback (Twitch VOD/Live, Castr Live, Kick VOD/Live, Vimeo/Dailymotion/Periscope HLS)
+            val hlsCandidates =
+                formats.filter { fmt ->
+                    val u = fmt.url
+                    !u.isNullOrBlank() &&
+                        u.startsWith("http") &&
+                        fmt.isHlsStream() &&
+                        !fmt.isAudioOnly()
+                }
+            if (hlsCandidates.isEmpty()) return null
+            val chosenHls =
+                hlsCandidates
+                    .filter { (it.height?.toInt() ?: 0) in 0..maxVideoHeight }
+                    .maxWithOrNull(compareBy({ it.height ?: 0.0 }, { it.tbr ?: 0.0 }))
+                    ?: hlsCandidates.minByOrNull { it.height?.toInt() ?: Int.MAX_VALUE }
+                    ?: return null
+            val effectiveUa =
+                userAgentOverride.ifBlank { chosenHls.httpHeaders?.get("User-Agent").orEmpty() }
+            val effectiveReferer =
+                refererOverride.ifBlank { chosenHls.httpHeaders?.get("Referer").orEmpty() }.ifBlank { sourceUrl }
+            return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
+                mediaUrl = chosenHls.url!!,
+                title = resolvedTitle,
+                author = author,
+                extractorKey = info.extractorKey,
+                thumbnailUrl = resolvedThumbnail,
+                fileExtension = "m3u8",
+                isImageOrGif = false,
+                convertMp4ToGif = false,
+                refererUrl = effectiveReferer,
+                cookieHeader = cookieOverride,
+                userAgent = effectiveUa,
+                durationSeconds = durationSec,
+            )
+        }
 
         // If higher-resolution video-only + separate audio formats exist above our best progressive stream,
-        // let yt-dlp+ffmpeg merge them so user gets requested 1080p/720p instead of capped 360p!
+        // let the caller inspect resolveAdaptiveDirectSpec or fallback to yt-dlp+ffmpeg!
         val bestProgressiveHeight = progressiveVideos.maxOfOrNull { it.height?.toInt() ?: 0 } ?: 0
         val hasAudioTrack = formats.any { it.isAudioOnly() && !it.url.isNullOrBlank() }
         val hasBetterAdaptiveForTarget =
@@ -3737,6 +4001,8 @@ object FastMediaExtractor {
         val ext = chosen.ext?.lowercase(Locale.US)?.ifBlank { "mp4" } ?: "mp4"
         val effectiveUa =
             userAgentOverride.ifBlank { chosen.httpHeaders?.get("User-Agent").orEmpty() }
+        val effectiveReferer =
+            refererOverride.ifBlank { chosen.httpHeaders?.get("Referer").orEmpty() }.ifBlank { pageReferer }
         return com.bettertube.app.download.Task.TypeInfo.DirectMedia(
             mediaUrl = chosen.url!!,
             title = resolvedTitle,
@@ -3746,9 +4012,154 @@ object FastMediaExtractor {
             fileExtension = ext,
             isImageOrGif = false,
             convertMp4ToGif = false,
-            refererUrl = pageReferer,
+            refererUrl = effectiveReferer,
             cookieHeader = cookieOverride,
             userAgent = effectiveUa,
+            durationSeconds = durationSec,
+        )
+    }
+
+    data class AdaptiveDirectMediaSpec(
+        val videoUrl: String,
+        val videoExt: String,
+        val videoUserAgent: String,
+        val audioUrl: String,
+        val audioExt: String,
+        val audioUserAgent: String,
+        val outputExt: String,
+        val qualityTag: String,
+        val title: String,
+        val author: String,
+        val extractorKey: String,
+        val thumbnailUrl: String,
+        val refererUrl: String,
+        val cookieHeader: String,
+        val durationSeconds: Int,
+    )
+
+    fun resolveAdaptiveDirectSpec(
+        info: VideoInfo,
+        maxVideoHeight: Int = 1080,
+        preferCompatibility: Boolean = true,
+        mergeToMkv: Boolean = false,
+        hasSubtitles: Boolean = false,
+        hasClips: Boolean = false,
+        splitByChapter: Boolean = false,
+        customTitle: String = "",
+        refererOverride: String = "",
+        cookieOverride: String = "",
+        userAgentOverride: String = "",
+    ): AdaptiveDirectMediaSpec? {
+        if (hasSubtitles || hasClips || splitByChapter) return null
+        val sourceUrl = info.webpageUrl ?: info.originalUrl.orEmpty()
+        if (sourceUrl.contains("music.youtube.com", ignoreCase = true)) return null
+        val formats = info.formats.orEmpty()
+        if (formats.isEmpty()) return null
+
+        val videoCandidates =
+            formats.filter { fmt ->
+                val u = fmt.url
+                !u.isNullOrBlank() &&
+                    u.startsWith("http") &&
+                    !fmt.isHlsStream() &&
+                    fmt.isVideoOnly() &&
+                    fmt.containsVideo()
+            }
+        val audioCandidates =
+            formats.filter { fmt ->
+                val u = fmt.url
+                !u.isNullOrBlank() &&
+                    u.startsWith("http") &&
+                    !fmt.isHlsStream() &&
+                    fmt.isAudioOnly()
+            }
+        if (videoCandidates.isEmpty() || audioCandidates.isEmpty()) return null
+
+        val matchingHeightVideos =
+            videoCandidates.filter { (it.height?.toInt() ?: 0) in 1..maxVideoHeight }.ifEmpty {
+                listOfNotNull(videoCandidates.minByOrNull { it.height?.toInt() ?: Int.MAX_VALUE })
+            }
+
+        val chosenVideo =
+            matchingHeightVideos.maxWithOrNull(
+                compareBy<Format>(
+                    { it.height?.toInt() ?: 0 },
+                    {
+                        val vcodec = it.vcodec.orEmpty().lowercase(Locale.US)
+                        val isMp4 = it.ext.equals("mp4", ignoreCase = true)
+                        if (preferCompatibility) {
+                            when {
+                                isMp4 && vcodec.startsWith("avc") -> 4
+                                isMp4 -> 3
+                                vcodec.startsWith("vp9") -> 2
+                                else -> 1
+                            }
+                        } else {
+                            when {
+                                vcodec.startsWith("av01") -> 4
+                                vcodec.startsWith("vp9") -> 3
+                                isMp4 -> 2
+                                else -> 1
+                            }
+                        }
+                    },
+                    { it.fps ?: 0.0 },
+                    { it.vbr ?: it.tbr ?: 0.0 },
+                )
+            ) ?: return null
+
+        val vExt = chosenVideo.ext?.lowercase(Locale.US)?.ifBlank { "mp4" } ?: "mp4"
+        val chosenAudio =
+            if (!mergeToMkv && vExt == "mp4") {
+                audioCandidates
+                    .filter { it.ext.equals("m4a", ignoreCase = true) }
+                    .maxByOrNull { it.abr ?: it.tbr ?: 0.0 }
+                    ?: audioCandidates.maxByOrNull { it.abr ?: it.tbr ?: 0.0 }
+            } else {
+                audioCandidates.maxByOrNull { it.abr ?: it.tbr ?: 0.0 }
+            } ?: return null
+
+        val aExt = chosenAudio.ext?.lowercase(Locale.US)?.ifBlank { "m4a" } ?: "m4a"
+        val outExt =
+            when {
+                mergeToMkv -> "mkv"
+                vExt == "mp4" && aExt == "m4a" -> "mp4"
+                else -> "mkv"
+            }
+        val rawHeight = chosenVideo.height?.toInt() ?: 0
+        val qualityTag =
+            when {
+                rawHeight >= 2160 -> "4K"
+                rawHeight >= 1440 -> "2K"
+                rawHeight > 0 -> "${rawHeight}P"
+                else -> outExt.uppercase(Locale.US)
+            }
+
+        val resolvedTitle =
+            DownloadUtil.sanitizeDownloadTitle(
+                rawTitle = customTitle.ifBlank { info.title },
+                extractor = info.extractorKey,
+                id = info.id,
+            )
+        val author = info.uploader ?: info.channel ?: info.extractorKey
+        val durationSec = kotlin.math.round(info.duration ?: 0.0).toInt().coerceAtLeast(0)
+        val pageReferer = refererOverride.ifBlank { sourceUrl }
+
+        return AdaptiveDirectMediaSpec(
+            videoUrl = chosenVideo.url!!,
+            videoExt = vExt,
+            videoUserAgent = userAgentOverride.ifBlank { chosenVideo.httpHeaders?.get("User-Agent").orEmpty() },
+            audioUrl = chosenAudio.url!!,
+            audioExt = aExt,
+            audioUserAgent = userAgentOverride.ifBlank { chosenAudio.httpHeaders?.get("User-Agent").orEmpty() },
+            outputExt = outExt,
+            qualityTag = qualityTag,
+            title = resolvedTitle,
+            author = author,
+            extractorKey = info.extractorKey,
+            thumbnailUrl = info.resolveBestThumbnailUrl(),
+            refererUrl = pageReferer,
+            cookieHeader = cookieOverride,
             durationSeconds = durationSec,
         )
     }

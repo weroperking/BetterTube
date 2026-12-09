@@ -15,9 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import okhttp3.Request
 import org.json.JSONArray
 
+@Serializable
 data class FeedVideoItem(
     val id: String,
     val title: String,
@@ -29,6 +31,7 @@ data class FeedVideoItem(
     val viewCount: Long?,
 )
 
+@Serializable
 data class FeedMusicItem(
     val id: String,
     val title: String,
@@ -39,6 +42,7 @@ data class FeedMusicItem(
     val durationText: String,
 )
 
+@Serializable
 data class LibraryPlaylistCollage(
     val id: String,
     val title: String,
@@ -46,24 +50,28 @@ data class LibraryPlaylistCollage(
     val thumbnailUrls: List<String>,
 )
 
+@Serializable
 data class MusicFeedContent(
     val songMixes: List<FeedMusicItem>,
     val libraryPlaylists: List<LibraryPlaylistCollage> = emptyList(),
     val trendingSongs: List<FeedMusicItem> = emptyList(),
 )
 
+@Serializable
 data class SubscribedChannel(
     val id: String,
     val name: String,
     val avatarUrl: String?,
 )
 
+@Serializable
 data class SubscriptionFeedContent(
     val channels: List<SubscribedChannel>,
     val videos: List<FeedVideoItem>,
     val requiresSignIn: Boolean,
 )
 
+@Serializable
 data class FeedPlaylistItem(
     val id: String,
     val title: String,
@@ -74,6 +82,8 @@ data class FeedPlaylistItem(
 
 interface FeedRepository {
     suspend fun searchVideos(query: String): Result<List<FeedVideoItem>>
+
+    suspend fun searchSuggestions(query: String): Result<List<String>> = Result.success(emptyList())
 
     suspend fun youtubeFeed(): Result<List<FeedVideoItem>>
 
@@ -106,9 +116,11 @@ class YtDlpFeedRepository : FeedRepository {
                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                         )
                         .build()
-                val response = FastMediaExtractor.httpClient.newCall(request).execute()
-                if (!response.isSuccessful) return@runCatching emptyList()
-                val body = response.body?.string().orEmpty()
+                val body =
+                    FastMediaExtractor.httpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@runCatching emptyList()
+                        response.body?.string().orEmpty()
+                    }
                 val jsonArray = JSONArray(body)
                 if (jsonArray.length() < 2) return@runCatching emptyList()
                 val suggestions = jsonArray.getJSONArray(1)
@@ -119,22 +131,48 @@ class YtDlpFeedRepository : FeedRepository {
                         list.add(text)
                     }
                 }
-                list.take(8)
+                val trimmed = list.take(8)
+                FeedCacheStore.putHotSearches(trimmed)
+                trimmed
             }
+        }
+
+    override suspend fun searchSuggestions(query: String): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching { FastInnerTubeFeedEngine.searchSuggestions(query) }
         }
 
     override suspend fun searchVideos(query: String): Result<List<FeedVideoItem>> =
         withContext(Dispatchers.IO) {
+            val fast = FastInnerTubeFeedEngine.searchVideos(query = query, limit = 20)
+            if (fast != null && fast.isNotEmpty()) {
+                FeedCacheStore.putSearchResults(query, fast)
+                return@withContext Result.success(fast)
+            }
             App.awaitYtDlpReady()
             DownloadUtil.searchYtDlp(query = query, limit = 20).map { entries ->
-                entries.mapNotNull { it.toFeedVideoItem() }
+                entries.mapNotNull { it.toFeedVideoItem() }.also {
+                    if (it.isNotEmpty()) FeedCacheStore.putSearchResults(query, it)
+                }
             }
         }
 
     override suspend fun youtubeFeed(): Result<List<FeedVideoItem>> =
         withContext(Dispatchers.IO) {
+            val signedIn = isSignedInWithCookies()
+            val scopeKey =
+                FeedCacheStore.authScopeKey(
+                    signedIn,
+                    AccountAuthManager.accountState.value.restrictedModeEnabled,
+                )
+            val fast = FastInnerTubeFeedEngine.youtubeFeed(signedIn = signedIn, limit = 25)
+            if (!fast.isNullOrEmpty()) {
+                FeedCacheStore.put("yt_feed_$scopeKey", fast)
+                return@withContext Result.success(fast)
+            }
+
             App.awaitYtDlpReady()
-            if (isSignedInWithCookies()) {
+            if (signedIn) {
                 val homeItems =
                     DownloadUtil.fetchFlatPlaylistFeed(
                             feedUrl = "https://www.youtube.com/",
@@ -146,6 +184,7 @@ class YtDlpFeedRepository : FeedRepository {
                         .orEmpty()
                         .mapNotNull { it.toFeedVideoItem() }
                 if (homeItems.isNotEmpty()) {
+                    FeedCacheStore.put("yt_feed_$scopeKey", homeItems)
                     return@withContext Result.success(homeItems)
                 }
                 val subItems =
@@ -159,6 +198,7 @@ class YtDlpFeedRepository : FeedRepository {
                         .orEmpty()
                         .mapNotNull { it.toFeedVideoItem() }
                 if (subItems.isNotEmpty()) {
+                    FeedCacheStore.put("yt_feed_$scopeKey", subItems)
                     return@withContext Result.success(subItems)
                 }
             }
@@ -166,16 +206,35 @@ class YtDlpFeedRepository : FeedRepository {
                 query = "popular trending videos",
                 limit = 20,
                 taskKey = "feed_youtube",
-            ).map { entries -> entries.mapNotNull { it.toFeedVideoItem() } }
+            ).map { entries ->
+                entries.mapNotNull { it.toFeedVideoItem() }.also {
+                    if (it.isNotEmpty()) FeedCacheStore.put("yt_feed_$scopeKey", it)
+                }
+            }
         }
 
     override suspend fun musicFeed(): Result<MusicFeedContent> =
         withContext(Dispatchers.IO) {
-            App.awaitYtDlpReady()
-            if (isSignedInWithCookies()) {
-                return@withContext loadPersonalizedMusicFeed()
+            val signedIn = isSignedInWithCookies()
+            val scopeKey =
+                FeedCacheStore.authScopeKey(
+                    signedIn,
+                    AccountAuthManager.accountState.value.restrictedModeEnabled,
+                )
+            val fast = FastInnerTubeFeedEngine.musicFeed(signedIn = signedIn)
+            if (fast != null) {
+                FeedCacheStore.put("music_feed_$scopeKey", fast)
+                return@withContext Result.success(fast)
             }
-            loadPublicMusicFeed()
+            App.awaitYtDlpReady()
+            val result =
+                if (signedIn) {
+                    loadPersonalizedMusicFeed()
+                } else {
+                    loadPublicMusicFeed()
+                }
+            result.onSuccess { FeedCacheStore.put("music_feed_$scopeKey", it) }
+            result
         }
 
     private suspend fun loadPersonalizedMusicFeed(): Result<MusicFeedContent> = coroutineScope {
@@ -358,6 +417,17 @@ class YtDlpFeedRepository : FeedRepository {
                 )
             }
 
+            val scopeKey =
+                FeedCacheStore.authScopeKey(
+                    true,
+                    AccountAuthManager.accountState.value.restrictedModeEnabled,
+                )
+            val fast = FastInnerTubeFeedEngine.subscriptions()
+            if (fast != null) {
+                FeedCacheStore.put("sub_feed_$scopeKey", fast)
+                return@withContext Result.success(fast)
+            }
+
             App.awaitYtDlpReady()
             coroutineScope {
                 val feedDeferred = async {
@@ -395,13 +465,14 @@ class YtDlpFeedRepository : FeedRepository {
                             } else {
                                 deriveChannelsFromEntries(entries)
                             }
-                        Result.success(
+                        val content =
                             SubscriptionFeedContent(
                                 channels = channels,
                                 videos = videos,
                                 requiresSignIn = false,
                             )
-                        )
+                        FeedCacheStore.put("sub_feed_$scopeKey", content)
+                        Result.success(content)
                     },
                     onFailure = { throwable -> Result.failure(throwable) },
                 )
@@ -409,16 +480,50 @@ class YtDlpFeedRepository : FeedRepository {
         }
 
     override suspend fun youtubeHistory(): Result<List<FeedVideoItem>> =
-        fetchSignedInVideoList(
-            feedUrl = "https://www.youtube.com/feed/history",
-            taskKey = "yt_library_history",
-        )
+        withContext(Dispatchers.IO) {
+            if (!isSignedInWithCookies()) {
+                return@withContext Result.failure(
+                    IllegalStateException(App.context.getString(R.string.account_not_signed_in))
+                )
+            }
+            val scopeKey =
+                FeedCacheStore.authScopeKey(
+                    true,
+                    AccountAuthManager.accountState.value.restrictedModeEnabled,
+                )
+            val fast = FastInnerTubeFeedEngine.youtubeHistory(limit = 40)
+            if (!fast.isNullOrEmpty()) {
+                FeedCacheStore.put("yt_hist_$scopeKey", fast)
+                return@withContext Result.success(fast)
+            }
+            fetchSignedInVideoList(
+                feedUrl = "https://www.youtube.com/feed/history",
+                taskKey = "yt_library_history",
+            ).onSuccess { if (it.isNotEmpty()) FeedCacheStore.put("yt_hist_$scopeKey", it) }
+        }
 
     override suspend fun youtubeWatchLater(): Result<List<FeedVideoItem>> =
-        fetchSignedInVideoList(
-            feedUrl = "https://www.youtube.com/playlist?list=WL",
-            taskKey = "yt_library_watch_later",
-        )
+        withContext(Dispatchers.IO) {
+            if (!isSignedInWithCookies()) {
+                return@withContext Result.failure(
+                    IllegalStateException(App.context.getString(R.string.account_not_signed_in))
+                )
+            }
+            val scopeKey =
+                FeedCacheStore.authScopeKey(
+                    true,
+                    AccountAuthManager.accountState.value.restrictedModeEnabled,
+                )
+            val fast = FastInnerTubeFeedEngine.youtubeWatchLater(limit = 40)
+            if (!fast.isNullOrEmpty()) {
+                FeedCacheStore.put("yt_wl_$scopeKey", fast)
+                return@withContext Result.success(fast)
+            }
+            fetchSignedInVideoList(
+                feedUrl = "https://www.youtube.com/playlist?list=WL",
+                taskKey = "yt_library_watch_later",
+            ).onSuccess { if (it.isNotEmpty()) FeedCacheStore.put("yt_wl_$scopeKey", it) }
+        }
 
     override suspend fun youtubePlaylists(): Result<List<FeedPlaylistItem>> =
         withContext(Dispatchers.IO) {
@@ -427,13 +532,27 @@ class YtDlpFeedRepository : FeedRepository {
                     IllegalStateException(App.context.getString(R.string.account_not_signed_in))
                 )
             }
+            val scopeKey =
+                FeedCacheStore.authScopeKey(
+                    true,
+                    AccountAuthManager.accountState.value.restrictedModeEnabled,
+                )
+            val fast = FastInnerTubeFeedEngine.youtubePlaylists(limit = 40)
+            if (!fast.isNullOrEmpty()) {
+                FeedCacheStore.put("yt_pl_$scopeKey", fast)
+                return@withContext Result.success(fast)
+            }
             App.awaitYtDlpReady()
             DownloadUtil.fetchFlatPlaylistFeed(
                     feedUrl = "https://www.youtube.com/feed/playlists",
                     limit = 40,
                     taskKey = "yt_library_playlists",
                 )
-                .map { result -> result.entries.orEmpty().mapNotNull { it.toFeedPlaylistItem() } }
+                .map { result ->
+                    result.entries.orEmpty().mapNotNull { it.toFeedPlaylistItem() }.also {
+                        if (it.isNotEmpty()) FeedCacheStore.put("yt_pl_$scopeKey", it)
+                    }
+                }
         }
 
     private suspend fun fetchSignedInVideoList(

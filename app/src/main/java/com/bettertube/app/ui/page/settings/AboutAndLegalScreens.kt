@@ -2,8 +2,10 @@ package com.bettertube.app.ui.page.settings
 
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,11 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,7 +60,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -74,6 +81,7 @@ fun AboutScreen(
     onOpenCredits: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onShareApk: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -114,51 +122,103 @@ fun AboutScreen(
             modifier =
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
-            BetterTubeBadge(modifier = Modifier.size(76.dp))
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text =
-                    stringResource(
-                        R.string.about_version_format,
-                        versionInfo.first,
-                        versionInfo.second,
-                    ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = UpdateUtil.PROJECT_REPO_URL,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.betterTubeColors.link,
-                textDecoration = TextDecoration.Underline,
-                textAlign = TextAlign.Center,
-                modifier =
-                    Modifier.clip(RoundedCornerShape(6.dp))
-                        .clickable(role = Role.Button) {
-                            uriHandler.openUri(UpdateUtil.PROJECT_REPO_URL)
+            // Hero Brand Card
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BetterTubeBadge(modifier = Modifier.size(72.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
+                    ) {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.about_version_format,
+                                    versionInfo.first,
+                                    versionInfo.second,
+                                ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.betterTubeColors.accent,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.about_tagline),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = { uriHandler.openUri(UpdateUtil.PROJECT_REPO_URL) },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("about_project_link"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Code,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.about_github_repo),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("about_project_link"),
-            )
+                        Button(
+                            onClick = onShareApk,
+                            shape = RoundedCornerShape(50),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.betterTubeColors.accent,
+                                    contentColor = MaterialTheme.betterTubeColors.onAccent,
+                                ),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("about_share_apk_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.about_share_apk),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
 
-            Spacer(modifier = Modifier.height(28.dp))
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.betterTubeColors.divider,
-            )
-
-            // Check for updates row
+            // App Updates Card
+            val isUpdateAvailable = updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable
+            val isCheckingUpdates = updateCheckResult is UpdateUtil.UpdateCheckResult.Checking
             val updateStatusLabel =
                 when (updateCheckResult) {
                     UpdateUtil.UpdateCheckResult.Idle,
@@ -177,115 +237,268 @@ fun AboutScreen(
                         stringResource(R.string.about_update_check_failed)
                 }
 
-            Row(
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border =
+                    BorderStroke(
+                        width = 1.dp,
+                        color =
+                            if (isUpdateAvailable) MaterialTheme.betterTubeColors.accent.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 modifier =
                     Modifier.fillMaxWidth()
-                        .heightIn(min = 64.dp)
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable(role = Role.Button) {
-                            if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
+                            if (isUpdateAvailable) {
                                 showUpdateDialog = true
                             } else {
                                 onCheckForUpdates()
                             }
                         }
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
                         .testTag("about_check_updates_row"),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.about_check_for_updates),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = updateStatusLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color =
-                            if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
-                                MaterialTheme.betterTubeColors.accent
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color =
+                                if (isUpdateAvailable) {
+                                    MaterialTheme.betterTubeColors.accent.copy(alpha = 0.18f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            modifier = Modifier.size(42.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isCheckingUpdates) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.betterTubeColors.accent,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.NewReleases,
+                                        contentDescription = null,
+                                        tint =
+                                            if (isUpdateAvailable) MaterialTheme.betterTubeColors.accent
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = stringResource(R.string.about_check_for_updates),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = updateStatusLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color =
+                                    when (updateCheckResult) {
+                                        is UpdateUtil.UpdateCheckResult.UpdateAvailable ->
+                                            MaterialTheme.betterTubeColors.accent
+                                        is UpdateUtil.UpdateCheckResult.UpToDate ->
+                                            MaterialTheme.betterTubeColors.successGreen
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (isUpdateAvailable) showUpdateDialog = true
+                                else onCheckForUpdates()
                             },
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            enabled = !isCheckingUpdates,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text =
+                                    stringResource(
+                                        if (isUpdateAvailable) R.string.about_update_install_now
+                                        else R.string.about_update_check_now
+                                    ),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+
+                    if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
+                        val notes = updateCheckResult.release.body?.trim()
+                        if (!notes.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = notes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(10.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-                if (updateCheckResult is UpdateUtil.UpdateCheckResult.Checking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.betterTubeColors.accent,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.cd_chevron_right),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
             }
 
-            // yt-dlp version + Update yt-dlp action
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .testTag("about_ytdlp_row"),
-                verticalAlignment = Alignment.CenterVertically,
+            // Download & Extraction Engines Card
+            Text(
+                text = stringResource(R.string.about_engine_section_title),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.about_ytdlp_version),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Primary: Native Kotlin Engine
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("about_native_engine_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Bolt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.betterTubeColors.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.about_native_engine_title),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.about_native_engine_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.betterTubeColors.divider,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = ytDlpVersion.ifBlank { stringResource(R.string.unknown) },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onUpdateYtDlp,
-                    enabled = !isUpdatingYtDlp,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("about_update_ytdlp_button"),
-                ) {
-                    if (isUpdatingYtDlp) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.betterTubeColors.accent,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.about_updating_ytdlp),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.SystemUpdateAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.about_update_ytdlp),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+
+                    // Fallback & Reference: yt-dlp
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = 68.dp)
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("about_ytdlp_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Terminal,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = stringResource(R.string.about_ytdlp_version),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.about_ytdlp_subtitle,
+                                        ytDlpVersion.ifBlank { stringResource(R.string.unknown) },
+                                    ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onUpdateYtDlp,
+                            enabled = !isUpdatingYtDlp,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("about_update_ytdlp_button"),
+                        ) {
+                            if (isUpdatingYtDlp) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.betterTubeColors.accent,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.about_updating_ytdlp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (ytDlpVersion.isBlank()) Icons.Outlined.SystemUpdateAlt else Icons.Outlined.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.about_update_ytdlp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -465,7 +678,6 @@ private data class CreditEntry(
 
 private val creditEntries =
     listOf(
-        CreditEntry("Seal", R.string.credits_seal_desc, "https://github.com/JunkFood02/Seal"),
         CreditEntry("yt-dlp", R.string.credits_ytdlp_desc, "https://github.com/yt-dlp/yt-dlp"),
         CreditEntry(
             "youtubedl-android",
@@ -480,7 +692,17 @@ private val creditEntries =
             "https://developer.android.com/compose",
         ),
         CreditEntry(
-            "OkHttp, Coil, Koin, MMKV",
+            "AndroidX Media3 (ExoPlayer)",
+            R.string.credits_media3_desc,
+            "https://developer.android.com/media/media3",
+        ),
+        CreditEntry(
+            "Kotlin, Coroutines & Serialization",
+            R.string.credits_kotlin_desc,
+            "https://kotlinlang.org",
+        ),
+        CreditEntry(
+            "OkHttp, Coil, Koin & MMKV",
             R.string.credits_networking_desc,
             "https://square.github.io/okhttp",
         ),

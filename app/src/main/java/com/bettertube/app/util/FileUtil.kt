@@ -39,16 +39,51 @@ object FileUtil {
         }
     }
 
-    inline fun openFile(path: String, onFailureCallback: (Throwable) -> Unit) =
+    inline fun openFile(
+        path: String,
+        hintTitle: String? = null,
+        hintQualityTag: String? = null,
+        onFailureCallback: (Throwable) -> Unit,
+    ) =
         path
             .runCatching {
-                createIntentForOpeningFile(this)?.run { context.startActivity(this) }
-                    ?: throw Exception()
+                createIntentForOpeningFile(this, hintTitle, hintQualityTag)?.run {
+                    context.startActivity(this)
+                } ?: throw Exception()
             }
             .onFailure { onFailureCallback(it) }
 
-    private fun createIntentForFile(path: String?): Intent? {
+    private fun createIntentForFile(
+        path: String?,
+        hintTitle: String? = null,
+        hintQualityTag: String? = null,
+    ): Intent? {
         if (path == null) return null
+
+        val plainFile = File(path)
+        if (
+            !path.startsWith("content://") &&
+                plainFile.isFile &&
+                (VaultCryptoEngine.isEncryptedVaultPath(path) ||
+                    VaultCryptoEngine.isBtSecFile(plainFile))
+        ) {
+            val tempFile = decryptVaultFileToShareCache(plainFile, hintTitle, hintQualityTag)
+                ?: return null
+            val uri =
+                runCatching {
+                        FileProvider.getUriForFile(context, context.getFileProvider(), tempFile)
+                    }
+                    .getOrNull() ?: return null
+            val mimeType =
+                context.contentResolver.getType(uri)
+                    ?: MimeTypeMap.getSingleton()
+                        .getMimeTypeFromExtension(tempFile.extension.lowercase())
+                    ?: "*/*"
+            return Intent().apply {
+                flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                setDataAndType(uri, mimeType)
+            }
+        }
 
         val uri =
             path
@@ -58,11 +93,11 @@ object FileUtil {
                         val docExists = DocumentFile.fromSingleUri(context, parsed)?.exists() == true
                         val hasType = context.contentResolver.getType(parsed) != null
                         if (docExists || hasType) parsed else null
-                    } else if (File(path).exists()) {
+                    } else if (plainFile.exists()) {
                         FileProvider.getUriForFile(
                             context,
                             context.getFileProvider(),
-                            File(path),
+                            plainFile,
                         )
                     } else {
                         null
@@ -73,7 +108,7 @@ object FileUtil {
         val mimeType =
             context.contentResolver.getType(uri)
                 ?: MimeTypeMap.getSingleton()
-                    .getMimeTypeFromExtension(File(path).extension.lowercase())
+                    .getMimeTypeFromExtension(plainFile.extension.lowercase())
                 ?: "*/*"
 
         return Intent().apply {
@@ -82,22 +117,101 @@ object FileUtil {
         }
     }
 
-    fun createIntentForOpeningFile(path: String?): Intent? =
-        createIntentForFile(path)?.let {
+    fun createIntentForOpeningFile(
+        path: String?,
+        hintTitle: String? = null,
+        hintQualityTag: String? = null,
+    ): Intent? =
+        createIntentForFile(path, hintTitle, hintQualityTag)?.let {
             it.apply {
                 action = (Intent.ACTION_VIEW)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
 
-    fun createIntentForSharingFile(path: String?): Intent? =
-        createIntentForFile(path)?.apply {
+    fun createIntentForSharingFile(
+        path: String?,
+        hintTitle: String? = null,
+        hintQualityTag: String? = null,
+    ): Intent? =
+        createIntentForFile(path, hintTitle, hintQualityTag)?.apply {
             action = Intent.ACTION_SEND
             putExtra(Intent.EXTRA_STREAM, data)
             val mimeType = data?.let { context.contentResolver.getType(it) } ?: "media/*"
             setDataAndType(this.data, mimeType)
             clipData = ClipData(null, arrayOf(mimeType), ClipData.Item(data))
         }
+
+    private fun decryptVaultFileToShareCache(
+        secFile: File,
+        hintTitle: String?,
+        hintQualityTag: String?,
+    ): File? {
+        val key =
+            VaultCryptoEngine.getActiveKeyIfUnlocked()
+                ?: run {
+                    if (VaultCryptoEngine.unlockIfNoLockRequired(context)) {
+                        VaultCryptoEngine.getActiveKeyIfUnlocked()
+                    } else {
+                        null
+                    }
+                }
+                ?: return null
+
+        val shareDir = File(context.cacheDir, "vault_share").apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - 30L * 60_000L
+        shareDir.listFiles()?.forEach { old ->
+            if (old.isFile && old.lastModified() < cutoff) runCatching { old.delete() }
+        }
+
+        val firstChunk =
+            runCatching {
+                    java.io.RandomAccessFile(secFile, "r").use { raf ->
+                        val header = VaultCryptoEngine.readHeaderFromRaf(raf)
+                        if (header.plaintextSize <= 0L) ByteArray(0)
+                        else VaultCryptoEngine.decryptChunk(raf, header, 0L, key)
+                    }
+                }
+                .getOrNull() ?: return null
+
+        val ext = inferExtensionFromHeaderAndHint(firstChunk, hintQualityTag)
+        val safeStem =
+            (hintTitle ?: secFile.nameWithoutExtension)
+                .trim()
+                .replace(Regex("""[/\\:*?"<>|]"""), "_")
+                .ifBlank { "vault_media" }
+                .take(80)
+        val outFile = File(shareDir, "$safeStem.$ext")
+        return runCatching {
+                outFile.outputStream().use { out ->
+                    VaultCryptoEngine.decryptFileToStream(secFile, out, key)
+                }
+                outFile
+            }
+            .getOrNull()
+    }
+
+    internal fun inferExtensionFromHeaderAndHint(prefix: ByteArray, hintQualityTag: String?): String {
+        val hintLower = hintQualityTag?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+        if (hintLower in setOf("mp3", "m4a", "opus", "aac", "flac", "wav", "ogg", "mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif")) {
+            return hintLower
+        }
+        if (prefix.size >= 3 && prefix[0] == 0xFF.toByte() && prefix[1] == 0xD8.toByte() && prefix[2] == 0xFF.toByte()) return "jpg"
+        if (prefix.size >= 4 && prefix[0] == 0x89.toByte() && prefix[1] == 0x50.toByte() && prefix[2] == 0x4E.toByte() && prefix[3] == 0x47.toByte()) return "png"
+        if (prefix.size >= 4 && prefix[0] == 'G'.code.toByte() && prefix[1] == 'I'.code.toByte() && prefix[2] == 'F'.code.toByte()) return "gif"
+        if (prefix.size >= 12 && prefix[0] == 'R'.code.toByte() && prefix[1] == 'I'.code.toByte() && prefix[8] == 'W'.code.toByte() && prefix[9] == 'E'.code.toByte()) return "webp"
+        if (prefix.size >= 3 && prefix[0] == 'I'.code.toByte() && prefix[1] == 'D'.code.toByte() && prefix[2] == '3'.code.toByte()) return "mp3"
+        if (prefix.size >= 2 && prefix[0] == 0xFF.toByte() && (prefix[1].toInt() and 0xE0) == 0xE0) return "mp3"
+        if (prefix.size >= 4 && prefix[0] == 'O'.code.toByte() && prefix[1] == 'g'.code.toByte() && prefix[2] == 'g'.code.toByte() && prefix[3] == 'S'.code.toByte()) return "ogg"
+        if (prefix.size >= 4 && prefix[0] == 'f'.code.toByte() && prefix[1] == 'L'.code.toByte() && prefix[2] == 'a'.code.toByte() && prefix[3] == 'C'.code.toByte()) return "flac"
+        if (prefix.size >= 4 && prefix[0] == 0x1A.toByte() && prefix[1] == 0x45.toByte() && prefix[2] == 0xDF.toByte() && prefix[3] == 0xA3.toByte()) return "webm"
+        if (prefix.size >= 12 && prefix[4] == 'f'.code.toByte() && prefix[5] == 't'.code.toByte() && prefix[6] == 'y'.code.toByte() && prefix[7] == 'p'.code.toByte()) {
+            val brand = String(prefix, 8, 4, Charsets.US_ASCII)
+            if (brand.startsWith("M4A")) return "m4a"
+            return "mp4"
+        }
+        return "mp4"
+    }
 
     fun Context.getFileProvider() = "$packageName.provider"
 

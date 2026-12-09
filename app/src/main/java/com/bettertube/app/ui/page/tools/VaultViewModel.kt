@@ -1,6 +1,7 @@
 package com.bettertube.app.ui.page.tools
 
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,9 +12,13 @@ import com.bettertube.app.util.LocalMediaMetadata
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.MediaLibraryActions.mediaCategory
+import com.bettertube.app.util.VaultCryptoEngine
 import com.bettertube.app.util.VaultSecurityState
 import com.bettertube.app.util.VaultSecurityUtil
+import com.bettertube.app.util.WrongVaultPinException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +29,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 enum class VaultStage {
     OnboardingIntro,
@@ -91,6 +98,18 @@ class VaultViewModel(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
+    private val _pendingDeleteRequests = MutableSharedFlow<IntentSender>(extraBufferCapacity = 4)
+    val pendingDeleteRequests = _pendingDeleteRequests.asSharedFlow()
+
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
+
+    private val _pendingRestoreUri = MutableStateFlow<Uri?>(null)
+    val pendingRestoreUri: StateFlow<Uri?> = _pendingRestoreUri.asStateFlow()
+
+    private val _restorePinError = MutableStateFlow<String?>(null)
+    val restorePinError: StateFlow<String?> = _restorePinError.asStateFlow()
+
     val allVaultItems: StateFlow<List<VaultMediaItem>> =
         combine(DatabaseUtil.getVaultItemsFlow(), metadataCache) { items, metaMap ->
                 enqueueMissingMetadata(items)
@@ -151,6 +170,10 @@ class VaultViewModel(
         _biometricAutoPromptConsumed.value = false
         if (initialCategory != null) {
             _activeCategory.value = initialCategory
+        }
+        if (!VaultSecurityUtil.isLockRequired() && !VaultSecurityUtil.isFirstOpen()) {
+            VaultCryptoEngine.unlockIfNoLockRequired(appContext)
+            viewModelScope.launch { MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext) }
         }
         _stage.value = initialStage()
     }
@@ -258,6 +281,9 @@ class VaultViewModel(
                 if (VaultSecurityUtil.verifyPin(pin)) {
                     _enteredPin.value = ""
                     _pinError.value = null
+                    viewModelScope.launch {
+                        MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                    }
                     _stage.value =
                         if (VaultSecurityUtil.isOnboardingPending()) VaultStage.OnboardingEmail
                         else VaultStage.Unlocked
@@ -296,8 +322,12 @@ class VaultViewModel(
     }
 
     fun onBiometricSucceeded() {
+        VaultSecurityUtil.onBiometricUnlocked()
         _enteredPin.value = ""
         _pinError.value = null
+        viewModelScope.launch {
+            MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+        }
         _stage.value =
             if (VaultSecurityUtil.isOnboardingPending()) VaultStage.OnboardingEmail
             else VaultStage.Unlocked
@@ -317,6 +347,7 @@ class VaultViewModel(
         _enteredPin.value = ""
         _pinError.value = null
         _biometricAutoPromptConsumed.value = true
+        VaultCryptoEngine.lockVaultInMemory()
         if (VaultSecurityUtil.isFirstOpen()) {
             returnToSecurityAfterPin = false
             inOnboardingFlow = true
@@ -451,19 +482,76 @@ class VaultViewModel(
         _activeCategory.value = category
         viewModelScope.launch {
             _isImporting.value = true
-            val count = MediaLibraryActions.importMediaIntoVault(appContext, uris, category)
+            val outcome = MediaLibraryActions.importMediaIntoVault(appContext, uris, category)
             _isImporting.value = false
-            if (count > 0) {
+            if (outcome.importedCount > 0) {
                 _messages.tryEmit(
                     appContext.resources.getQuantityString(
                         R.plurals.vault_locked_items_count,
-                        count,
-                        count,
+                        outcome.importedCount,
+                        outcome.importedCount,
                     )
                 )
+                MediaLibraryActions.createMediaStoreDeleteIntentSender(
+                    appContext,
+                    outcome.pendingDeleteUris,
+                )?.let { sender -> _pendingDeleteRequests.tryEmit(sender) }
             } else {
                 _messages.tryEmit(appContext.getString(R.string.vault_import_failed))
             }
+        }
+    }
+
+    fun exportEncryptedBackup(destUri: Uri) {
+        if (_backupBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _backupBusy.value = true
+            VaultCryptoEngine.exportEncryptedBackup(appContext, destUri)
+                .onSuccess { count ->
+                    _messages.tryEmit(appContext.getString(R.string.vault_backup_export_done, count))
+                }
+                .onFailure {
+                    _messages.tryEmit(appContext.getString(R.string.vault_backup_export_failed))
+                }
+            _backupBusy.value = false
+        }
+    }
+
+    fun requestRestoreFromUri(uri: Uri) {
+        _restorePinError.value = null
+        _pendingRestoreUri.value = uri
+    }
+
+    fun dismissRestoreDialog() {
+        _restorePinError.value = null
+        _pendingRestoreUri.value = null
+    }
+
+    fun confirmRestoreWithPin(pin: String) {
+        val targetUri = _pendingRestoreUri.value ?: return
+        if (_backupBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _backupBusy.value = true
+            _restorePinError.value = null
+            VaultCryptoEngine.restoreEncryptedBackup(appContext, targetUri, pin)
+                .onSuccess { count ->
+                    _pendingRestoreUri.value = null
+                    inOnboardingFlow = false
+                    returnToSecurityAfterPin = false
+                    VaultSecurityUtil.refresh()
+                    MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                    _stage.value = VaultStage.Unlocked
+                    _messages.tryEmit(appContext.getString(R.string.vault_backup_restore_done, count))
+                }
+                .onFailure { err ->
+                    if (err is WrongVaultPinException) {
+                        _restorePinError.value = appContext.getString(R.string.vault_pin_incorrect)
+                    } else {
+                        _pendingRestoreUri.value = null
+                        _messages.tryEmit(appContext.getString(R.string.vault_backup_restore_failed))
+                    }
+                }
+            _backupBusy.value = false
         }
     }
 
@@ -531,10 +619,20 @@ class VaultViewModel(
         if (pending.isEmpty()) return
         pending.forEach { enrichedIds.add(it.id) }
         viewModelScope.launch(Dispatchers.IO) {
+            val semaphore = Semaphore(4)
+            val results =
+                pending
+                    .map { info ->
+                        async {
+                            semaphore.withPermit {
+                                info to MediaLibraryActions.extractLocalMediaMetadata(appContext, info)
+                            }
+                        }
+                    }
+                    .awaitAll()
             val map = LinkedHashMap<Int, LocalMediaMetadata>(pending.size)
             val updates = mutableListOf<DownloadedVideoInfo>()
-            pending.forEach { info ->
-                val meta = MediaLibraryActions.extractLocalMediaMetadata(appContext, info)
+            results.forEach { (info, meta) ->
                 map[info.id] = meta
                 if (
                     meta.fileSizeBytes != info.fileSizeBytes ||

@@ -82,19 +82,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
 import com.bettertube.app.R
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
+import com.bettertube.app.util.VaultMediaStreaming
 import java.io.File
 import kotlinx.coroutines.delay
 
@@ -233,18 +233,7 @@ private fun InternalImageViewer(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val imageLoader =
-        remember(context) {
-            ImageLoader.Builder(context)
-                .components {
-                    if (Build.VERSION.SDK_INT >= 28) {
-                        add(ImageDecoderDecoder.Factory())
-                    } else {
-                        add(GifDecoder.Factory())
-                    }
-                }
-                .build()
-        }
+    val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
 
     val model =
         remember(mediaPath) {
@@ -374,7 +363,7 @@ private fun InternalImageViewer(
             }
             IconButton(
                 onClick = {
-                    FileUtil.openFile(mediaPath) {}
+                    FileUtil.openFile(mediaPath, hintTitle = title) {}
                 },
                 modifier = Modifier.size(48.dp).testTag("image_viewer_external_button"),
             ) {
@@ -388,6 +377,7 @@ private fun InternalImageViewer(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun InternalAudioVideoPlayer(
     mediaPath: String,
@@ -401,6 +391,7 @@ private fun InternalAudioVideoPlayer(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
     var isWideView by remember { mutableStateOf(false) }
     var hasStartedPlayback by remember(mediaPath, autoPlayOnOpen) { mutableStateOf(autoPlayOnOpen) }
     var isPlaying by remember { mutableStateOf(autoPlayOnOpen) }
@@ -413,17 +404,22 @@ private fun InternalAudioVideoPlayer(
 
     val exoPlayer =
         remember(mediaPath) {
-            ExoPlayer.Builder(context).build().apply {
-                val mediaUri =
-                    if (mediaPath.startsWith("content://")) {
-                        Uri.parse(mediaPath)
-                    } else {
-                        Uri.fromFile(File(mediaPath))
-                    }
-                setMediaItem(MediaItem.fromUri(mediaUri))
-                prepare()
-                playWhenReady = autoPlayOnOpen && isCurrentPage
-            }
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(VaultMediaStreaming.createDataSourceFactory(context))
+                )
+                .build()
+                .apply {
+                    val mediaUri =
+                        if (mediaPath.startsWith("content://")) {
+                            Uri.parse(mediaPath)
+                        } else {
+                            Uri.fromFile(File(mediaPath))
+                        }
+                    setMediaItem(MediaItem.fromUri(mediaUri))
+                    prepare()
+                    playWhenReady = autoPlayOnOpen && isCurrentPage
+                }
         }
 
     LaunchedEffect(isCurrentPage, exoPlayer) {
@@ -547,6 +543,7 @@ private fun InternalAudioVideoPlayer(
             if (!hasStartedPlayback && resolvedThumbModel != null) {
                 AsyncImage(
                     model = resolvedThumbModel,
+                    imageLoader = imageLoader,
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -569,6 +566,7 @@ private fun InternalAudioVideoPlayer(
                     if (resolvedThumbModel != null) {
                         AsyncImage(
                             model = resolvedThumbModel,
+                            imageLoader = imageLoader,
                             contentDescription = title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -711,7 +709,7 @@ private fun InternalAudioVideoPlayer(
                         }
                     }
                     IconButton(
-                        onClick = { FileUtil.openFile(mediaPath) {} },
+                        onClick = { FileUtil.openFile(mediaPath, hintTitle = title) {} },
                         modifier = Modifier.size(48.dp).testTag("player_open_external_button"),
                     ) {
                         Icon(

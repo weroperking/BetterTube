@@ -62,6 +62,7 @@ object VaultSecurityUtil {
 
     fun savePin(pin: String) {
         require(pin.length == 4 && pin.all { it.isDigit() }) { "PIN must be 4 digits" }
+        VaultCryptoEngine.initializeOrRewrapWithPin(com.bettertube.app.App.context, pin)
         val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
         val hash = derivePinHash(pin, salt)
         VAULT_PIN_SALT.updateString(Base64.encodeToString(salt, Base64.NO_WRAP))
@@ -70,8 +71,31 @@ object VaultSecurityUtil {
         _state.update { it.copy(hasPin = true, passwordEnabled = true) }
     }
 
+    fun recordRestoredPinVerifier(pin: String) {
+        require(pin.length == 4 && pin.all { it.isDigit() }) { "PIN must be 4 digits" }
+        val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
+        val hash = derivePinHash(pin, salt)
+        VAULT_PIN_SALT.updateString(Base64.encodeToString(salt, Base64.NO_WRAP))
+        VAULT_PIN_HASH.updateString(Base64.encodeToString(hash, Base64.NO_WRAP))
+        VAULT_PASSWORD_ENABLED.updateBoolean(true)
+        VAULT_ONBOARDING_COMPLETED.updateBoolean(true)
+        _state.update {
+            it.copy(
+                hasPin = true,
+                passwordEnabled = true,
+                onboardingCompleted = true,
+            )
+        }
+    }
+
     fun verifyPin(pin: String): Boolean {
         if (pin.length != 4 || !pin.all { it.isDigit() }) return false
+        val appCtx = com.bettertube.app.App.context
+        if (VaultCryptoEngine.hasMasterKeyConfigured(appCtx)) {
+            val unwrapped = VaultCryptoEngine.unlockWithPin(appCtx, pin)
+            if (unwrapped) return true
+            return false
+        }
         val encodedSalt = VAULT_PIN_SALT.getString()
         val encodedHash = VAULT_PIN_HASH.getString()
         if (encodedSalt.isBlank() || encodedHash.isBlank()) return false
@@ -79,16 +103,32 @@ object VaultSecurityUtil {
         val expectedHash =
             runCatching { Base64.decode(encodedHash, Base64.NO_WRAP) }.getOrNull() ?: return false
         val actualHash = derivePinHash(pin, salt)
-        return MessageDigest.isEqual(expectedHash, actualHash)
+        val matched = MessageDigest.isEqual(expectedHash, actualHash)
+        if (matched) {
+            // Upgrade legacy PIN-only vault to full VMK key wrapping
+            VaultCryptoEngine.initializeOrRewrapWithPin(appCtx, pin)
+        }
+        return matched
     }
+
+    fun onBiometricUnlocked(): Boolean =
+        VaultCryptoEngine.unlockWithDeviceKeystore(com.bettertube.app.App.context)
 
     fun setPasswordEnabled(enabled: Boolean) {
         VAULT_PASSWORD_ENABLED.updateBoolean(enabled)
+        VaultCryptoEngine.syncKeystoreConvenienceState(
+            biometricEnabled = _state.value.biometricEnabled,
+            passwordEnabled = enabled,
+        )
         _state.update { it.copy(passwordEnabled = enabled && it.hasPin) }
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
         VAULT_BIOMETRIC_ENABLED.updateBoolean(enabled)
+        VaultCryptoEngine.syncKeystoreConvenienceState(
+            biometricEnabled = enabled,
+            passwordEnabled = _state.value.passwordEnabled,
+        )
         _state.update { it.copy(biometricEnabled = enabled) }
     }
 

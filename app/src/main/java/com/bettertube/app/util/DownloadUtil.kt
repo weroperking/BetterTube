@@ -46,17 +46,18 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
 import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.Request
 
 object DownloadUtil {
 
@@ -543,6 +544,10 @@ object DownloadUtil {
 
     private fun YoutubeDLRequest.enableAria2c(): YoutubeDLRequest =
         this.addOption("--downloader", "libaria2c.so")
+            .addOption(
+                "--downloader-args",
+                "aria2c:-x 16 -s 16 -k 1M --min-split-size=1M --file-allocation=none --max-concurrent-downloads=8 --summary-interval=1",
+            )
 
     private fun YoutubeDLRequest.addOptionsForVideoDownloads(
         downloadPreferences: DownloadPreferences
@@ -930,11 +935,11 @@ object DownloadUtil {
                     if (hlsOrTwitch) {
                         addOption("--downloader", "m3u8:native")
                         addOption("--hls-prefer-native")
-                        addOption("--concurrent-fragments", maxOf(concurrentFragments, 4))
+                        addOption("--concurrent-fragments", maxOf(concurrentFragments, 12))
                     } else if (aria2c) {
                         enableAria2c()
                     } else if (concurrentFragments > 1) {
-                        addOption("--concurrent-fragments", concurrentFragments)
+                        addOption("--concurrent-fragments", maxOf(concurrentFragments, 8))
                     }
 
                     if (isAudioPath) {
@@ -1457,10 +1462,19 @@ object DownloadUtil {
         withContext(Dispatchers.IO) {
             runCatching {
                 val sanitizedTitle = sanitizeDirectFileName(spec.title)
+                val isHlsSource =
+                    spec.mediaUrl.contains(".m3u8", ignoreCase = true) ||
+                        spec.fileExtension.equals("m3u8", ignoreCase = true)
                 val initialExt =
                     spec.fileExtension.ifBlank { if (spec.isImageOrGif) "jpg" else "mp3" }
                         .lowercase(Locale.US)
-                        .let { if (it == "jpeg") "jpg" else it }
+                        .let {
+                            when {
+                                it == "jpeg" -> "jpg"
+                                it == "m3u8" -> "mp4"
+                                else -> it
+                            }
+                        }
                 val needsGifConversion = spec.convertMp4ToGif && initialExt == "mp4"
 
                 val stagingRaw = File.createTempFile("bt_raw_", ".$initialExt", context.cacheDir)
@@ -1469,7 +1483,7 @@ object DownloadUtil {
                     val userAgent =
                         spec.userAgent.ifBlank {
                             downloadPreferences.userAgentString.ifBlank {
-                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36"
                             }
                         }
                     val referer = spec.refererUrl.ifBlank { downloadPreferences.refererUrl }
@@ -1477,16 +1491,34 @@ object DownloadUtil {
 
                     progressCallback?.invoke(5f, 0L, "")
                     val detectedExt =
-                        downloadToTempFileWithRetry(
-                            mediaUrl = spec.mediaUrl,
-                            destFile = stagingRaw,
-                            userAgent = userAgent,
-                            referer = referer,
-                            cookie = cookie,
-                            isImageOrGif = spec.isImageOrGif,
-                            progressMultiplier = if (needsGifConversion) 80.0 else 92.0,
-                            progressCallback = progressCallback,
-                        )
+                        if (isHlsSource) {
+                            val hlsOk =
+                                downloadHlsWithFfmpeg(
+                                    hlsUrl = spec.mediaUrl,
+                                    outputFile = stagingRaw,
+                                    outputExt = initialExt,
+                                    userAgent = userAgent,
+                                    referer = referer,
+                                    cookie = cookie,
+                                    durationSeconds = spec.durationSeconds.toDouble(),
+                                    progressCallback = progressCallback,
+                                )
+                            check(hlsOk && stagingRaw.exists() && stagingRaw.length() > 0L) {
+                                "Native HLS stream capture failed"
+                            }
+                            initialExt
+                        } else {
+                            downloadToTempFileWithRetry(
+                                mediaUrl = spec.mediaUrl,
+                                destFile = stagingRaw,
+                                userAgent = userAgent,
+                                referer = referer,
+                                cookie = cookie,
+                                isImageOrGif = spec.isImageOrGif,
+                                progressMultiplier = if (needsGifConversion) 80.0 else 92.0,
+                                progressCallback = progressCallback,
+                            )
+                        }
 
                     val resolvedExt: String
                     val readyFile: File =
@@ -1556,6 +1588,142 @@ object DownloadUtil {
             }
         }
 
+    suspend fun downloadAdaptiveDirectMedia(
+        spec: FastMediaExtractor.AdaptiveDirectMediaSpec,
+        sourceUrl: String,
+        downloadPreferences: DownloadPreferences,
+        progressCallback: ((Float, Long, String) -> Unit)?,
+    ): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val sanitizedTitle = sanitizeDirectFileName(spec.title)
+                val videoTemp = File.createTempFile("bt_vid_", ".${spec.videoExt}", context.cacheDir)
+                val audioTemp = File.createTempFile("bt_aud_", ".${spec.audioExt}", context.cacheDir)
+                val mergedTemp = File.createTempFile("bt_mux_", ".${spec.outputExt}", context.cacheDir)
+                try {
+                    val defaultUa =
+                        downloadPreferences.userAgentString.ifBlank {
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                        }
+                    val videoUa = spec.videoUserAgent.ifBlank { defaultUa }
+                    val audioUa = spec.audioUserAgent.ifBlank { defaultUa }
+                    val referer = spec.refererUrl.ifBlank { downloadPreferences.refererUrl }
+                    val cookie = spec.cookieHeader.ifBlank { downloadPreferences.cookieHeader }
+
+                    progressCallback?.invoke(2f, 0L, "")
+                    val videoPct = AtomicLong(0L)
+                    val audioPct = AtomicLong(0L)
+                    val combinedSpeed = AtomicLong(0L)
+
+                    fun emitCombined() {
+                        val v = videoPct.get().toFloat()
+                        val a = audioPct.get().toFloat()
+                        val weighted = ((v * 0.78f + a * 0.22f) * 0.92f).coerceIn(2f, 92f)
+                        val speedTxt = ParallelRangeDownloader.formatSpeedText(combinedSpeed.get())
+                        progressCallback?.invoke(weighted, 0L, speedTxt)
+                    }
+
+                    coroutineScope {
+                        val videoDeferred =
+                            async(Dispatchers.IO) {
+                                downloadToTempFileWithRetry(
+                                    mediaUrl = spec.videoUrl,
+                                    destFile = videoTemp,
+                                    userAgent = videoUa,
+                                    referer = referer,
+                                    cookie = cookie,
+                                    isImageOrGif = false,
+                                    progressMultiplier = 100.0,
+                                    progressCallback = { pct, _, speedText ->
+                                        videoPct.set(pct.toLong())
+                                        if (speedText.isNotBlank()) {
+                                            progressCallback?.invoke(
+                                                ((pct * 0.78f + audioPct.get() * 0.22f) * 0.92f).coerceIn(2f, 92f),
+                                                0L,
+                                                speedText,
+                                            )
+                                        } else {
+                                            emitCombined()
+                                        }
+                                    },
+                                )
+                            }
+                        val audioDeferred =
+                            async(Dispatchers.IO) {
+                                downloadToTempFileWithRetry(
+                                    mediaUrl = spec.audioUrl,
+                                    destFile = audioTemp,
+                                    userAgent = audioUa,
+                                    referer = referer,
+                                    cookie = cookie,
+                                    isImageOrGif = false,
+                                    progressMultiplier = 100.0,
+                                    progressCallback = { pct, _, _ ->
+                                        audioPct.set(pct.toLong())
+                                    },
+                                )
+                            }
+                        videoDeferred.await()
+                        audioDeferred.await()
+                    }
+
+                    check(videoTemp.exists() && videoTemp.length() > 0L) {
+                        "Adaptive video stream was empty"
+                    }
+                    check(audioTemp.exists() && audioTemp.length() > 0L) {
+                        "Adaptive audio stream was empty"
+                    }
+
+                    progressCallback?.invoke(94f, 0L, "")
+                    val muxed =
+                        muxAdaptiveStreamsWithFfmpeg(
+                            videoFile = videoTemp,
+                            audioFile = audioTemp,
+                            outputFile = mergedTemp,
+                            outputExt = spec.outputExt,
+                        )
+                    check(muxed && mergedTemp.exists() && mergedTemp.length() > 0L) {
+                        "Fast FFmpeg mux failed for ${spec.outputExt}"
+                    }
+
+                    val finalSize = mergedTemp.length()
+                    val finalPath =
+                        persistDirectMediaFile(
+                            sourceTempFile = mergedTemp,
+                            sanitizedTitle = sanitizedTitle,
+                            ext = spec.outputExt,
+                            isImageOrGif = false,
+                            mediaUrl = spec.videoUrl,
+                            preferences = downloadPreferences,
+                        )
+                    progressCallback?.invoke(100f, 0L, "")
+
+                    if (!downloadPreferences.privateMode) {
+                        DatabaseUtil.insertInfo(
+                            DownloadedVideoInfo(
+                                id = 0,
+                                videoTitle = spec.title.ifBlank { sanitizedTitle },
+                                videoAuthor = spec.author.ifBlank { spec.extractorKey.ifBlank { "Web" } },
+                                videoUrl = sourceUrl,
+                                thumbnailUrl = spec.thumbnailUrl,
+                                videoPath = finalPath,
+                                extractor = spec.extractorKey.ifBlank { "Direct" },
+                                durationSeconds = spec.durationSeconds,
+                                fileSizeBytes = finalSize,
+                                qualityTag = spec.qualityTag.ifBlank { spec.outputExt.uppercase(Locale.US) },
+                                hasSubtitles = false,
+                            )
+                        )
+                    }
+                    listOf(finalPath)
+                } finally {
+                    videoTemp.delete()
+                    audioTemp.delete()
+                    mergedTemp.delete()
+                }
+            }
+        }
+
     private suspend fun downloadToTempFileWithRetry(
         mediaUrl: String,
         destFile: File,
@@ -1589,67 +1757,40 @@ object DownloadUtil {
                 }
             }.distinct()
 
+        val acceptHeader =
+            if (isImageOrGif) "image/avif,image/webp,image/apng,image/*,*/*;q=0.8" else "*/*"
+
         var lastError: Throwable = IllegalStateException("Download failed")
         for ((attemptReferer, attemptCookie, attemptUa) in attempts) {
-            val reqBuilder =
-                Request.Builder()
-                    .url(mediaUrl)
-                    .get()
-                    .header("User-Agent", attemptUa)
-                    .header(
-                        "Accept",
-                        if (isImageOrGif) "image/avif,image/webp,image/apng,image/*,*/*;q=0.8" else "*/*",
-                    )
-            if (attemptReferer.isNotBlank()) reqBuilder.header("Referer", attemptReferer)
-            if (attemptCookie.isNotBlank()) reqBuilder.header("Cookie", attemptCookie)
-
             try {
-                FastMediaExtractor.mediaDownloadClient.newCall(reqBuilder.build()).execute().use { response ->
-                    if (response.code in 400..404) {
-                        lastError = IllegalStateException("HTTP ${response.code}")
-                        return@use
-                    }
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("HTTP ${response.code}")
-                    }
-                    val contentType =
-                        response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase(Locale.US)
-                    if (contentType.startsWith("text/html")) {
-                        lastError = IllegalStateException("Remote server returned web page instead of media")
-                        return@use
-                    }
-                    val body = response.body ?: throw IllegalStateException("Empty response body")
-                    val totalBytes = body.contentLength()
-                    var downloaded = 0L
-                    val buffer = ByteArray(16 * 1024)
-                    body.byteStream().use { input ->
-                        FileOutputStream(destFile).use { output ->
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read == -1) break
-                                output.write(buffer, 0, read)
-                                downloaded += read
-                                val pct =
-                                    if (totalBytes > 0L) {
-                                        ((downloaded.toDouble() / totalBytes.toDouble()) * progressMultiplier)
-                                            .toFloat()
-                                            .coerceIn(5f, 95f)
-                                    } else {
-                                        50f
-                                    }
-                                progressCallback?.invoke(pct, 0L, "")
-                            }
-                        }
-                    }
-                    return extensionFromMimeType(contentType)
-                }
+                val result =
+                    ParallelRangeDownloader.downloadToFile(
+                        url = mediaUrl,
+                        destFile = destFile,
+                        userAgent = attemptUa,
+                        referer = attemptReferer,
+                        cookie = attemptCookie,
+                        accept = acceptHeader,
+                        onProgress = { downloaded, totalBytes, speedBytesPerSec ->
+                            val pct =
+                                if (totalBytes > 0L) {
+                                    ((downloaded.toDouble() / totalBytes.toDouble()) * progressMultiplier)
+                                        .toFloat()
+                                        .coerceIn(5f, 95f)
+                                } else {
+                                    50f
+                                }
+                            val speedText = ParallelRangeDownloader.formatSpeedText(speedBytesPerSec)
+                            progressCallback?.invoke(pct, 0L, speedText)
+                        },
+                    )
+                return extensionFromMimeType(result.contentType)
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 lastError = e
                 val retryable =
-                    lastError.message?.startsWith("HTTP 40") == true ||
-                        lastError.message == "Remote server returned web page instead of media"
+                    (e is HttpStatusException && e.statusCode in 400..404) ||
+                        e.message == "Remote server returned web page instead of media"
                 if (!retryable) {
                     throw lastError
                 }
@@ -1891,6 +2032,175 @@ object DownloadUtil {
             }
             process.exitValue() == 0
         }.getOrDefault(false)
+    }
+
+    private suspend fun muxAdaptiveStreamsWithFfmpeg(
+        videoFile: File,
+        audioFile: File,
+        outputFile: File,
+        outputExt: String,
+    ): Boolean {
+        return runCatching {
+            App.awaitEngineReady()
+            val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+            if (!ffmpegBin.exists()) return false
+            val usrLibDir =
+                File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+            val ldLibraryPath =
+                listOf(usrLibDir.absolutePath, context.applicationInfo.nativeLibraryDir)
+                    .joinToString(":")
+
+            val cmd =
+                buildList {
+                    add(ffmpegBin.absolutePath)
+                    add("-y")
+                    add("-i")
+                    add(videoFile.absolutePath)
+                    add("-i")
+                    add(audioFile.absolutePath)
+                    add("-c")
+                    add("copy")
+                    if (outputExt.equals("mp4", ignoreCase = true)) {
+                        add("-movflags")
+                        add("+faststart")
+                    }
+                    add(outputFile.absolutePath)
+                }
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+            val process = pb.start()
+            val finished = process.waitFor(45, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return false
+            }
+            process.exitValue() == 0
+        }.getOrDefault(false)
+    }
+
+    private suspend fun downloadHlsWithFfmpeg(
+        hlsUrl: String,
+        outputFile: File,
+        outputExt: String,
+        userAgent: String,
+        referer: String,
+        cookie: String,
+        durationSeconds: Double,
+        progressCallback: ((Float, Long, String) -> Unit)?,
+    ): Boolean {
+        return runCatching {
+            App.awaitEngineReady()
+            val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+            if (!ffmpegBin.exists()) return false
+            val usrLibDir =
+                File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+            val ldLibraryPath =
+                listOf(usrLibDir.absolutePath, context.applicationInfo.nativeLibraryDir)
+                    .joinToString(":")
+
+            val headerLines =
+                buildString {
+                    if (referer.isNotBlank()) append("Referer: $referer\r\n")
+                    if (cookie.isNotBlank()) append("Cookie: $cookie\r\n")
+                }
+
+            val isAudioTarget = outputExt in setOf("m4a", "mp3", "aac", "opus")
+            val cmd =
+                buildList {
+                    add(ffmpegBin.absolutePath)
+                    add("-y")
+                    add("-loglevel")
+                    add("info")
+                    if (userAgent.isNotBlank()) {
+                        add("-user_agent")
+                        add(userAgent)
+                    }
+                    if (headerLines.isNotBlank()) {
+                        add("-headers")
+                        add(headerLines)
+                    }
+                    add("-reconnect")
+                    add("1")
+                    add("-reconnect_streamed")
+                    add("1")
+                    add("-reconnect_delay_max")
+                    add("5")
+                    add("-i")
+                    add(hlsUrl)
+                    if (isAudioTarget) {
+                        add("-vn")
+                        if (outputExt == "mp3") {
+                            add("-c:a")
+                            add("libmp3lame")
+                            add("-q:a")
+                            add("2")
+                        } else {
+                            add("-c:a")
+                            add("copy")
+                            add("-bsf:a")
+                            add("aac_adtstoasc")
+                        }
+                    } else {
+                        add("-c")
+                        add("copy")
+                        if (outputExt == "mp4") {
+                            add("-bsf:a")
+                            add("aac_adtstoasc")
+                            add("-movflags")
+                            add("+faststart")
+                        }
+                    }
+                    add(outputFile.absolutePath)
+                }
+
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+            val process = pb.start()
+            var lastPct = 5f
+            try {
+                process.inputStream.bufferedReader().use { reader ->
+                    while (true) {
+                        if (!currentCoroutineContext().isActive) {
+                            runCatching {
+                                process.outputStream.write('q'.code)
+                                process.outputStream.flush()
+                            }
+                            if (!process.waitFor(3, TimeUnit.SECONDS)) {
+                                process.destroyForcibly()
+                            }
+                            throw kotlinx.coroutines.CancellationException("HLS cancelled")
+                        }
+                        val line = reader.readLine() ?: break
+                        val pct =
+                            parseDownloadProgressPercent(
+                                rawProgress = -1f,
+                                line = line,
+                                durationSeconds = durationSeconds.takeIf { it > 0.0 },
+                                lastKnownPercent = lastPct,
+                            )
+                        if (pct > lastPct) {
+                            lastPct = pct
+                            progressCallback?.invoke(pct.coerceIn(5f, 95f), 0L, "")
+                        }
+                    }
+                }
+                val finished = process.waitFor(20, TimeUnit.SECONDS)
+                if (!finished) {
+                    process.destroyForcibly()
+                    return false
+                }
+                process.exitValue() == 0
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                process.destroyForcibly()
+                throw ce
+            } catch (t: Throwable) {
+                process.destroyForcibly()
+                throw t
+            }
+        }.getOrElse { th ->
+            if (th is kotlinx.coroutines.CancellationException) throw th
+            false
+        }
     }
 
     private fun uniqueDirectFile(dir: File, baseName: String, ext: String): File {
