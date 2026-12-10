@@ -57,6 +57,7 @@ const val SUBDIRECTORY_EXTRACTOR = "sub-directory"
 const val SUBDIRECTORY_PLAYLIST_TITLE = "subdirectory_playlist_title"
 const val PLAYLIST = "playlist"
 private const val LANGUAGE = "language"
+const val CONTENT_REGION = "content_region"
 const val NOTIFICATION = "notification"
 const val NOTIFICATION_PROGRESS = "notification_progress"
 const val NOTIFICATION_COMPLETED = "notification_completed"
@@ -408,6 +409,7 @@ object PreferenceUtil {
         val notificationTools: Boolean = true,
         val notificationToolbar: Boolean = false,
         val downloadPathDisplay: String = "",
+        val contentRegion: String = "",
     )
 
     fun getMaxDownloadRate(): String = MAX_RATE.getString()
@@ -431,6 +433,7 @@ object PreferenceUtil {
                 notificationTools = kv.decodeBool(NOTIFICATION_TOOLS, true),
                 notificationToolbar = kv.decodeBool(NOTIFICATION_TOOLBAR, false),
                 downloadPathDisplay = kv.decodeString(DOWNLOAD_PATH_DISPLAY) ?: "",
+                contentRegion = (kv.decodeString(CONTENT_REGION) ?: "").trim().uppercase(Locale.US),
             )
         )
     val AppSettingsStateFlow = mutableAppSettingsStateFlow.asStateFlow()
@@ -506,6 +509,19 @@ object PreferenceUtil {
     fun modifyDownloadPathDisplay(displayPath: String) {
         kv.encode(DOWNLOAD_PATH_DISPLAY, displayPath)
         mutableAppSettingsStateFlow.update { it.copy(downloadPathDisplay = displayPath) }
+    }
+
+    fun modifyContentRegion(regionCode: String) {
+        val normalized = regionCode.trim().uppercase(Locale.US).take(2)
+        kv.encode(CONTENT_REGION, normalized)
+        mutableAppSettingsStateFlow.update { it.copy(contentRegion = normalized) }
+    }
+
+    fun resolveEffectiveRegionCode(): String {
+        val saved = AppSettingsStateFlow.value.contentRegion.trim().uppercase(Locale.US)
+        if (saved.length == 2) return saved
+        val sysCountry = Locale.getDefault().country.trim().uppercase(Locale.US)
+        return if (sysCountry.length == 2) sysCountry else "US"
     }
 
     fun encodeTaskListBackup(map: Map<Task, Task.State>) =

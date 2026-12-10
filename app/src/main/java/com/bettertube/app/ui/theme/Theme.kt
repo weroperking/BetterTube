@@ -92,6 +92,20 @@ object BetterTubeColors {
     val IllustrationCardInk = Color(0xFF1F2937)
     val IllustrationCardMuted = Color(0xFF6B7280)
     val IllustrationHighlightRing = Color(0xFFFF5A36)
+
+    // Search shortcut & playlist sync tokens
+    val SiteYoutubeRed = Color(0xFFFF0000)
+    val SiteInstagramStart = Color(0xFF833AB4)
+    val SiteInstagramMid = Color(0xFFFD1D1D)
+    val SiteInstagramEnd = Color(0xFFF77737)
+    val SiteStatusGreen = Color(0xFF25D366)
+    val SiteViewAllAmber = Color(0xFFFFB800)
+    val MetroListPink = Color(0xFFFF4D6D)
+    val MetroListMagenta = Color(0xFFD63384)
+    val MetroListViolet = Color(0xFF8A2BE2)
+    val MetroListPurple = Color(0xFF7209B7)
+    val MetroListCyan = Color(0xFF4CC9F0)
+    val MetroListTeal = Color(0xFF2EC4B6)
 }
 
 @Immutable

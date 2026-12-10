@@ -7,7 +7,9 @@ import com.bettertube.app.util.AccountAuthManager
 import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.FastPlaylistAndAudioExtractor
 import com.bettertube.app.util.FileUtil.getCookiesFile
+import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.PreferenceUtil.getString
+import com.bettertube.app.util.RegionCatalog
 import com.bettertube.app.util.YOUTUBE_DATA_SYNC_ID
 import com.bettertube.app.util.toDurationText
 import com.bettertube.app.util.toHttpsUrl
@@ -25,25 +27,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Direct HTTP/2 InnerTube JSON engine for Search, YouTube Home, YouTube Music, Subscriptions,
- * and Account Library feeds. Eliminates Python/yt-dlp startup overhead (5,000ms -> ~150-350ms).
+ * Direct HTTP/2 InnerTube JSON + fast HTML fallback engine for Search, YouTube Home,
+ * YouTube Music Discovery, Subscriptions, and Account Library feeds.
  */
 internal object FastInnerTubeFeedEngine {
     private const val WEB_CLIENT_NAME = "WEB"
-    private const val WEB_CLIENT_VERSION = "2.20241126.01.00"
+    private const val WEB_CLIENT_VERSION = "2.20250301.01.00"
     private const val WEB_CLIENT_ID = "1"
     private const val WEB_UA =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
 
     private const val REMIX_CLIENT_NAME = "WEB_REMIX"
-    private const val REMIX_CLIENT_VERSION = "1.20241126.01.00"
+    private const val REMIX_CLIENT_VERSION = "1.20250301.01.00"
     private const val REMIX_CLIENT_ID = "67"
 
     private const val ANDROID_CLIENT_NAME = "ANDROID"
-    private const val ANDROID_CLIENT_VERSION = "19.29.37"
+    private const val ANDROID_CLIENT_VERSION = "20.09.38"
     private const val ANDROID_CLIENT_ID = "3"
     private const val ANDROID_UA =
-        "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip"
+        "com.google.android.youtube/20.09.38 (Linux; U; Android 14) gzip"
 
     @Volatile
     private var cachedCookieStamp: Long = -1L
@@ -92,7 +94,7 @@ internal object FastInnerTubeFeedEngine {
     private fun localeHlGl(): Pair<String, String> {
         val locale = Locale.getDefault()
         val hl = locale.language.takeIf { it.isNotBlank() } ?: "en"
-        val gl = locale.country.takeIf { it.length == 2 } ?: "US"
+        val gl = runCatching { PreferenceUtil.resolveEffectiveRegionCode() }.getOrDefault("US")
         return hl to gl
     }
 
@@ -143,13 +145,15 @@ internal object FastInnerTubeFeedEngine {
 
             if (cookieHeader.isNotBlank()) {
                 reqBuilder.header("Cookie", cookieHeader)
+                reqBuilder.header("X-Goog-AuthUser", "0")
                 FastPlaylistAndAudioExtractor.buildYouTubeSapisidAuthHeader(cookieHeader)?.let { (auth, authOrigin) ->
                     reqBuilder.header("Authorization", auth)
                     reqBuilder.header("X-Origin", authOrigin)
                 }
                 val syncId = runCatching { YOUTUBE_DATA_SYNC_ID.getString("") }.getOrDefault("")
-                if (syncId.isNotBlank()) {
-                    reqBuilder.header("X-Goog-PageId", syncId.substringAfter("||", ""))
+                val pageId = syncId.substringAfter("||", "").trim()
+                if (pageId.isNotEmpty()) {
+                    reqBuilder.header("X-Goog-PageId", pageId)
                 }
             }
 
@@ -162,6 +166,66 @@ internal object FastInnerTubeFeedEngine {
                 JSONObject(body)
             }
         }.getOrNull()
+
+    private fun fetchInitialDataFromHtml(url: String, includeAuth: Boolean): JSONObject? =
+        runCatching {
+            val cookieHeader = if (includeAuth) readYouTubeCookieHeader() else ""
+            val reqBuilder =
+                Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("User-Agent", WEB_UA)
+                    .header("Accept-Language", "${Locale.getDefault().language.ifBlank { "en" }},en;q=0.9")
+            if (cookieHeader.isNotBlank()) {
+                reqBuilder.header("Cookie", cookieHeader)
+            }
+            FastMediaExtractor.httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val html = resp.body?.string().orEmpty()
+                if (html.isBlank()) return@use null
+                extractYtInitialDataJson(html)
+            }
+        }.getOrNull()
+
+    private fun extractYtInitialDataJson(html: String): JSONObject? {
+        val marker =
+            listOf("var ytInitialData = ", "window[\"ytInitialData\"] = ", "ytInitialData = ")
+                .firstNotNullOfOrNull { token ->
+                    val idx = html.indexOf(token)
+                    if (idx >= 0) idx + token.length else null
+                } ?: return null
+        val start = html.indexOf('{', marker)
+        if (start < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until html.length) {
+            val c = html[i]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            if (c == '\\' && inString) {
+                escaped = true
+                continue
+            }
+            if (c == '"') {
+                inString = !inString
+                continue
+            }
+            if (!inString) {
+                if (c == '{') depth++
+                else if (c == '}') {
+                    depth--
+                    if (depth == 0) {
+                        val jsonSlice = html.substring(start, i + 1)
+                        return runCatching { JSONObject(jsonSlice) }.getOrNull()
+                    }
+                }
+            }
+        }
+        return null
+    }
 
     suspend fun searchSuggestions(query: String): List<String> =
         withContext(Dispatchers.IO) {
@@ -238,6 +302,7 @@ internal object FastInnerTubeFeedEngine {
 
     suspend fun youtubeFeed(signedIn: Boolean, limit: Int = 25): List<FeedVideoItem>? =
         withContext(Dispatchers.IO) {
+            val (_, gl) = localeHlGl()
             val homePayload =
                 JSONObject().apply {
                     put("context", buildClientContext(WEB_CLIENT_NAME, WEB_CLIENT_VERSION))
@@ -273,6 +338,12 @@ internal object FastInnerTubeFeedEngine {
                         includeAuth = true,
                     )?.let { parseVideoItemsFromJson(it, limit) }.orEmpty()
                 if (subItems.isNotEmpty()) return@withContext subItems
+
+                val htmlHomeItems =
+                    fetchInitialDataFromHtml("https://www.youtube.com/?gl=$gl", includeAuth = true)
+                        ?.let { parseVideoItemsFromJson(it, limit) }
+                        .orEmpty()
+                if (htmlHomeItems.isNotEmpty()) return@withContext htmlHomeItems
             } else {
                 val androidHome =
                     JSONObject().apply {
@@ -307,140 +378,255 @@ internal object FastInnerTubeFeedEngine {
                         includeAuth = false,
                     )?.let { parseVideoItemsFromJson(it, limit) }.orEmpty()
                 if (trendingItems.isNotEmpty()) return@withContext trendingItems
+
+                val htmlTrendingItems =
+                    fetchInitialDataFromHtml("https://www.youtube.com/feed/trending?gl=$gl", includeAuth = false)
+                        ?.let { parseVideoItemsFromJson(it, limit) }
+                        .orEmpty()
+                if (htmlTrendingItems.isNotEmpty()) return@withContext htmlTrendingItems
             }
 
-            searchVideos("popular trending videos", limit = 20)
+            val regionName = RegionCatalog.displayNameForCode(gl)
+            searchVideos("trending videos $regionName", limit = 20)
+                ?: searchVideos("popular trending videos", limit = 20)
+        }
+
+    fun defaultMoodCategories(): List<MusicMoodCategory> =
+        listOf(
+            MusicMoodCategory("pop", "Pop", "pop hits"),
+            MusicMoodCategory("hiphop", "Hip-Hop", "hip hop rap hits"),
+            MusicMoodCategory("chill", "Chill", "chill lofi relax music"),
+            MusicMoodCategory("workout", "Workout", "workout gym energy music"),
+            MusicMoodCategory("focus", "Focus", "focus study instrumental"),
+            MusicMoodCategory("party", "Party", "dance party club hits"),
+            MusicMoodCategory("romance", "Romance", "romantic love songs"),
+            MusicMoodCategory("indie", "Indie", "indie alternative music"),
+        )
+
+    suspend fun searchMusic(query: String, limit: Int = 24): MusicSearchResult? =
+        withContext(Dispatchers.IO) {
+            val clean = query.trim()
+            if (clean.isEmpty()) return@withContext MusicSearchResult(query = clean)
+            coroutineScope {
+                val filteredSongsDeferred = async {
+                    val payload =
+                        JSONObject().apply {
+                            put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                            put("query", clean)
+                            put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                        }
+                    postInnerTube(
+                        host = "music.youtube.com",
+                        endpoint = "search",
+                        payload = payload,
+                        clientNameHeader = REMIX_CLIENT_ID,
+                        clientVersion = REMIX_CLIENT_VERSION,
+                        userAgent = WEB_UA,
+                        includeAuth = false,
+                    )?.let { parseMusicSongsFromJson(it, limit) }.orEmpty()
+                }
+                val unfilteredDeferred = async {
+                    val payload =
+                        JSONObject().apply {
+                            put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                            put("query", clean)
+                        }
+                    postInnerTube(
+                        host = "music.youtube.com",
+                        endpoint = "search",
+                        payload = payload,
+                        clientNameHeader = REMIX_CLIENT_ID,
+                        clientVersion = REMIX_CLIENT_VERSION,
+                        userAgent = WEB_UA,
+                        includeAuth = false,
+                    )
+                }
+
+                val unfilteredJson = unfilteredDeferred.await()
+                val songsPrimary = filteredSongsDeferred.await()
+                val unfilteredSongs = unfilteredJson?.let { parseMusicSongsFromJson(it, limit) }.orEmpty()
+                val albumsAndPlaylists =
+                    unfilteredJson?.let { parseMusicPlaylistCollages(it, 12) }.orEmpty()
+                val combinedSongs = (songsPrimary + unfilteredSongs).distinctBy { it.id }.take(limit)
+
+                if (combinedSongs.isNotEmpty() || albumsAndPlaylists.isNotEmpty()) {
+                    return@coroutineScope MusicSearchResult(
+                        query = clean,
+                        songs = combinedSongs,
+                        albumsAndPlaylists = albumsAndPlaylists,
+                    )
+                }
+
+                // Fallback to regular YouTube search mapped cleanly to music items
+                val fallbackSongs = searchMusicSongs(clean, limit)
+                if (fallbackSongs.isNotEmpty()) {
+                    MusicSearchResult(query = clean, songs = fallbackSongs)
+                } else {
+                    null
+                }
+            }
         }
 
     suspend fun musicFeed(signedIn: Boolean): MusicFeedContent? =
         withContext(Dispatchers.IO) {
-            if (signedIn) {
-                coroutineScope {
-                    val homeDeferred = async {
-                        postInnerTube(
-                            host = "music.youtube.com",
-                            endpoint = "browse",
-                            payload = JSONObject().apply {
-                                put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
-                                put("browseId", "FEmusic_home")
-                            },
-                            clientNameHeader = REMIX_CLIENT_ID,
-                            clientVersion = REMIX_CLIENT_VERSION,
-                            userAgent = WEB_UA,
-                            includeAuth = true,
-                        )
-                    }
-                    val likedVideosDeferred = async {
-                        postInnerTube(
-                            host = "music.youtube.com",
-                            endpoint = "browse",
-                            payload = JSONObject().apply {
-                                put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
-                                put("browseId", "FEmusic_liked_videos")
-                            },
-                            clientNameHeader = REMIX_CLIENT_ID,
-                            clientVersion = REMIX_CLIENT_VERSION,
-                            userAgent = WEB_UA,
-                            includeAuth = true,
-                        )
-                    }
-                    val playlistsDeferred = async {
-                        postInnerTube(
-                            host = "music.youtube.com",
-                            endpoint = "browse",
-                            payload = JSONObject().apply {
-                                put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
-                                put("browseId", "FEmusic_liked_playlists")
-                            },
-                            clientNameHeader = REMIX_CLIENT_ID,
-                            clientVersion = REMIX_CLIENT_VERSION,
-                            userAgent = WEB_UA,
-                            includeAuth = true,
-                        )
-                    }
-
-                    val homeJson = homeDeferred.await()
-                    val likedJson = likedVideosDeferred.await()
-                    val playlistsJson = playlistsDeferred.await()
-
-                    val homeSongs = homeJson?.let { parseMusicSongsFromJson(it, 16) }.orEmpty()
-                    val likedSongs = likedJson?.let { parseMusicSongsFromJson(it, 12) }.orEmpty()
-                    val mixes =
-                        (homeSongs + likedSongs)
-                            .distinctBy { it.id }
-                            .take(16)
-
-                    val libraryPlaylists = buildList {
-                        if (likedSongs.isNotEmpty()) {
-                            add(
-                                LibraryPlaylistCollage(
-                                    id = "LM",
-                                    title = App.context.getString(R.string.music_liked_songs),
-                                    url = "https://music.youtube.com/playlist?list=LM",
-                                    thumbnailUrls = likedSongs.mapNotNull { it.artworkUrl }.distinct().take(4),
-                                )
+            val (_, regionCode) = localeHlGl()
+            val regionName = RegionCatalog.displayNameForCode(regionCode)
+            coroutineScope {
+                val exploreDeferred = async {
+                    postInnerTube(
+                        host = "music.youtube.com",
+                        endpoint = "browse",
+                        payload = JSONObject().apply {
+                            put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                            put("browseId", "FEmusic_explore")
+                        },
+                        clientNameHeader = REMIX_CLIENT_ID,
+                        clientVersion = REMIX_CLIENT_VERSION,
+                        userAgent = WEB_UA,
+                        includeAuth = signedIn,
+                    )
+                }
+                val chartsDeferred = async {
+                    postInnerTube(
+                        host = "music.youtube.com",
+                        endpoint = "browse",
+                        payload = JSONObject().apply {
+                            put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                            put("browseId", "FEmusic_charts")
+                        },
+                        clientNameHeader = REMIX_CLIENT_ID,
+                        clientVersion = REMIX_CLIENT_VERSION,
+                        userAgent = WEB_UA,
+                        includeAuth = signedIn,
+                    )
+                }
+                val homeDeferred =
+                    if (signedIn) {
+                        async {
+                            postInnerTube(
+                                host = "music.youtube.com",
+                                endpoint = "browse",
+                                payload = JSONObject().apply {
+                                    put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                                    put("browseId", "FEmusic_home")
+                                },
+                                clientNameHeader = REMIX_CLIENT_ID,
+                                clientVersion = REMIX_CLIENT_VERSION,
+                                userAgent = WEB_UA,
+                                includeAuth = true,
                             )
                         }
-                        val parsedFromPlaylists =
-                            playlistsJson?.let { parseMusicPlaylistCollages(it, 8) }.orEmpty()
-                        val parsedFromHome =
-                            if (parsedFromPlaylists.isEmpty()) {
-                                homeJson?.let { parseMusicPlaylistCollages(it, 8) }.orEmpty()
-                            } else emptyList()
-                        addAll((parsedFromPlaylists + parsedFromHome).distinctBy { it.id }.take(8))
-                    }
+                    } else null
+                val likedVideosDeferred =
+                    if (signedIn) {
+                        async {
+                            postInnerTube(
+                                host = "music.youtube.com",
+                                endpoint = "browse",
+                                payload = JSONObject().apply {
+                                    put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                                    put("browseId", "FEmusic_liked_videos")
+                                },
+                                clientNameHeader = REMIX_CLIENT_ID,
+                                clientVersion = REMIX_CLIENT_VERSION,
+                                userAgent = WEB_UA,
+                                includeAuth = true,
+                            )
+                        }
+                    } else null
+                val playlistsDeferred =
+                    if (signedIn) {
+                        async {
+                            postInnerTube(
+                                host = "music.youtube.com",
+                                endpoint = "browse",
+                                payload = JSONObject().apply {
+                                    put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
+                                    put("browseId", "FEmusic_liked_playlists")
+                                },
+                                clientNameHeader = REMIX_CLIENT_ID,
+                                clientVersion = REMIX_CLIENT_VERSION,
+                                userAgent = WEB_UA,
+                                includeAuth = true,
+                            )
+                        }
+                    } else null
 
-                    if (mixes.isNotEmpty() || libraryPlaylists.isNotEmpty()) {
-                        val effectiveMixes =
-                            if (mixes.isNotEmpty()) mixes
-                            else searchMusicSongs("top music mix hits", 10)
-                        return@coroutineScope MusicFeedContent(
-                            songMixes = effectiveMixes,
-                            libraryPlaylists = libraryPlaylists,
-                            trendingSongs = if (libraryPlaylists.isEmpty()) searchMusicSongs("trending official audio songs", 14) else emptyList(),
-                        )
+                val exploreJson = exploreDeferred.await()
+                val chartsJson = chartsDeferred.await()
+                val homeJson = homeDeferred?.await()
+                val likedJson = likedVideosDeferred?.await()
+                val playlistsJson = playlistsDeferred?.await()
+
+                val exploreSongs = exploreJson?.let { parseMusicSongsFromJson(it, 24) }.orEmpty()
+                val exploreReleases = exploreJson?.let { parseMusicPlaylistCollages(it, 12) }.orEmpty()
+                val chartsSongs = chartsJson?.let { parseMusicSongsFromJson(it, 20) }.orEmpty()
+                val chartsPlaylists = chartsJson?.let { parseMusicPlaylistCollages(it, 8) }.orEmpty()
+                val homeSongs = homeJson?.let { parseMusicSongsFromJson(it, 16) }.orEmpty()
+                val likedSongs = likedJson?.let { parseMusicSongsFromJson(it, 12) }.orEmpty()
+
+                val libraryPlaylists =
+                    if (signedIn) {
+                        buildList {
+                            if (likedSongs.isNotEmpty()) {
+                                add(
+                                    LibraryPlaylistCollage(
+                                        id = "LM",
+                                        title = App.context.getString(R.string.music_liked_songs),
+                                        url = "https://music.youtube.com/playlist?list=LM",
+                                        thumbnailUrls = likedSongs.mapNotNull { it.artworkUrl }.distinct().take(4),
+                                    )
+                                )
+                            }
+                            val parsedFromPlaylists =
+                                playlistsJson?.let { parseMusicPlaylistCollages(it, 8) }.orEmpty()
+                            val parsedFromHome =
+                                if (parsedFromPlaylists.isEmpty()) {
+                                    homeJson?.let { parseMusicPlaylistCollages(it, 8) }.orEmpty()
+                                } else emptyList()
+                            addAll((parsedFromPlaylists + parsedFromHome).distinctBy { it.id }.take(8))
+                        }
+                    } else emptyList()
+
+                var mixes = (homeSongs + likedSongs).distinctBy { it.id }.take(16)
+                var charts = chartsSongs.distinctBy { it.id }.take(16)
+                var trending = exploreSongs.filterNot { s -> charts.any { it.id == s.id } }.take(16)
+                val newReleases = (exploreReleases + chartsPlaylists).distinctBy { it.id }.take(12)
+
+                // Regional discovery search boost when InnerTube browse returns partial/empty sections
+                if (charts.isEmpty() || mixes.isEmpty() || trending.isEmpty()) {
+                    val regionalHitsDeferred = async {
+                        searchMusicSongs("top music hits $regionName", 16)
                     }
-                    loadPublicMusicFeedFast()
+                    val regionalTrendingDeferred = async {
+                        searchMusicSongs("trending official songs $regionName", 16)
+                    }
+                    val regionalHits = regionalHitsDeferred.await()
+                    val regionalTrending = regionalTrendingDeferred.await()
+                    if (charts.isEmpty()) charts = regionalHits.take(12)
+                    if (mixes.isEmpty()) mixes = (regionalTrending + regionalHits).distinctBy { it.id }.take(12)
+                    if (trending.isEmpty()) {
+                        trending =
+                            regionalTrending.filterNot { s -> charts.any { it.id == s.id } }.ifEmpty { regionalTrending }.take(14)
+                    }
                 }
-            } else {
-                loadPublicMusicFeedFast()
+
+                if (mixes.isEmpty() && charts.isEmpty() && trending.isEmpty() && libraryPlaylists.isEmpty() && newReleases.isEmpty()) {
+                    null
+                } else {
+                    MusicFeedContent(
+                        songMixes = mixes,
+                        libraryPlaylists = libraryPlaylists,
+                        trendingSongs = trending,
+                        newReleases = newReleases,
+                        charts = charts,
+                        moods = defaultMoodCategories(),
+                        regionCode = regionCode,
+                        regionDisplayName = regionName,
+                    )
+                }
             }
         }
-
-    private suspend fun loadPublicMusicFeedFast(): MusicFeedContent? = coroutineScope {
-        val exploreDeferred = async {
-            postInnerTube(
-                host = "music.youtube.com",
-                endpoint = "browse",
-                payload = JSONObject().apply {
-                    put("context", buildClientContext(REMIX_CLIENT_NAME, REMIX_CLIENT_VERSION))
-                    put("browseId", "FEmusic_explore")
-                },
-                clientNameHeader = REMIX_CLIENT_ID,
-                clientVersion = REMIX_CLIENT_VERSION,
-                userAgent = WEB_UA,
-                includeAuth = false,
-            )
-        }
-        val mixesDeferred = async { searchMusicSongs("top music mix hits", 10) }
-        val trendingDeferred = async { searchMusicSongs("trending official audio songs", 14) }
-
-        val exploreSongs = exploreDeferred.await()?.let { parseMusicSongsFromJson(it, 24) }.orEmpty()
-        val mixes =
-            mixesDeferred.await().ifEmpty { exploreSongs.take(10) }
-        val trending =
-            trendingDeferred.await().ifEmpty { exploreSongs.drop(10).take(14) }
-
-        if (mixes.isEmpty() && trending.isEmpty()) {
-            null
-        } else {
-            MusicFeedContent(
-                songMixes = mixes,
-                libraryPlaylists = emptyList(),
-                trendingSongs = trending,
-            )
-        }
-    }
 
     private fun searchMusicSongs(query: String, limit: Int): List<FeedMusicItem> {
         val payload =
@@ -527,26 +713,73 @@ internal object FastInnerTubeFeedEngine {
                     )
                 }
 
-                val feedJson = feedDeferred.await() ?: return@coroutineScope null
-                val channelsJson = channelsDeferred.await()
-                val videos = parseVideoItemsFromJson(feedJson, 30)
+                val feedJson =
+                    feedDeferred.await()
+                        ?: fetchInitialDataFromHtml(
+                            "https://www.youtube.com/feed/subscriptions",
+                            includeAuth = true,
+                        )
+                        ?: return@coroutineScope null
+                val channelsJson =
+                    channelsDeferred.await()
+                        ?: fetchInitialDataFromHtml(
+                            "https://www.youtube.com/feed/channels",
+                            includeAuth = true,
+                        )
+
+                val rawVideos = parseVideoItemsFromJson(feedJson, 30)
                 val explicitChannels =
                     channelsJson?.let { parseSubscribedChannels(it) }.orEmpty()
+
+                val videoAvatarById =
+                    rawVideos
+                        .filter { !it.channelId.isNullOrBlank() && !it.channelAvatarUrl.isNullOrBlank() }
+                        .associate { it.channelId!! to it.channelAvatarUrl!! }
+                val videoAvatarByName =
+                    rawVideos
+                        .filter { it.channelName.isNotBlank() && !it.channelAvatarUrl.isNullOrBlank() }
+                        .associate { it.channelName.lowercase(Locale.US) to it.channelAvatarUrl!! }
+
                 val channels =
                     if (explicitChannels.isNotEmpty()) {
-                        explicitChannels
+                        explicitChannels.map { ch ->
+                            val resolved =
+                                ch.avatarUrl
+                                    ?: videoAvatarById[ch.id]
+                                    ?: videoAvatarByName[ch.name.lowercase(Locale.US)]
+                            if (resolved != null && resolved != ch.avatarUrl) ch.copy(avatarUrl = resolved) else ch
+                        }
                     } else {
-                        videos
+                        rawVideos
                             .mapNotNull { v ->
                                 val name = v.channelName.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                                SubscribedChannel(id = name, name = name, avatarUrl = null)
+                                SubscribedChannel(
+                                    id = v.channelId ?: name,
+                                    name = name,
+                                    avatarUrl = v.channelAvatarUrl ?: videoAvatarByName[name.lowercase(Locale.US)],
+                                )
                             }
                             .distinctBy { it.name.lowercase(Locale.US) }
                     }
-                if (videos.isEmpty() && channels.isEmpty()) return@coroutineScope null
+
+                val channelAvatarById =
+                    channels.filter { !it.avatarUrl.isNullOrBlank() }.associate { it.id to it.avatarUrl!! }
+                val channelAvatarByName =
+                    channels.filter { !it.avatarUrl.isNullOrBlank() }.associate { it.name.lowercase(Locale.US) to it.avatarUrl!! }
+
+                val enrichedVideos =
+                    rawVideos.map { v ->
+                        val resolvedAvatar =
+                            v.channelAvatarUrl
+                                ?: v.channelId?.let { channelAvatarById[it] }
+                                ?: channelAvatarByName[v.channelName.lowercase(Locale.US)]
+                        if (resolvedAvatar != null) v.copy(channelAvatarUrl = resolvedAvatar) else v
+                    }
+
+                if (enrichedVideos.isEmpty() && channels.isEmpty()) return@coroutineScope null
                 SubscriptionFeedContent(
                     channels = channels,
-                    videos = videos,
+                    videos = enrichedVideos,
                     requiresSignIn = false,
                 )
             }
@@ -633,6 +866,8 @@ internal object FastInnerTubeFeedEngine {
                                     ?: extractText(renderer.optJSONObject("longBylineText"))
                                     ?: extractText(renderer.optJSONObject("shortBylineText"))
                                     ?: ""
+                            val channelId = extractChannelBrowseId(renderer)
+                            val channelAvatar = extractChannelAvatarUrl(renderer)
                             val durText =
                                 extractText(renderer.optJSONObject("lengthText"))
                                     ?: extractOverlayTime(renderer.optJSONArray("thumbnailOverlays"))
@@ -656,6 +891,8 @@ internal object FastInnerTubeFeedEngine {
                                     thumbnailUrl = thumb,
                                     url = "https://www.youtube.com/watch?v=$videoId",
                                     viewCount = parseViewCount(viewsText),
+                                    channelAvatarUrl = channelAvatar,
+                                    channelId = channelId,
                                 )
                         }
                     }
@@ -699,6 +936,26 @@ internal object FastInnerTubeFeedEngine {
                                     }
                                 }
                             }
+                            val lockupAvatarVm =
+                                metaVm?.optJSONObject("image")?.optJSONObject("decoratedAvatarViewModel")
+                            val channelAvatar =
+                                extractSourcesThumbnail(
+                                    lockupAvatarVm?.optJSONObject("avatar")
+                                        ?.optJSONObject("avatarViewModel")
+                                        ?.optJSONObject("image")
+                                        ?: metaVm?.optJSONObject("image")
+                                            ?.optJSONObject("avatarViewModel")
+                                            ?.optJSONObject("image")
+                                )
+                            val channelId =
+                                lockupAvatarVm?.optJSONObject("rendererContext")
+                                    ?.optJSONObject("commandContext")
+                                    ?.optJSONObject("onTap")
+                                    ?.optJSONObject("innertubeCommand")
+                                    ?.optJSONObject("browseEndpoint")
+                                    ?.optString("browseId")
+                                    ?.trim()
+                                    ?.takeIf { it.isNotEmpty() }
                             val thumbVm = lockup.optJSONObject("contentImage")?.optJSONObject("thumbnailViewModel")
                             val thumb =
                                 extractSourcesThumbnail(thumbVm?.optJSONObject("image"))
@@ -715,6 +972,8 @@ internal object FastInnerTubeFeedEngine {
                                     thumbnailUrl = thumb,
                                     url = "https://www.youtube.com/watch?v=$contentId",
                                     viewCount = parseViewCount(viewsText),
+                                    channelAvatarUrl = channelAvatar,
+                                    channelId = channelId,
                                 )
                         }
                     }
@@ -735,6 +994,40 @@ internal object FastInnerTubeFeedEngine {
                 }
             }
         }
+    }
+
+    private fun extractChannelAvatarUrl(renderer: JSONObject): String? {
+        val supportedThumb =
+            renderer.optJSONObject("channelThumbnailSupportedRenderers")
+                ?.optJSONObject("channelThumbnailWithLinkRenderer")
+                ?.optJSONObject("thumbnail")
+                ?: renderer.optJSONObject("channelThumbnail")
+        return extractLastThumbnail(supportedThumb)
+    }
+
+    private fun extractChannelBrowseId(renderer: JSONObject): String? {
+        val linkBrowse =
+            renderer.optJSONObject("channelThumbnailSupportedRenderers")
+                ?.optJSONObject("channelThumbnailWithLinkRenderer")
+                ?.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("browseEndpoint")
+                ?.optString("browseId")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        if (linkBrowse != null) return linkBrowse
+
+        listOf("ownerText", "longBylineText", "shortBylineText").forEach { key ->
+            val runs = renderer.optJSONObject(key)?.optJSONArray("runs") ?: return@forEach
+            val browseId =
+                runs.optJSONObject(0)
+                    ?.optJSONObject("navigationEndpoint")
+                    ?.optJSONObject("browseEndpoint")
+                    ?.optString("browseId")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            if (browseId != null) return browseId
+        }
+        return null
     }
 
     internal fun parseMusicSongsFromJson(root: JSONObject, limit: Int): List<FeedMusicItem> {

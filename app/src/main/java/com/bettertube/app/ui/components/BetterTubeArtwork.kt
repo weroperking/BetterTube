@@ -176,6 +176,101 @@ fun SearchBackgroundMosaic(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun EditorialPlatformBackdrop(modifier: Modifier = Modifier) {
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val tileSurfaceColor = MaterialTheme.colorScheme.surfaceVariant
+    val tileBorderColor = MaterialTheme.colorScheme.outlineVariant
+    val accentGlow = MaterialTheme.betterTubeColors.accent
+
+    val rows =
+        listOf(
+            listOf(PlatformId.Facebook, PlatformId.YouTube, PlatformId.TikTok, PlatformId.Instagram),
+            listOf(PlatformId.Twitch, PlatformId.SoundCloud, PlatformId.Vimeo, PlatformId.DailyMotion),
+            listOf(PlatformId.Pinterest, PlatformId.Bandcamp, PlatformId.BlueSky, PlatformId.Kick),
+        )
+
+    Box(modifier = modifier.background(backgroundColor)) {
+        // Subtle tilted tile mosaic anchored in the upper canvas
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(380.dp)
+                    .align(Alignment.TopCenter)
+                    .alpha(0.24f),
+        ) {
+            Column(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .padding(top = 18.dp, start = 24.dp)
+                        .rotate(-18f),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                rows.forEachIndexed { rowIndex, rowPlatforms ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        modifier = Modifier.padding(start = (rowIndex * 22).dp),
+                    ) {
+                        rowPlatforms.forEach { platform ->
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = tileSurfaceColor.copy(alpha = 0.86f),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, tileBorderColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(76.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PlatformLogo(
+                                        platformId = platform,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Soft warm accent halo behind the brand and hero headline
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(280.dp)
+                    .align(Alignment.TopStart)
+                    .background(
+                        Brush.radialGradient(
+                            colors =
+                                listOf(
+                                    accentGlow.copy(alpha = 0.11f),
+                                    Color.Transparent,
+                                ),
+                            center = Offset(120f, 160f),
+                            radius = 650f,
+                        )
+                    ),
+        )
+
+        // Smooth fade scrim into the solid editorial canvas below
+        Box(
+            modifier =
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to backgroundColor.copy(alpha = 0.25f),
+                            0.24f to backgroundColor.copy(alpha = 0.58f),
+                            0.44f to backgroundColor.copy(alpha = 0.96f),
+                            0.52f to backgroundColor,
+                            1.0f to backgroundColor,
+                        )
+                    ),
+        )
+    }
+}
+
+@Composable
 fun PlatformLogo(
     platformId: PlatformId,
     modifier: Modifier = Modifier,

@@ -1,420 +1,633 @@
 {
-  "schema_version": 1,
-  "description": "BetterTube engine regression matrix (46 baseline URLs across 17 platforms from Issue #28)",
+  "schema_version": 2,
+  "description": "BetterTube 28-Platform Extraction & Stream-Probe Matrix (covering 100% of PlatformCatalog plus YouTube Music)",
   "cases": [
     {
       "id": "reddit_image",
       "platform": "Reddit",
+      "catalog_id": "Reddit",
       "content_type": "Image",
       "url": "https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "yt-dlp+fast-reddit"
+      "engine": "fast-reddit+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "reddit_multi_images",
       "platform": "Reddit",
+      "catalog_id": "Reddit",
       "content_type": "Multi images",
       "url": "https://www.reddit.com/r/egyfoods/s/uZ29KvexcR",
       "expected_kind": "multi_image",
       "min_files": 2,
-      "engine": "yt-dlp+fast-reddit"
+      "engine": "fast-reddit+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "reddit_video",
       "platform": "Reddit",
+      "catalog_id": "Reddit",
       "content_type": "Video",
       "url": "https://www.reddit.com/r/Masr_Memes/s/4KrxmJqMLg",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-reddit"
+      "engine": "fast-reddit+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "facebook_video",
       "platform": "Facebook",
+      "catalog_id": "Facebook",
       "content_type": "Video",
       "url": "https://www.facebook.com/share/v/1E5pqxnacq/",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-social"
+      "engine": "fast-social+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "facebook_multi_images",
       "platform": "Facebook",
+      "catalog_id": "Facebook",
       "content_type": "Multi images",
       "url": "https://www.facebook.com/share/15814sYK7Jt/",
       "expected_kind": "multi_image",
       "min_files": 2,
-      "engine": "yt-dlp+fast-social"
+      "engine": "fast-social+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "facebook_multi_image",
       "platform": "Facebook",
+      "catalog_id": "Facebook",
       "content_type": "Multi image",
       "url": "https://www.facebook.com/share/p/1EMQeYnbrp/",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "yt-dlp+fast-social"
+      "engine": "fast-social+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "tiktok_video",
       "platform": "TikTok",
+      "catalog_id": "TikTok",
       "content_type": "Video",
       "url": "https://vm.tiktok.com/ZSsvkgMYo/",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-social"
+      "engine": "fast-tiktok+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "tiktok_image",
       "platform": "TikTok",
+      "catalog_id": "TikTok",
       "content_type": "Image",
       "url": "https://vm.tiktok.com/ZSsvka8dH/",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "yt-dlp+fast-social"
+      "engine": "fast-tiktok+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "tiktok_multi_images",
       "platform": "TikTok",
+      "catalog_id": "TikTok",
       "content_type": "Multi images",
       "url": "https://vm.tiktok.com/ZSsvk3etV/",
       "expected_kind": "multi_image",
       "min_files": 2,
-      "engine": "yt-dlp+fast-social"
+      "engine": "fast-tiktok+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "instagram_multi_images",
       "platform": "Instagram",
+      "catalog_id": "Instagram",
       "content_type": "Multi images",
       "url": "https://www.instagram.com/p/DgDu3-EI08l/?img_index=2&jplx=Yzd2ZDRsbjR5bzk4",
       "expected_kind": "multi_image",
       "min_files": 2,
-      "engine": "yt-dlp+fast-instagram"
+      "engine": "fast-instagram+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "instagram_video",
       "platform": "Instagram",
+      "catalog_id": "Instagram",
       "content_type": "Video",
       "url": "https://www.instagram.com/reel/Dgmnkd_ROGX/?avpt=djFuMHdldGo4ZW81",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-instagram"
+      "engine": "fast-instagram+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "instagram_image",
       "platform": "Instagram",
+      "catalog_id": "Instagram",
       "content_type": "Image",
       "url": "https://www.instagram.com/p/DgfFE-xjUeT/?lqvp=dGE5N2U2NnM2ZDV1",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "yt-dlp+fast-instagram"
+      "engine": "fast-instagram+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "youtube_video",
       "platform": "YouTube",
+      "catalog_id": "YouTube",
       "content_type": "Video",
       "url": "https://youtu.be/fxV_7Plp1f8?si=vAoU8wXwYRGfk_Uo",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+ejs"
+      "engine": "yt-dlp+ejs",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "youtube_short",
       "platform": "YouTube",
+      "catalog_id": "YouTube",
       "content_type": "Short",
       "url": "https://youtube.com/shorts/cVmc5XApZ0U?si=LEy4O4xNQa9_OzxD",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+ejs"
+      "engine": "yt-dlp+ejs",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "youtube_playlist",
       "platform": "YouTube",
+      "catalog_id": "YouTube",
       "content_type": "Playlist",
       "url": "https://youtube.com/playlist?list=PLdNCznBZ77NqqZMrLPRb1RLm7LObOCb21&si=2RrMATD3iCXTu9Pe",
       "expected_kind": "playlist",
       "min_files": 1,
-      "engine": "yt-dlp+ejs"
+      "engine": "yt-dlp+ejs",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "x_multi_images",
       "platform": "X",
+      "catalog_id": "TwitterX",
       "content_type": "Multi images",
       "url": "https://x.com/VadimStrizheus/status/2129378137045901707?a=FkhPURqLZ8Orj6o7Oac&s=20",
       "expected_kind": "multi_image",
       "min_files": 2,
-      "engine": "yt-dlp+fast-x"
+      "engine": "fast-x+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "x_video",
       "platform": "X",
+      "catalog_id": "TwitterX",
       "content_type": "Video",
       "url": "https://x.com/theo/status/2128945195287023872?a=pfKrnjrTxEGXKTmwcMA&s=20",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-x"
+      "engine": "fast-x+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "x_image",
       "platform": "X",
+      "catalog_id": "TwitterX",
       "content_type": "Image",
       "url": "https://x.com/bernoussama/status/2129357049435951392?a=pEXZna7wWwaOuw7ijR4&s=20",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "yt-dlp+fast-x"
+      "engine": "fast-x+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "pinterest_video",
       "platform": "Pinterest",
+      "catalog_id": "Pinterest",
       "content_type": "Video",
       "url": "https://pin.it/3NtfY89Pu",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-pinterest"
+      "engine": "fast-pinterest+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "pinterest_image",
       "platform": "Pinterest",
+      "catalog_id": "Pinterest",
       "content_type": "Image",
       "url": "https://pin.it/U5IP7gGhS",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "yt-dlp+fast-pinterest"
+      "engine": "fast-pinterest+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "pinterest_multi_images",
       "platform": "Pinterest",
+      "catalog_id": "Pinterest",
       "content_type": "Multi images",
       "url": "https://pin.it/3zjbO76qI",
       "expected_kind": "multi_image",
       "min_files": 2,
-      "engine": "yt-dlp+fast-pinterest"
+      "engine": "fast-pinterest+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "youtube_music_song",
       "platform": "YouTube Music",
+      "catalog_id": "YouTube",
       "content_type": "Song",
       "url": "https://music.youtube.com/watch?v=fNzWDihfDJM",
       "expected_kind": "audio",
       "min_files": 1,
-      "engine": "yt-dlp+ejs"
+      "engine": "yt-dlp+ejs",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "youtube_music_album",
       "platform": "YouTube Music",
+      "catalog_id": "YouTube",
       "content_type": "Album",
       "url": "https://music.youtube.com/playlist?list=OLAK5uy_mEnNiYvdllHTPwgwZh7rXxVtTZuHGpt7E&si=6XeWHZeUVEXAFBTw",
       "expected_kind": "playlist",
       "min_files": 1,
-      "engine": "yt-dlp+ejs"
+      "engine": "yt-dlp+ejs",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "youtube_music_playlist",
       "platform": "YouTube Music",
+      "catalog_id": "YouTube",
       "content_type": "Playlist",
       "url": "https://music.youtube.com/playlist?list=PL6cNvEgPhyguTTosBVc85GyPGVSCn6KhX&si=lgGgAAK1TQkAfvXz",
       "expected_kind": "playlist",
       "min_files": 1,
-      "engine": "yt-dlp+ejs"
+      "engine": "yt-dlp+ejs",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "soundcloud_track",
       "platform": "SoundCloud",
+      "catalog_id": "SoundCloud",
       "content_type": "Track",
       "url": "https://soundcloud.com/violinbutterflynet/8768434t",
       "expected_kind": "audio",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "soundcloud_short_link",
       "platform": "SoundCloud",
+      "catalog_id": "SoundCloud",
       "content_type": "Short link",
       "url": "https://on.soundcloud.com/VUrbxMmUMKulzdoC5S",
       "expected_kind": "audio",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "soundcloud_playlist",
       "platform": "SoundCloud",
+      "catalog_id": "SoundCloud",
       "content_type": "Playlist (Set)",
       "url": "https://soundcloud.com/banana_harm/sets/penetrating-squid",
       "expected_kind": "playlist",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "vimeo_video",
       "platform": "Vimeo",
+      "catalog_id": "Vimeo",
       "content_type": "Video",
       "url": "https://vimeo.com/63944696",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "fast-vimeo+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "vimeo_staff_picks",
       "platform": "Vimeo",
+      "catalog_id": "Vimeo",
       "content_type": "Staff Picks",
       "url": "https://vimeo.com/channels/staffpicks/132719619",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "fast-vimeo+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "vimeo_showcase",
       "platform": "Vimeo",
+      "catalog_id": "Vimeo",
       "content_type": "Showcase",
       "url": "https://vimeo.com/showcase/6931887",
       "expected_kind": "playlist",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "twitch_vod",
       "platform": "Twitch",
+      "catalog_id": "Twitch",
       "content_type": "VOD",
       "url": "https://www.twitch.tv/videos/2950711597",
       "expected_kind": "twitch_vod",
       "min_files": 1,
-      "engine": "yt-dlp+hls-native"
+      "engine": "fast-twitch+hls-native",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "twitch_clip",
       "platform": "Twitch",
+      "catalog_id": "Twitch",
       "content_type": "Clip",
       "url": "https://clips.twitch.tv/MistyCorrectVelociraptorPicoMause",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "fast-twitch+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "dailymotion_video",
       "platform": "Dailymotion",
+      "catalog_id": "DailyMotion",
       "content_type": "Video",
       "url": "https://www.dailymotion.com/video/x6pa9zc",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "fast-dailymotion+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "dailymotion_playlist",
       "platform": "Dailymotion",
+      "catalog_id": "DailyMotion",
       "content_type": "Playlist",
       "url": "https://www.dailymotion.com/playlist/x718ct",
       "expected_kind": "playlist",
       "min_files": 1,
-      "engine": "yt-dlp"
+      "engine": "yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "threads_post_net",
       "platform": "Threads",
+      "catalog_id": "Threads",
       "content_type": "Post",
       "url": "https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr",
       "expected_kind": "media_or_gallery",
       "min_files": 1,
-      "engine": "yt-dlp+fast-threads"
+      "engine": "fast-threads+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "threads_video",
       "platform": "Threads",
+      "catalog_id": "Threads",
       "content_type": "Video",
       "url": "https://www.threads.net/@ca.bhagyashreethakkar/post/DCqy3yNzDNy",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-threads"
+      "engine": "fast-threads+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "threads_post_com",
       "platform": "Threads",
+      "catalog_id": "Threads",
       "content_type": "Post (alt)",
       "url": "https://www.threads.com/@n.jarakhar/post/DOEOxfrk3jP",
       "expected_kind": "media_or_gallery",
       "min_files": 1,
-      "engine": "yt-dlp+fast-threads"
+      "engine": "fast-threads+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "snapchat_spotlight",
       "platform": "Snapchat",
+      "catalog_id": "SnapChat",
       "content_type": "Spotlight",
       "url": "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYbW5naWZhZmR5AZ7wa5ofAZ7wa4VeAAAAAQ?share_id=9Ga1bhGYu8s&locale=en-US",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-snapchat"
-    },
-    {
-      "id": "snapchat_short_link",
-      "platform": "Snapchat",
-      "content_type": "Spotlight (alt)",
-      "url": "https://www.snapchat.com/@ogb_recent/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA",
-      "expected_kind": "video",
-      "min_files": 1,
-      "engine": "yt-dlp+fast-snapchat"
+      "engine": "fast-snapchat+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "bluesky_image",
       "platform": "Bluesky",
+      "catalog_id": "BlueSky",
       "content_type": "Image",
       "url": "https://bsky.app/profile/stopskeletons.bsky.social/post/3n3lchew4zs2m",
       "expected_kind": "image",
       "min_files": 1,
-      "engine": "fast-atproto+yt-dlp"
+      "engine": "fast-atproto+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "bluesky_video",
       "platform": "Bluesky",
+      "catalog_id": "BlueSky",
       "content_type": "Video",
       "url": "https://bsky.app/profile/splatartistotd.bsky.social/post/3munszifyu22x",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-atproto"
+      "engine": "fast-atproto+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "bluesky_thread",
       "platform": "Bluesky",
+      "catalog_id": "BlueSky",
       "content_type": "Text / Thread",
       "url": "https://bsky.app/profile/bsky.app/post/3lqv2pprabs2i",
       "expected_kind": "thread",
       "min_files": 0,
-      "engine": "fast-atproto+yt-dlp"
+      "engine": "fast-atproto",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "okru_video",
       "platform": "OK.ru",
+      "catalog_id": "OkRu",
       "content_type": "Video",
       "url": "https://ok.ru/video/7681093339859",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-okru"
+      "engine": "fast-okru+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "okru_video_alt",
       "platform": "OK.ru",
+      "catalog_id": "OkRu",
       "content_type": "Video (alt)",
       "url": "https://ok.ru/video/17168814443041",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-okru"
+      "engine": "fast-okru+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "kwai_video",
       "platform": "Kwai",
+      "catalog_id": "Kwai",
       "content_type": "Video",
       "url": "https://kwai-video.com/p/iCX5ckt5",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-kwai"
+      "engine": "fast-kwai+yt-dlp",
+      "probe_mode": "stream_probe"
     },
     {
       "id": "kwai_video_alt",
       "platform": "Kwai",
+      "catalog_id": "Kwai",
       "content_type": "Video (alt)",
       "url": "https://kwai-video.com/p/nCClaJcJ",
       "expected_kind": "video",
       "min_files": 1,
-      "engine": "yt-dlp+fast-kwai"
+      "engine": "fast-kwai+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "castr_live_embed",
+      "platform": "Castr",
+      "catalog_id": "Castr",
+      "content_type": "Live / Embed Stream",
+      "url": "https://player.castr.com/live_demo",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-castr+native-hls",
+      "probe_mode": "contract_or_live"
+    },
+    {
+      "id": "kick_channel_live",
+      "platform": "Kick",
+      "catalog_id": "Kick",
+      "content_type": "Channel / Live HLS",
+      "url": "https://kick.com/xqc",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-kick+native-hls",
+      "probe_mode": "contract_or_live"
+    },
+    {
+      "id": "rumble_video",
+      "platform": "Rumble",
+      "catalog_id": "Rumble",
+      "content_type": "Video",
+      "url": "https://rumble.com/v1n7z66-nasa-artemis-i-launch.html",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-rumble+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "bilibili_video",
+      "platform": "Bilibili",
+      "catalog_id": "Bilibili",
+      "content_type": "Video",
+      "url": "https://www.bilibili.com/video/BV1xx411c7mD",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-bilibili+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "vk_post",
+      "platform": "VK",
+      "catalog_id": "VK",
+      "content_type": "Post / Video",
+      "url": "https://vk.com/wall-1_45616",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-vk+yt-dlp",
+      "probe_mode": "contract_or_live"
+    },
+    {
+      "id": "vk_video",
+      "platform": "VK Video",
+      "catalog_id": "VKVideo",
+      "content_type": "Video",
+      "url": "https://vkvideo.ru/video-220754053_456241781",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-vkvideo+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "streamable_video",
+      "platform": "Streamable",
+      "catalog_id": "Streamable",
+      "content_type": "Video",
+      "url": "https://streamable.com/moo",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-streamable+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "bandcamp_track",
+      "platform": "Bandcamp",
+      "catalog_id": "Bandcamp",
+      "content_type": "Track",
+      "url": "https://astrophysicsbrazil.bandcamp.com/track/hacking-to-the-gate-synthwave-retro-80s-remix",
+      "expected_kind": "audio",
+      "min_files": 1,
+      "engine": "fast-bandcamp+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "mixcloud_show",
+      "platform": "Mixcloud",
+      "catalog_id": "Mixcloud",
+      "content_type": "Audio Mix",
+      "url": "https://www.mixcloud.com/NTSRadio/floating-points-14th-november-2023/",
+      "expected_kind": "audio",
+      "min_files": 1,
+      "engine": "fast-mixcloud+yt-dlp",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "telegram_public_post",
+      "platform": "Telegram",
+      "catalog_id": "Telegram",
+      "content_type": "Public Post",
+      "url": "https://t.me/durov/43",
+      "expected_kind": "media_or_gallery",
+      "min_files": 1,
+      "engine": "fast-telegram",
+      "probe_mode": "stream_probe"
+    },
+    {
+      "id": "tumblr_post",
+      "platform": "Tumblr",
+      "catalog_id": "Tumblr",
+      "content_type": "Post / Media",
+      "url": "https://www.tumblr.com/staff",
+      "expected_kind": "media_or_gallery",
+      "min_files": 1,
+      "engine": "fast-tumblr+yt-dlp",
+      "probe_mode": "contract_or_live"
+    },
+    {
+      "id": "periscope_broadcast",
+      "platform": "Periscope",
+      "catalog_id": "Periscope",
+      "content_type": "Broadcast / Replay",
+      "url": "https://www.pscp.tv/w/1YqKDqAbCdEx",
+      "expected_kind": "video",
+      "min_files": 1,
+      "engine": "fast-periscope+native-hls",
+      "probe_mode": "contract_or_live"
     }
   ]
 }

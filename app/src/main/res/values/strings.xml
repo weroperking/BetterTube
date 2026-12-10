@@ -377,23 +377,36 @@
     <string name="share_apk_chooser_title">Share BetterTube APK</string>
     <string name="share_apk_failed">Unable to prepare APK file for sharing</string>
 
-    <!-- Send feedback (D8) -->
-    <string name="send_feedback_title">Send feedback</string>
-    <string name="feedback_details_label">Details</string>
-    <string name="feedback_details_hint">Tell us a bit more about your questions or suggestions.</string>
-    <string name="feedback_char_counter">%1$d/1000</string>
-    <string name="feedback_contact_label">Contact details</string>
-    <string name="feedback_contact_hint">Email or social handle</string>
-    <string name="feedback_media_label">Photos and videos (%1$d/9)</string>
-    <string name="feedback_send">Send</string>
-    <string name="feedback_mail_cd">Send feedback via email</string>
-    <string name="feedback_add_media_cd">Add photo or video</string>
-    <string name="feedback_remove_media_cd">Remove attachment</string>
-    <string name="feedback_email_subject">BetterTube Feedback (v%1$s)</string>
-    <string name="feedback_chooser_title">Send feedback</string>
-    <string name="feedback_opened_github">No email app found — opened GitHub issue form instead</string>
-    <string name="feedback_open_failed">Unable to open email or browser</string>
-    <string name="feedback_or_github">Or submit an issue on GitHub</string>
+    <!-- UserJot Feedback, Roadmap, Updates & Bug Reporting -->
+    <string name="send_feedback_title">Feedback &amp; Roadmap</string>
+    <string name="userjot_hub_title">UserJot Community Hub</string>
+    <string name="userjot_hub_subtitle">Share ideas, upvote feature requests, and follow our public development roadmap on UserJot.</string>
+    <string name="userjot_feedback_title">Feedback board</string>
+    <string name="userjot_feedback_desc">Browse user suggestions, submit new ideas, and upvote what you want next.</string>
+    <string name="userjot_roadmap_title">Public Roadmap</string>
+    <string name="userjot_roadmap_desc">Track active development, upcoming extractors, and future releases.</string>
+    <string name="userjot_updates_title">Product Updates</string>
+    <string name="userjot_updates_desc">Read the latest changelog, improvements, and release notes.</string>
+    <string name="userjot_footer_feedback">Feedback</string>
+    <string name="userjot_footer_roadmap">Roadmap</string>
+    <string name="userjot_footer_updates">Updates</string>
+    <string name="userjot_open_board">Open feedback board</string>
+    <string name="userjot_open_roadmap">Open roadmap</string>
+    <string name="userjot_open_updates">View updates</string>
+    <string name="userjot_widget_title">UserJot Widget</string>
+    <string name="userjot_widget_desc">Interactive in-app feedback, ideas, and voting powered by UserJot.</string>
+    <string name="userjot_widget_open">Open in browser</string>
+
+    <string name="bug_report_action">Report a bug</string>
+    <string name="bug_report_dialog_title">Report an issue</string>
+    <string name="bug_report_dialog_subtitle">Choose where you would like to report this issue:</string>
+    <string name="bug_report_userjot_title">UserJot bug feedback</string>
+    <string name="bug_report_userjot_desc">Recommended · Fast submission form with upvoting, discussion, and direct dev updates.</string>
+    <string name="bug_report_userjot_badge">RECOMMENDED</string>
+    <string name="bug_report_github_title">GitHub Issues</string>
+    <string name="bug_report_github_desc">For developers &amp; open-source contributors with technical stack traces.</string>
+    <string name="bug_report_developer_badge">DEVELOPER</string>
+    <string name="feedback_open_failed">Unable to open feedback page in browser</string>
 
     <!-- About (D9), Policies, Credits & Tools preview -->
     <string name="about_title">About</string>
@@ -630,24 +643,33 @@
 
     <!-- First-time launch welcome flow -->
     <string name="welcome_title">Welcome to BetterTube</string>
-    <string name="welcome_subtitle">Search, browse, and save videos or music from your favorite platforms in one place.</string>
-    <string name="welcome_feature_1_title">Paste or search any link</string>
-    <string name="welcome_feature_1_desc">Copy a link from YouTube, Instagram, TikTok, and more, or search right from the home bar.</string>
-    <string name="welcome_feature_2_title">Built-in browser capture</string>
-    <string name="welcome_feature_2_desc">Open any site in the built-in browser to play and capture protected or login-gated media.</string>
-    <string name="welcome_feature_3_title">Offline library &amp; Vault</string>
-    <string name="welcome_feature_3_desc">Play saved audio and videos anytime, or lock private files inside your PIN-protected Vault.</string>
+    <string name="welcome_headline_prefix">Welcome to</string>
+    <string name="welcome_headline_brand">BetterTube</string>
+    <string name="welcome_subtitle">Search, stream, and download videos or music across 28+ platforms at native speed.</string>
+    <string name="welcome_feature_1_title">Instant link &amp; search engine</string>
+    <string name="welcome_feature_1_desc">Paste any link from YouTube, TikTok, Instagram, Twitch, and more, or search directly from home.</string>
+    <string name="welcome_feature_2_title">Built-in browser &amp; live capture</string>
+    <string name="welcome_feature_2_desc">Open protected or login-gated sites in the turbo in-app browser to capture streams &amp; galleries.</string>
+    <string name="welcome_feature_3_title">Offline player &amp; encrypted Vault</string>
+    <string name="welcome_feature_3_desc">Play saved audio and videos anytime, or lock private downloads behind your PIN-protected Vault.</string>
+    <string name="welcome_platforms_ready_badge">28+ native platforms ready</string>
+    <string name="welcome_trust_line">Fast native extraction · Ready out of the box</string>
     <string name="welcome_get_started">Get started</string>
 
-    <!-- Mandatory OTA updates -->
+    <!-- Mandatory & Full-Screen OTA updates -->
     <string name="ota_no_apk_asset_error">No compatible APK file was found for this release.</string>
     <string name="ota_download_http_error">Download failed (server returned HTTP %1$d). Please try again.</string>
     <string name="ota_download_generic_error">Could not download the update. Check your internet connection and try again.</string>
     <string name="ota_update_required_title">Update required</string>
     <string name="ota_update_required_subtitle">A new mandatory version of BetterTube is available. Update now to continue using the app.</string>
+    <string name="ota_discover_version_headline">Discover new\nversion v%1$s</string>
+    <string name="ota_whats_new_banner">New version of BetterTube:</string>
+    <string name="ota_security_verified">Security verified · Official BetterTube release</string>
+    <string name="ota_view_github_release">View on GitHub · %1$s</string>
+    <string name="ota_not_now">Not now</string>
     <string name="ota_version_transition">v%1$s → v%2$s</string>
     <string name="ota_whats_new_label">What\'s new</string>
-    <string name="ota_default_release_notes">Includes the latest fixes, extraction updates, and improvements.</string>
+    <string name="ota_default_release_notes">Includes the latest extraction engine upgrades, speed improvements, and stability fixes.</string>
     <string name="ota_update_now_button">Update now</string>
     <string name="ota_downloading_button">Downloading update…</string>
     <string name="ota_downloading_progress_bytes">%1$d%% (%2$s / %3$s)</string>
@@ -711,5 +733,29 @@
         <item quantity="other">Restored %1$d media files</item>
     </plurals>
     <string name="media_viewer_counter">%1$d / %2$d</string>
+
+    <!-- Feed error states -->
+    <string name="feed_error_youtube_title">Couldn\'t load YouTube feed</string>
+    <string name="feed_error_music_title">Couldn\'t load Music feed</string>
+
+    <!-- Content region settings -->
+    <string name="settings_region">Content region</string>
+    <string name="region_auto">Auto (System default)</string>
+    <string name="region_suggested">Suggested regions</string>
+    <string name="region_all">All regions</string>
+
+    <!-- Music discovery & search -->
+    <string name="music_search_hint">Search songs, artists, albums…</string>
+    <string name="music_region_chip">Region: %1$s</string>
+    <string name="music_search_clear_cd">Clear music search</string>
+    <string name="music_search_submit_cd">Search music</string>
+    <string name="music_search_songs_header">Songs</string>
+    <string name="music_search_albums_header">Albums &amp; Playlists</string>
+    <string name="music_search_empty">No songs or playlists found for \"%1$s\"</string>
+    <string name="music_section_charts">Top Charts</string>
+    <string name="music_section_new_releases">New Releases &amp; Featured</string>
+    <string name="music_section_quick_picks">Quick Picks</string>
+    <string name="music_section_moods">Moods &amp; Genres</string>
+    <string name="music_mood_all">All</string>
 </resources>
 

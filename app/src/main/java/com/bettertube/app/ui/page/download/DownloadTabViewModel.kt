@@ -10,8 +10,11 @@ import com.bettertube.app.data.FeedMusicItem
 import com.bettertube.app.data.FeedRepository
 import com.bettertube.app.data.FeedVideoItem
 import com.bettertube.app.data.MusicFeedContent
+import com.bettertube.app.data.MusicMoodCategory
+import com.bettertube.app.data.MusicSearchResult
 import com.bettertube.app.data.SubscribedChannel
 import com.bettertube.app.data.SubscriptionFeedContent
+import com.bettertube.app.data.YtDlpFeedRepository
 import com.bettertube.app.download.DownloaderV2
 import com.bettertube.app.util.AccountAuthManager
 import com.bettertube.app.util.BrokenSiteReportUtil
@@ -19,6 +22,7 @@ import com.bettertube.app.util.ImportedPlaylistDocument
 import com.bettertube.app.util.MediaGalleryResult
 import com.bettertube.app.util.NotificationUtil
 import com.bettertube.app.util.PlaylistResult
+import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.extractUrlFromSharedText
 import kotlinx.coroutines.Job
@@ -39,6 +43,16 @@ sealed interface SearchUiState {
     data class Results(val query: String, val items: List<FeedVideoItem>) : SearchUiState
 
     data class Error(val query: String, val message: String) : SearchUiState
+}
+
+sealed interface MusicSearchUiState {
+    data object Idle : MusicSearchUiState
+
+    data class Loading(val query: String) : MusicSearchUiState
+
+    data class Results(val result: MusicSearchResult) : MusicSearchUiState
+
+    data class Error(val query: String, val message: String) : MusicSearchUiState
 }
 
 sealed interface FeedUiState<out T> {
@@ -118,6 +132,15 @@ class DownloadTabViewModel(
     private val _searchSuggestions = MutableStateFlow<List<String>>(emptyList())
     val searchSuggestions = _searchSuggestions.asStateFlow()
 
+    private val _musicSearchQuery = MutableStateFlow("")
+    val musicSearchQuery = _musicSearchQuery.asStateFlow()
+
+    private val _musicSearchState = MutableStateFlow<MusicSearchUiState>(MusicSearchUiState.Idle)
+    val musicSearchState = _musicSearchState.asStateFlow()
+
+    private val _selectedMusicMoodId = MutableStateFlow<String?>(null)
+    val selectedMusicMoodId = _selectedMusicMoodId.asStateFlow()
+
     private val _youtubeFeedState =
         MutableStateFlow<FeedUiState<List<FeedVideoItem>>>(FeedUiState.Idle)
     val youtubeFeedState = _youtubeFeedState.asStateFlow()
@@ -153,6 +176,7 @@ class DownloadTabViewModel(
     private var lastAutoPromptedClipboardUrl: String? = null
     private var searchJob: Job? = null
     private var suggestJob: Job? = null
+    private var musicSearchJob: Job? = null
 
     init {
         hydrateFromCache()
@@ -170,11 +194,29 @@ class DownloadTabViewModel(
                     refreshMusicFeed(forceRefresh = true)
                 }
         }
+        viewModelScope.launch {
+            PreferenceUtil.AppSettingsStateFlow
+                .map { it.contentRegion }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    FeedCacheStore.clearRegionScopedFeeds()
+                    _youtubeFeedState.value = FeedUiState.Loading
+                    _musicFeedState.value = FeedUiState.Loading
+                    refreshYouTubeFeed(forceRefresh = true)
+                    refreshMusicFeed(forceRefresh = true)
+                    val activeMusicQuery = _musicSearchQuery.value.trim()
+                    if (activeMusicQuery.isNotEmpty()) {
+                        runMusicSearch(activeMusicQuery)
+                    }
+                }
+        }
     }
 
     private fun currentScopeKey(): String {
         val state = AccountAuthManager.accountState.value
-        return FeedCacheStore.authScopeKey(state.isSignedIn, state.restrictedModeEnabled)
+        val region = PreferenceUtil.resolveEffectiveRegionCode()
+        return FeedCacheStore.authScopeKey(state.isSignedIn, state.restrictedModeEnabled, region)
     }
 
     private fun hydrateFromCache() {
@@ -182,13 +224,13 @@ class DownloadTabViewModel(
         FeedCacheStore.getHotSearches()?.data?.takeIf { it.isNotEmpty() }?.let {
             _hotSearches.value = it
         }
-        FeedCacheStore.get<List<FeedVideoItem>>("yt_feed_$scopeKey")?.data?.takeIf { it.isNotEmpty() }?.let {
+        FeedCacheStore.get<List<FeedVideoItem>>("${YtDlpFeedRepository.YOUTUBE_CACHE_PREFIX}$scopeKey")?.data?.takeIf { it.isNotEmpty() }?.let {
             _youtubeFeedState.value = FeedUiState.Success(it)
         }
-        FeedCacheStore.get<MusicFeedContent>("music_feed_$scopeKey")?.data?.let {
+        FeedCacheStore.get<MusicFeedContent>("${YtDlpFeedRepository.MUSIC_CACHE_PREFIX}$scopeKey")?.data?.let {
             _musicFeedState.value = FeedUiState.Success(it)
         }
-        FeedCacheStore.get<SubscriptionFeedContent>("sub_feed_$scopeKey")?.data?.let {
+        FeedCacheStore.get<SubscriptionFeedContent>("${YtDlpFeedRepository.SUB_CACHE_PREFIX}$scopeKey")?.data?.let {
             _subFeedState.value = FeedUiState.Success(it)
         }
     }
@@ -366,7 +408,7 @@ class DownloadTabViewModel(
 
     fun ensureYouTubeLoaded() {
         val scopeKey = currentScopeKey()
-        val cached = FeedCacheStore.get<List<FeedVideoItem>>("yt_feed_$scopeKey")
+        val cached = FeedCacheStore.get<List<FeedVideoItem>>("${YtDlpFeedRepository.YOUTUBE_CACHE_PREFIX}$scopeKey")
         if (cached != null && cached.data.isNotEmpty() && _youtubeFeedState.value !is FeedUiState.Success) {
             _youtubeFeedState.value = FeedUiState.Success(cached.data)
         }
@@ -394,7 +436,7 @@ class DownloadTabViewModel(
                     }
                 }
                 .onFailure { th ->
-                    if (_youtubeFeedState.value !is FeedUiState.Success) {
+                    if (_youtubeFeedState.value !is FeedUiState.Success || forceRefresh) {
                         _youtubeFeedState.value =
                             FeedUiState.Error(
                                 BrokenSiteReportUtil.formatUserFriendlyError(App.context, th.message)
@@ -406,7 +448,7 @@ class DownloadTabViewModel(
 
     fun ensureMusicLoaded() {
         val scopeKey = currentScopeKey()
-        val cached = FeedCacheStore.get<MusicFeedContent>("music_feed_$scopeKey")
+        val cached = FeedCacheStore.get<MusicFeedContent>("${YtDlpFeedRepository.MUSIC_CACHE_PREFIX}$scopeKey")
         if (cached != null && _musicFeedState.value !is FeedUiState.Success) {
             _musicFeedState.value = FeedUiState.Success(cached.data)
         }
@@ -423,7 +465,10 @@ class DownloadTabViewModel(
                 .musicFeed()
                 .onSuccess { content ->
                     _musicFeedState.value = FeedUiState.Success(content)
-                    val featured = content.songMixes.firstOrNull() ?: content.trendingSongs.firstOrNull()
+                    val featured =
+                        content.charts.firstOrNull()
+                            ?: content.songMixes.firstOrNull()
+                            ?: content.trendingSongs.firstOrNull()
                     featured?.let { song ->
                         NotificationUtil.notifyRecommendedContent(
                             title = App.context.getString(R.string.notification_recommended_title),
@@ -433,7 +478,7 @@ class DownloadTabViewModel(
                     }
                 }
                 .onFailure { th ->
-                    if (_musicFeedState.value !is FeedUiState.Success) {
+                    if (_musicFeedState.value !is FeedUiState.Success || forceRefresh) {
                         _musicFeedState.value =
                             FeedUiState.Error(
                                 BrokenSiteReportUtil.formatUserFriendlyError(App.context, th.message)
@@ -443,13 +488,78 @@ class DownloadTabViewModel(
         }
     }
 
+    fun onMusicQueryChanged(value: String) {
+        _musicSearchQuery.value = value
+        if (value.isBlank()) {
+            musicSearchJob?.cancel()
+            _selectedMusicMoodId.value = null
+            _musicSearchState.value = MusicSearchUiState.Idle
+        }
+    }
+
+    fun submitMusicSearch(rawInput: String = _musicSearchQuery.value) {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) {
+            clearMusicSearch()
+            return
+        }
+        val extractedUrl = extractSupportedUrl(trimmed)
+        if (extractedUrl != null) {
+            fetchAndOpenQualitySheet(extractedUrl)
+            return
+        }
+        _selectedMusicMoodId.value = null
+        runMusicSearch(trimmed)
+    }
+
+    fun selectMusicMood(mood: MusicMoodCategory?) {
+        if (mood == null || _selectedMusicMoodId.value == mood.id) {
+            clearMusicSearch()
+            return
+        }
+        _selectedMusicMoodId.value = mood.id
+        _musicSearchQuery.value = mood.query
+        runMusicSearch(mood.query)
+    }
+
+    fun clearMusicSearch() {
+        musicSearchJob?.cancel()
+        _selectedMusicMoodId.value = null
+        _musicSearchQuery.value = ""
+        _musicSearchState.value = MusicSearchUiState.Idle
+    }
+
+    private fun runMusicSearch(query: String) {
+        musicSearchJob?.cancel()
+        musicSearchJob =
+            viewModelScope.launch {
+                _musicSearchState.value = MusicSearchUiState.Loading(query)
+                feedRepository
+                    .searchMusic(query)
+                    .onSuccess { result ->
+                        _musicSearchState.value = MusicSearchUiState.Results(result)
+                    }
+                    .onFailure { th ->
+                        _musicSearchState.value =
+                            MusicSearchUiState.Error(
+                                query = query,
+                                message =
+                                    BrokenSiteReportUtil.formatUserFriendlyError(
+                                        App.context,
+                                        th.message,
+                                    ),
+                            )
+                    }
+            }
+    }
+
     fun toggleMixesExpanded() {
         _mixesExpanded.update { !it }
     }
 
     fun ensureSubLoaded() {
         val scopeKey = currentScopeKey()
-        val cached = FeedCacheStore.get<SubscriptionFeedContent>("sub_feed_$scopeKey")
+        val cached = FeedCacheStore.get<SubscriptionFeedContent>("${YtDlpFeedRepository.SUB_CACHE_PREFIX}$scopeKey")
         if (cached != null && _subFeedState.value !is FeedUiState.Success) {
             _subFeedState.value = FeedUiState.Success(cached.data)
         }
@@ -466,7 +576,7 @@ class DownloadTabViewModel(
                 .subscriptions()
                 .onSuccess { content -> _subFeedState.value = FeedUiState.Success(content) }
                 .onFailure { th ->
-                    if (_subFeedState.value !is FeedUiState.Success) {
+                    if (_subFeedState.value !is FeedUiState.Success || forceRefresh) {
                         _subFeedState.value =
                             FeedUiState.Error(
                                 BrokenSiteReportUtil.formatUserFriendlyError(App.context, th.message)

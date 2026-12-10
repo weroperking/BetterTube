@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.PlaylistResult
@@ -183,10 +184,10 @@ private fun MetroListSyncHeaderCard(
             Brush.linearGradient(
                 colors =
                     listOf(
-                        Color(0xFFFF4D6D),
-                        Color(0xFFD63384),
-                        Color(0xFF8A2BE2),
-                        Color(0xFF4CC9F0),
+                        BetterTubeColors.MetroListPink,
+                        BetterTubeColors.MetroListMagenta,
+                        BetterTubeColors.MetroListViolet,
+                        BetterTubeColors.MetroListCyan,
                     )
             )
         }
@@ -218,9 +219,9 @@ private fun MetroListSyncHeaderCard(
                     brush =
                         Brush.linearGradient(
                             listOf(
-                                Color(0xFFFF4D6D).copy(alpha = 0.5f),
-                                Color(0xFF7209B7).copy(alpha = 0.45f),
-                                Color(0xFF4CC9F0).copy(alpha = 0.45f),
+                                BetterTubeColors.MetroListPink.copy(alpha = 0.5f),
+                                BetterTubeColors.MetroListPurple.copy(alpha = 0.45f),
+                                BetterTubeColors.MetroListCyan.copy(alpha = 0.45f),
                             )
                         ),
                     shape = RoundedCornerShape(14.dp),
@@ -257,7 +258,7 @@ private fun MetroListSyncHeaderCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 val dotColor =
                     when (syncStatus) {
-                        is PlaylistSyncStatus.Connected -> Color(0xFF2EC4B6)
+                        is PlaylistSyncStatus.Connected -> BetterTubeColors.MetroListTeal
                         PlaylistSyncStatus.Connecting -> MaterialTheme.betterTubeColors.accent
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }

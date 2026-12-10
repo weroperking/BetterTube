@@ -247,7 +247,7 @@ class OpenIssuesRegressionTests {
     }
 
     @Test
-    fun testEngineCiMatrixJson_hasAll46UrlsAnd17Platforms() {
+    fun testEngineCiMatrixJson_coversAll28CatalogPlatformsAndUniqueUrls() {
         val candidates =
             listOf(
                 File(".github/ci/engine-test-matrix.json"),
@@ -257,14 +257,24 @@ class OpenIssuesRegressionTests {
         requireNotNull(matrixFile) { "engine-test-matrix.json must exist at repository root" }
 
         val root = Json.parseToJsonElement(matrixFile.readText()).jsonObject
+        assertEquals("2", root["schema_version"]!!.jsonPrimitive.content)
+
         val cases = root["cases"]!!.jsonArray
-        assertEquals(46, cases.size)
+        assertEquals(57, cases.size)
+
+        val catalogIds = cases.map { it.jsonObject["catalog_id"]!!.jsonPrimitive.content }.toSet()
+        val expectedCatalogIds = PlatformCatalog.platforms.map { it.id.name }.toSet()
+        assertEquals(28, expectedCatalogIds.size)
+        assertEquals(expectedCatalogIds, catalogIds)
 
         val platforms = cases.map { it.jsonObject["platform"]!!.jsonPrimitive.content }.toSet()
-        assertEquals(17, platforms.size)
+        assertEquals(29, platforms.size)
+
+        val probeModes = cases.map { it.jsonObject["probe_mode"]!!.jsonPrimitive.content }.toSet()
+        assertTrue(probeModes.all { it == "stream_probe" || it == "contract_or_live" })
 
         val urls = cases.map { it.jsonObject["url"]!!.jsonPrimitive.content }
-        assertEquals(46, urls.toSet().size)
+        assertEquals(57, urls.toSet().size)
         assertTrue(urls.contains("https://music.youtube.com/watch?v=fNzWDihfDJM"))
         assertTrue(urls.contains("https://www.twitch.tv/videos/2950711597"))
         assertTrue(urls.contains("https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE"))
@@ -273,9 +283,11 @@ class OpenIssuesRegressionTests {
         assertTrue(urls.contains("https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr"))
         assertTrue(urls.contains("https://www.threads.com/@n.jarakhar/post/DOEOxfrk3jP"))
         assertTrue(
-            urls.contains("https://www.snapchat.com/@ogb_recent/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA") ||
-                urls.contains("https://t.snapchat.com/eEfU5ljk"),
+            urls.contains(
+                "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYbW5naWZhZmR5AZ7wa5ofAZ7wa4VeAAAAAQ?share_id=9Ga1bhGYu8s&locale=en-US"
+            )
         )
+        assertFalse(urls.any { it.contains("@ogb_recent/spotlight/") })
     }
 
     @Test

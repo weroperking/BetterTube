@@ -1,19 +1,7 @@
 package com.bettertube.app.ui.page.settings
 
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,108 +10,65 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bettertube.app.R
-import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.BetterTubeBadge
+import com.bettertube.app.ui.components.BugReportChoiceDialog
+import com.bettertube.app.ui.components.UserJotFooterLinksRow
+import com.bettertube.app.ui.components.UserJotWidgetView
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
-import com.bettertube.app.util.UpdateUtil
-
-private const val MAX_FEEDBACK_CHARS = 1000
-private const val MAX_MEDIA_ATTACHMENTS = 9
+import com.bettertube.app.util.AccountAuthManager
+import com.bettertube.app.util.UserJotManager
 
 @Composable
 fun SendFeedbackScreen(
-    ytDlpVersion: String,
+    ytDlpVersion: String = "",
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var details by rememberSaveable { mutableStateOf("") }
-    var contactDetails by rememberSaveable { mutableStateOf("") }
-    val attachments = remember { mutableStateListOf<Uri>() }
+    val accountState by AccountAuthManager.accountState.collectAsStateWithLifecycle()
+    var showBugDialog by rememberSaveable { mutableStateOf(false) }
 
-    val pickMultipleLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_MEDIA_ATTACHMENTS)
-        ) { uris ->
-            uris.forEach { uri ->
-                if (attachments.size < MAX_MEDIA_ATTACHMENTS && uri !in attachments) {
-                    attachments.add(uri)
-                }
-            }
-        }
-
-    val pickSingleLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.PickVisualMedia()
-        ) { uri ->
-            if (uri != null && attachments.size < MAX_MEDIA_ATTACHMENTS && uri !in attachments) {
-                attachments.add(uri)
-            }
-        }
-
-    fun launchMediaPicker() {
-        val remaining = MAX_MEDIA_ATTACHMENTS - attachments.size
-        if (remaining <= 0) return
-        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-        if (remaining == 1) {
-            pickSingleLauncher.launch(request)
-        } else {
-            pickMultipleLauncher.launch(request)
-        }
-    }
-
-    fun dispatchFeedback(preferEmail: Boolean) {
-        sendFeedbackIntent(
-            context = context,
-            details = details.trim(),
-            contactDetails = contactDetails.trim(),
-            attachments = attachments.toList(),
-            ytDlpVersion = ytDlpVersion,
-            preferEmail = preferEmail,
+    if (showBugDialog) {
+        BugReportChoiceDialog(
+            onDismiss = { showBugDialog = false },
+            errorMessage = if (ytDlpVersion.isNotBlank()) "yt-dlp: $ytDlpVersion" else "",
         )
     }
 
@@ -132,18 +77,6 @@ fun SendFeedbackScreen(
             title = stringResource(R.string.send_feedback_title),
             onNavigateBack = onNavigateBack,
             backTestTag = "feedback_back_button",
-            trailingContent = {
-                IconButton(
-                    onClick = { dispatchFeedback(preferEmail = true) },
-                    modifier = Modifier.size(48.dp).testTag("feedback_top_mail_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Email,
-                        contentDescription = stringResource(R.string.feedback_mail_cd),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            },
         )
 
         Column(
@@ -151,297 +84,267 @@ fun SendFeedbackScreen(
                 Modifier.fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text =
-                    buildAnnotatedString {
-                        append(stringResource(R.string.feedback_details_label))
-                        append(" ")
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) {
-                            append("*")
-                        }
-                    },
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val fieldColors =
-                OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    cursorColor = MaterialTheme.betterTubeColors.accent,
-                )
-
-            OutlinedTextField(
-                value = details,
-                onValueChange = { updated ->
-                    if (updated.length <= MAX_FEEDBACK_CHARS) {
-                        details = updated
-                    }
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.feedback_details_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                colors = fieldColors,
-                shape = MaterialTheme.shapes.medium,
-                minLines = 5,
-                maxLines = 9,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = 148.dp)
-                        .testTag("feedback_details_input"),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.End,
+            // Hero Hub Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("userjot_hub_hero_card"),
             ) {
-                Text(
-                    text = stringResource(R.string.feedback_char_counter, details.length),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("feedback_char_counter"),
-                )
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BetterTubeBadge(modifier = Modifier.size(52.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.userjot_hub_title),
+                            style =
+                                MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.userjot_hub_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = stringResource(R.string.feedback_contact_label),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = contactDetails,
-                onValueChange = { contactDetails = it },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.feedback_contact_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                colors = fieldColors,
-                shape = MaterialTheme.shapes.medium,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("feedback_contact_input"),
+            // Action Card 1: Feedback board
+            UserJotActionCard(
+                title = stringResource(R.string.userjot_feedback_title),
+                description = stringResource(R.string.userjot_feedback_desc),
+                icon = Icons.AutoMirrored.Outlined.Comment,
+                buttonLabel = stringResource(R.string.userjot_open_board),
+                onClick = { UserJotManager.openFeedback(context) },
+                testTag = "feedback_userjot_board_button",
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = stringResource(R.string.feedback_media_label, attachments.size),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+            // Action Card 2: Public Roadmap
+            UserJotActionCard(
+                title = stringResource(R.string.userjot_roadmap_title),
+                description = stringResource(R.string.userjot_roadmap_desc),
+                icon = Icons.Outlined.AltRoute,
+                buttonLabel = stringResource(R.string.userjot_open_roadmap),
+                onClick = { UserJotManager.openRoadmap(context) },
+                testTag = "feedback_userjot_roadmap_button",
             )
-            Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Action Card 3: Product Updates
+            UserJotActionCard(
+                title = stringResource(R.string.userjot_updates_title),
+                description = stringResource(R.string.userjot_updates_desc),
+                icon = Icons.Outlined.Campaign,
+                buttonLabel = stringResource(R.string.userjot_open_updates),
+                onClick = { UserJotManager.openUpdates(context) },
+                testTag = "feedback_userjot_updates_button",
+            )
+
+            // Bug reporting card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.08f),
+                border = BorderStroke(1.5.dp, MaterialTheme.betterTubeColors.accent),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button, onClick = { showBugDialog = true })
+                        .testTag("feedback_report_bug_button"),
             ) {
-                attachments.forEachIndexed { index, uri ->
-                    Box(
-                        modifier =
-                            Modifier.size(80.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .testTag("feedback_attachment_$index")
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.22f),
+                        modifier = Modifier.size(42.dp),
                     ) {
-                        AsyncImage(
-                            model = uri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
-                            modifier =
-                                Modifier.align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.betterTubeColors.badgeOverlay)
-                                    .clickable(role = Role.Button) { attachments.remove(uri) },
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.feedback_remove_media_cd),
-                                tint = MaterialTheme.betterTubeColors.badgeContent,
+                                imageVector = Icons.Outlined.BugReport,
+                                contentDescription = null,
+                                tint = MaterialTheme.betterTubeColors.accent,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.bug_report_action),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.betterTubeColors.accent,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.bug_report_userjot_badge),
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                    color = MaterialTheme.betterTubeColors.onAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.bug_report_dialog_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // Embedded UserJot Widget
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("userjot_embedded_widget_card"),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.userjot_widget_title),
+                            style =
+                                MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier.clip(RoundedCornerShape(8.dp))
+                                    .clickable { UserJotManager.openFeedback(context) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.userjot_widget_open),
+                                style =
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                color = MaterialTheme.betterTubeColors.link,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                tint = MaterialTheme.betterTubeColors.link,
                                 modifier = Modifier.size(14.dp),
                             )
                         }
                     }
-                }
-
-                if (attachments.size < MAX_MEDIA_ATTACHMENTS) {
-                    Surface(
-                        onClick = ::launchMediaPicker,
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.size(80.dp).testTag("feedback_add_media_button"),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.AddPhotoAlternate,
-                                contentDescription = stringResource(R.string.feedback_add_media_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.userjot_widget_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    UserJotWidgetView(
+                        accountState = accountState,
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .height(320.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .testTag("userjot_widget_webview"),
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = stringResource(R.string.feedback_or_github),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.betterTubeColors.link,
-                textDecoration = TextDecoration.Underline,
-                modifier =
-                    Modifier.clip(RoundedCornerShape(6.dp))
-                        .clickable(role = Role.Button) { dispatchFeedback(preferEmail = false) }
-                        .padding(vertical = 8.dp)
-                        .testTag("feedback_github_link"),
+            // Footer Links Row (Feedback, Roadmap, Updates)
+            Spacer(modifier = Modifier.height(8.dp))
+            UserJotFooterLinksRow(
+                modifier = Modifier.testTag("userjot_feedback_screen_footer"),
             )
-        }
-
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            PrimaryButton(
-                text = stringResource(R.string.feedback_send),
-                enabled = details.isNotBlank(),
-                onClick = { dispatchFeedback(preferEmail = true) },
-                testTag = "feedback_send_button",
-            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
-private fun sendFeedbackIntent(
-    context: Context,
-    details: String,
-    contactDetails: String,
-    attachments: List<Uri>,
-    ytDlpVersion: String,
-    preferEmail: Boolean,
+@Composable
+private fun UserJotActionCard(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    buttonLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "",
 ) {
-    val pkgInfo =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.PackageInfoFlags.of(0),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0)
-        }
-    val versionName = pkgInfo.versionName ?: "1.2.3"
-    val versionCode =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode
-        else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
-    val androidRelease = Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString()
-    val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-    val resolvedYtDlp = ytDlpVersion.ifBlank { context.getString(R.string.unknown) }
-
-    val subject = context.getString(R.string.feedback_email_subject, versionName)
-    val body =
-        buildString {
-            if (details.isNotBlank()) {
-                append(details)
-                append("\n\n")
-            }
-            if (contactDetails.isNotBlank()) {
-                append("Contact: ")
-                append(contactDetails)
-                append("\n\n")
-            }
-            append("--- Diagnostics ---\n")
-            append("App version: $versionName ($versionCode)\n")
-            append("Android version: Android $androidRelease (API ${Build.VERSION.SDK_INT})\n")
-            append("Device model: $deviceModel\n")
-            append("yt-dlp version: $resolvedYtDlp\n")
-        }
-
-    if (preferEmail) {
-        val emailIntent =
-            when {
-                attachments.size > 1 ->
-                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                        type = "*/*"
-                        putExtra(Intent.EXTRA_EMAIL, arrayOf(UpdateUtil.FEEDBACK_EMAIL))
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, body)
-                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(attachments))
-                        val clip = ClipData.newUri(context.contentResolver, "attachment", attachments.first())
-                        for (i in 1 until attachments.size) {
-                            clip.addItem(ClipData.Item(attachments[i]))
-                        }
-                        clipData = clip
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-
-                attachments.size == 1 ->
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "*/*"
-                        putExtra(Intent.EXTRA_EMAIL, arrayOf(UpdateUtil.FEEDBACK_EMAIL))
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, body)
-                        putExtra(Intent.EXTRA_STREAM, attachments.first())
-                        clipData = ClipData.newUri(context.contentResolver, "attachment", attachments.first())
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-
-                else ->
-                    Intent(Intent.ACTION_SENDTO).apply {
-                        data = Uri.parse("mailto:${UpdateUtil.FEEDBACK_EMAIL}")
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, body)
-                    }
-            }
-
-        val emailLaunched =
-            runCatching {
-                    context.startActivity(
-                        Intent.createChooser(
-                            emailIntent,
-                            context.getString(R.string.feedback_chooser_title),
-                        )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth().testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.betterTubeColors.accent,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-                .isSuccess
-        if (emailLaunched) return
-    }
-
-    val githubUri =
-        Uri.parse(UpdateUtil.PROJECT_ISSUES_URL)
-            .buildUpon()
-            .appendQueryParameter("title", subject)
-            .appendQueryParameter("body", body)
-            .build()
-    val githubIntent = Intent(Intent.ACTION_VIEW, githubUri)
-    val githubLaunched = runCatching { context.startActivity(githubIntent) }.isSuccess
-    if (githubLaunched) {
-        if (preferEmail) {
-            Toast.makeText(context, R.string.feedback_opened_github, Toast.LENGTH_SHORT).show()
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
-    } else {
-        Toast.makeText(context, R.string.feedback_open_failed, Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -1,0 +1,1168 @@
+2026-12-09T15:11:55.2983769Z Current runner version: '2.338.2'
+2026-12-09T15:11:55.3024251Z ##[group]Runner Image Provisioner
+2026-12-09T15:11:55.3025686Z Hosted Compute Agent
+2026-12-09T15:11:55.3026835Z Version: 20261111.635
+2026-12-09T15:11:55.3027992Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-09T15:11:55.3029789Z Build Date: 2026-11-11T01:49:01Z
+2026-12-09T15:11:55.3031177Z Worker ID: {b2d957fe-cb62-401d-9cc4-e68d107ad905}
+2026-12-09T15:11:55.3032680Z Region: eastus
+2026-12-09T15:11:55.3033810Z Cloud: Azure
+2026-12-09T15:11:55.3034741Z ##[endgroup]
+2026-12-09T15:11:55.3037383Z ##[group]Operating System
+2026-12-09T15:11:55.3038502Z Ubuntu
+2026-12-09T15:11:55.3039473Z 26.04.1
+2026-12-09T15:11:55.3040417Z LTS
+2026-12-09T15:11:55.3041498Z ##[endgroup]
+2026-12-09T15:11:55.3042593Z ##[group]Runner Image
+2026-12-09T15:11:55.3043706Z Image: ubuntu-26.04
+2026-12-09T15:11:55.3044762Z Version: 20261129.15.1
+2026-12-09T15:11:55.3047074Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-09T15:11:55.3049897Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-09T15:11:55.3051909Z ##[endgroup]
+2026-12-09T15:11:55.3054062Z ##[group]GITHUB_TOKEN Permissions
+2026-12-09T15:11:55.3057895Z Contents: read
+2026-12-09T15:11:55.3058948Z Metadata: read
+2026-12-09T15:11:55.3060046Z ##[endgroup]
+2026-12-09T15:11:55.3063765Z Secret source: Actions
+2026-12-09T15:11:55.3065434Z Cache mode: write
+2026-12-09T15:11:55.3067080Z Prepare workflow directory
+2026-12-09T15:11:55.3613831Z Prepare all required actions
+2026-12-09T15:11:55.3694134Z Getting action download info
+2026-12-09T15:11:55.6625839Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-09T15:11:55.7677137Z Download action repository 'actions/setup-python@v5' (SHA:a26af69be951a213d495a4c3e4e4022e16d87065)
+2026-12-09T15:11:55.8379040Z Download action repository 'denoland/setup-deno@v2' (SHA:22d081ff2d3a40755e97629de92e3bcbfa7cf2ed)
+2026-12-09T15:11:55.9652146Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-09T15:11:56.1803698Z Uses: weroperking/BetterTube/.github/workflows/engine-ci.yml@refs/heads/main (a4021b08b569b7a6c26b8c361d57638e07c1be77)
+2026-12-09T15:11:56.1809502Z Complete job name: Engine Integration CI Gate / Live 46-URL / 17-Platform Matrix
+2026-12-09T15:11:56.2907861Z ##[group]Run actions/checkout@v4
+2026-12-09T15:11:56.2908897Z with:
+2026-12-09T15:11:56.2909408Z   repository: weroperking/BetterTube
+2026-12-09T15:11:56.2913714Z   token: ***
+2026-12-09T15:11:56.2914215Z   ssh-strict: true
+2026-12-09T15:11:56.2914698Z   ssh-user: git
+2026-12-09T15:11:56.2915202Z   persist-credentials: true
+2026-12-09T15:11:56.2915735Z   clean: true
+2026-12-09T15:11:56.2916220Z   sparse-checkout-cone-mode: true
+2026-12-09T15:11:56.2916802Z   fetch-depth: 1
+2026-12-09T15:11:56.2917272Z   fetch-tags: false
+2026-12-09T15:11:56.2917758Z   show-progress: true
+2026-12-09T15:11:56.2918286Z   lfs: false
+2026-12-09T15:11:56.2918737Z   submodules: false
+2026-12-09T15:11:56.2919239Z   set-safe-directory: true
+2026-12-09T15:11:56.2919796Z   allow-unsafe-pr-checkout: false
+2026-12-09T15:11:56.2920730Z ##[endgroup]
+2026-12-09T15:11:56.6114264Z Syncing repository: weroperking/BetterTube
+2026-12-09T15:11:56.6116626Z ##[group]Getting Git version info
+2026-12-09T15:11:56.6117598Z Working directory is '/home/runner/work/BetterTube/BetterTube'
+2026-12-09T15:11:56.6118783Z [command]/usr/bin/git version
+2026-12-09T15:11:56.6140218Z git version 2.56.1
+2026-12-09T15:11:56.6174996Z ##[endgroup]
+2026-12-09T15:11:56.6191910Z Temporarily overriding HOME='/home/runner/work/_temp/7f8a5f12-e0ee-4975-868b-ca54096646e5' before making global git config changes
+2026-12-09T15:11:56.6195014Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-09T15:11:56.6199470Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/BetterTube/BetterTube
+2026-12-09T15:11:56.6286535Z Deleting the contents of '/home/runner/work/BetterTube/BetterTube'
+2026-12-09T15:11:56.6290626Z ##[group]Initializing the repository
+2026-12-09T15:11:56.6299301Z [command]/usr/bin/git init /home/runner/work/BetterTube/BetterTube
+2026-12-09T15:11:56.6435294Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-09T15:11:56.6437301Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-09T15:11:56.6438740Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-09T15:11:56.6440093Z hint: call:
+2026-12-09T15:11:56.6440606Z hint:
+2026-12-09T15:11:56.6441469Z hint: 	git config --global init.defaultBranch <name>
+2026-12-09T15:11:56.6442336Z hint:
+2026-12-09T15:11:56.6443349Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-09T15:11:56.6444455Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-09T15:11:56.6445268Z hint:
+2026-12-09T15:11:56.6446049Z hint: 	git branch -m <name>
+2026-12-09T15:11:56.6446640Z hint:
+2026-12-09T15:11:56.6447326Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-09T15:11:56.6452404Z Initialized empty Git repository in /home/runner/work/BetterTube/BetterTube/.git/
+2026-12-09T15:11:56.6467548Z [command]/usr/bin/git remote add origin https://github.com/weroperking/BetterTube
+2026-12-09T15:11:56.6541817Z ##[endgroup]
+2026-12-09T15:11:56.6543948Z ##[group]Disabling automatic garbage collection
+2026-12-09T15:11:56.6547890Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-09T15:11:56.6593696Z ##[endgroup]
+2026-12-09T15:11:56.6594979Z ##[group]Setting up auth
+2026-12-09T15:11:56.6605726Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-09T15:11:56.6653659Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-09T15:11:56.7187936Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-09T15:11:56.7227619Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-09T15:11:56.7524574Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-09T15:11:56.7570720Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-09T15:11:56.7869731Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-09T15:11:56.7916794Z ##[endgroup]
+2026-12-09T15:11:56.7918635Z ##[group]Fetching the repository
+2026-12-09T15:11:56.7929151Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a4021b08b569b7a6c26b8c361d57638e07c1be77:refs/remotes/origin/main
+2026-12-09T15:12:00.4834005Z From https://github.com/weroperking/BetterTube
+2026-12-09T15:12:00.4836682Z  * [new ref]         a4021b08b569b7a6c26b8c361d57638e07c1be77 -> origin/main
+2026-12-09T15:12:00.4842312Z ##[endgroup]
+2026-12-09T15:12:00.4844620Z ##[group]Determining the checkout info
+2026-12-09T15:12:00.4847153Z ##[endgroup]
+2026-12-09T15:12:00.4849266Z [command]/usr/bin/git sparse-checkout disable
+2026-12-09T15:12:00.4912728Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-09T15:12:00.4948286Z ##[group]Checking out the ref
+2026-12-09T15:12:00.4953279Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-09T15:12:00.6172671Z Switched to a new branch 'main'
+2026-12-09T15:12:00.6177712Z branch 'main' set up to track 'origin/main'.
+2026-12-09T15:12:00.6241722Z ##[endgroup]
+2026-12-09T15:12:00.6245446Z [command]/usr/bin/git log -1 --format=%H
+2026-12-09T15:12:00.6275075Z a4021b08b569b7a6c26b8c361d57638e07c1be77
+2026-12-09T15:12:00.6787031Z ##[group]Run actions/setup-python@v5
+2026-12-09T15:12:00.6788374Z with:
+2026-12-09T15:12:00.6789293Z   python-version: 3.12
+2026-12-09T15:12:00.6790358Z   check-latest: false
+2026-12-09T15:12:00.6800830Z   token: ***
+2026-12-09T15:12:00.6801933Z   update-environment: true
+2026-12-09T15:12:00.6803080Z   allow-prereleases: false
+2026-12-09T15:12:00.6804215Z   freethreaded: false
+2026-12-09T15:12:00.6805227Z ##[endgroup]
+2026-12-09T15:12:00.8364702Z ##[group]Installed versions
+2026-12-09T15:12:00.8512641Z (node:2381) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-09T15:12:00.8514139Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-09T15:12:00.8515184Z Successfully set up CPython (3.12.16)
+2026-12-09T15:12:00.8516279Z ##[endgroup]
+2026-12-09T15:12:00.8678160Z ##[group]Run denoland/setup-deno@v2
+2026-12-09T15:12:00.8678720Z with:
+2026-12-09T15:12:00.8679119Z   deno-version: v2.x
+2026-12-09T15:12:00.8679508Z   deno-binary-name: deno
+2026-12-09T15:12:00.8679902Z   cache: false
+2026-12-09T15:12:00.8680239Z env:
+2026-12-09T15:12:00.8680687Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:00.8681711Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T15:12:00.8682494Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:00.8683188Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:00.8683910Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:00.8684628Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T15:12:00.8685216Z ##[endgroup]
+2026-12-09T15:12:01.1885744Z Going to install stable version 2.9.9.
+2026-12-09T15:12:01.1897036Z Downloading Deno from https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip.
+2026-12-09T15:12:01.4544109Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/4a827eef-63fb-4af9-a7de-e500dc0c6219
+2026-12-09T15:12:02.2548360Z Cached Deno to /opt/hostedtoolcache/deno/2.9.9/x64.
+2026-12-09T15:12:02.2573198Z Installation complete.
+2026-12-09T15:12:02.2743957Z ##[group]Run sudo apt-get update
+2026-12-09T15:12:02.2744366Z [36;1msudo apt-get update[0m
+2026-12-09T15:12:02.2744655Z [36;1msudo apt-get install -y ffmpeg[0m
+2026-12-09T15:12:02.2745032Z [36;1mpython3 -m pip install --upgrade pip[0m
+2026-12-09T15:12:02.2745563Z [36;1mpython3 -m pip install --pre "yt-dlp[default,curl-cffi]" bgutil-ytdlp-pot-provider[0m
+2026-12-09T15:12:02.2790768Z shell: /usr/bin/bash -e {0}
+2026-12-09T15:12:02.2791065Z env:
+2026-12-09T15:12:02.2791823Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:02.2792298Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T15:12:02.2792779Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:02.2793206Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:02.2793653Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:02.2794136Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T15:12:02.2794488Z ##[endgroup]
+2026-12-09T15:12:02.3757012Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-09T15:12:02.4115083Z Hit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease
+2026-12-09T15:12:02.4135723Z Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+2026-12-09T15:12:02.4167668Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+2026-12-09T15:12:02.4226859Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+2026-12-09T15:12:02.4245121Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+2026-12-09T15:12:02.4456035Z Get:7 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main armhf Packages [1186 B]
+2026-12-09T15:12:02.4665761Z Get:8 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [205 kB]
+2026-12-09T15:12:02.4708811Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [988 kB]
+2026-12-09T15:12:02.4807485Z Get:17 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [190 kB]
+2026-12-09T15:12:02.4948561Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [219 kB]
+2026-12-09T15:12:02.5046166Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [473 kB]
+2026-12-09T15:12:02.5087327Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [159 kB]
+2026-12-09T15:12:02.5143316Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [708 kB]
+2026-12-09T15:12:02.5168582Z Get:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [145 kB]
+2026-12-09T15:12:02.5193043Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [18.5 kB]
+2026-12-09T15:12:02.5213978Z Get:16 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [2512 B]
+2026-12-09T15:12:02.5228633Z Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [828 kB]
+2026-12-09T15:12:02.5295005Z Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [181 kB]
+2026-12-09T15:12:02.5761036Z Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [285 kB]
+2026-12-09T15:12:02.5787254Z Get:21 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [102 kB]
+2026-12-09T15:12:02.5813109Z Get:22 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [680 kB]
+2026-12-09T15:12:02.5863770Z Get:23 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [141 kB]
+2026-12-09T15:12:02.5880084Z Get:24 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [28.7 kB]
+2026-12-09T15:12:02.5895175Z Get:25 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [4024 B]
+2026-12-09T15:12:06.6094431Z Fetched 5776 kB in 1s (11.4 MB/s)
+2026-12-09T15:12:07.4140077Z Reading package lists...
+2026-12-09T15:12:07.4509637Z Reading package lists...
+2026-12-09T15:12:07.6667975Z Building dependency tree...
+2026-12-09T15:12:07.6677142Z Reading state information...
+2026-12-09T15:12:07.7961771Z Solving dependencies...
+2026-12-09T15:12:07.9144403Z The following additional packages will be installed:
+2026-12-09T15:12:07.9145323Z   libaacs0 libass9 libasyncns0 libavc1394-0 libavcodec62 libavdevice62
+2026-12-09T15:12:07.9146310Z   libavfilter11 libavformat62 libavutil60 libbdplus0 libbluray3 libbs2b0
+2026-12-09T15:12:07.9147383Z   libcdio-cdda2t64 libcdio-paranoia2t64 libcdio19t64 libchromaprint1 libcjson1
+2026-12-09T15:12:07.9148450Z   libcodec2-1.2 libdav1d7 libdc1394-25 libdecor-0-0 libdecor-0-plugin-1-gtk
+2026-12-09T15:12:07.9149560Z   libdvdnav4 libdvdread8t64 libfftw3-single3 libflac14 libflite1 libgme0
+2026-12-09T15:12:07.9156603Z   libgsm1 libiec61883-0 libjack-jackd2-0 liblilv-0-0 libmbedcrypto16
+2026-12-09T15:12:07.9160579Z   libmp3lame0 libmpg123-0t64 libmysofa1 libopenal-data libopenal1
+2026-12-09T15:12:07.9161570Z   libopenmpt0t64 libopus0 libpipewire-0.3-0t64 libpipewire-0.3-common
+2026-12-09T15:12:07.9162431Z   libplacebo360 libpulse0 librav1e0.8 libraw1394-11 librist4 librubberband3
+2026-12-09T15:12:07.9163305Z   libsamplerate0 libsdl2-2.0-0 libsdl2-classic libserd-0-0 libshine3
+2026-12-09T15:12:07.9164192Z   libsndfile1 libsord-0-0 libsoxr0 libspa-0.2-modules libspeex1 libsratom-0-0
+2026-12-09T15:12:07.9165066Z   libsrt1.5-gnutls libssh-4 libsvtav1enc2 libswresample6 libswscale9
+2026-12-09T15:12:07.9165929Z   libtheoradec2 libtheoraenc2 libtwolame0 libudfread3 libunibreak6 libva-drm2
+2026-12-09T15:12:07.9166814Z   libva-x11-2 libva2 libvdpau1 libvidstab1.1 libvorbisenc2 libvpl2 libvpx12
+2026-12-09T15:12:07.9168207Z   libwebrtc-audio-processing-1-3 libx264-165 libx265-215 libxcb-shape0 libxv1
+2026-12-09T15:12:07.9168989Z   libxvidcore4 libzimg2 libzix-0-0 libzvbi-common libzvbi0t64
+2026-12-09T15:12:07.9169565Z   ocl-icd-libopencl1
+2026-12-09T15:12:07.9172254Z Suggested packages:
+2026-12-09T15:12:07.9172897Z   ffmpeg-doc libcuda1 libnvcuvid1 libnvidia-encode1 libbluray-bdj libdvdcss2
+2026-12-09T15:12:07.9173807Z   libfftw3-bin libfftw3-dev jackd2 libportaudio2 opus-tools pipewire
+2026-12-09T15:12:07.9174585Z   pulseaudio libraw1394-doc serdi sordi speex opencl-icd
+2026-12-09T15:12:07.9620716Z The following NEW packages will be installed:
+2026-12-09T15:12:07.9621666Z   ffmpeg libaacs0 libass9 libasyncns0 libavc1394-0 libavcodec62 libavdevice62
+2026-12-09T15:12:07.9622545Z   libavfilter11 libavformat62 libavutil60 libbdplus0 libbluray3 libbs2b0
+2026-12-09T15:12:07.9623450Z   libcdio-cdda2t64 libcdio-paranoia2t64 libcdio19t64 libchromaprint1 libcjson1
+2026-12-09T15:12:07.9624400Z   libcodec2-1.2 libdav1d7 libdc1394-25 libdecor-0-0 libdecor-0-plugin-1-gtk
+2026-12-09T15:12:07.9625389Z   libdvdnav4 libdvdread8t64 libfftw3-single3 libflac14 libflite1 libgme0
+2026-12-09T15:12:07.9633292Z   libgsm1 libiec61883-0 libjack-jackd2-0 liblilv-0-0 libmbedcrypto16
+2026-12-09T15:12:07.9634439Z   libmp3lame0 libmpg123-0t64 libmysofa1 libopenal-data libopenal1
+2026-12-09T15:12:07.9635421Z   libopenmpt0t64 libopus0 libpipewire-0.3-0t64 libpipewire-0.3-common
+2026-12-09T15:12:07.9636387Z   libplacebo360 libpulse0 librav1e0.8 libraw1394-11 librist4 librubberband3
+2026-12-09T15:12:07.9637325Z   libsamplerate0 libsdl2-2.0-0 libsdl2-classic libserd-0-0 libshine3
+2026-12-09T15:12:07.9638302Z   libsndfile1 libsord-0-0 libsoxr0 libspa-0.2-modules libspeex1 libsratom-0-0
+2026-12-09T15:12:07.9639263Z   libsrt1.5-gnutls libssh-4 libsvtav1enc2 libswresample6 libswscale9
+2026-12-09T15:12:07.9640283Z   libtheoradec2 libtheoraenc2 libtwolame0 libudfread3 libunibreak6 libva-drm2
+2026-12-09T15:12:07.9641771Z   libva-x11-2 libva2 libvdpau1 libvidstab1.1 libvorbisenc2 libvpl2 libvpx12
+2026-12-09T15:12:07.9642872Z   libwebrtc-audio-processing-1-3 libx264-165 libx265-215 libxcb-shape0 libxv1
+2026-12-09T15:12:07.9644422Z   libxvidcore4 libzimg2 libzix-0-0 libzvbi-common libzvbi0t64
+2026-12-09T15:12:07.9645131Z   ocl-icd-libopencl1
+2026-12-09T15:12:07.9939351Z 0 upgraded, 89 newly installed, 0 to remove and 137 not upgraded.
+2026-12-09T15:12:07.9940085Z Need to get 69.3 MB of archives.
+2026-12-09T15:12:07.9940716Z After this operation, 183 MB of additional disk space will be used.
+2026-12-09T15:12:07.9941806Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-09T15:12:08.1051167Z Get:2 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libva2 amd64 2.23.0-1ubuntu1 [77.0 kB]
+2026-12-09T15:12:08.1086197Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libva-drm2 amd64 2.23.0-1ubuntu1 [7126 B]
+2026-12-09T15:12:08.1103600Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libva-x11-2 amd64 2.23.0-1ubuntu1 [12.2 kB]
+2026-12-09T15:12:08.1121387Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libvdpau1 amd64 1.5-4 [27.7 kB]
+2026-12-09T15:12:08.1139502Z Get:6 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libvpl2 amd64 1:2.16.0-1 [135 kB]
+2026-12-09T15:12:08.1171925Z Get:7 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 ocl-icd-libopencl1 amd64 2.3.4-1 [41.0 kB]
+2026-12-09T15:12:08.1189859Z Get:8 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libavutil60 amd64 7:8.0.1-3ubuntu2 [485 kB]
+2026-12-09T15:12:08.1236980Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libcodec2-1.2 amd64 1.2.0-4 [9016 kB]
+2026-12-09T15:12:08.1740773Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libdav1d7 amd64 1.5.3-1 [561 kB]
+2026-12-09T15:12:08.1792037Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libgsm1 amd64 1.0.23-2 [30.2 kB]
+2026-12-09T15:12:08.1809157Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libmpg123-0t64 amd64 1.33.3-2 [180 kB]
+2026-12-09T15:12:08.1833741Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libmp3lame0 amd64 3.101~svn6525+dfsg-2ubuntu0.1 [123 kB]
+2026-12-09T15:12:08.1855291Z Get:14 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libopus0 amd64 1.6.1-1 [3557 kB]
+2026-12-09T15:12:08.2103340Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 librav1e0.8 amd64 0.8.1-7 [1062 kB]
+2026-12-09T15:12:08.2173691Z Get:16 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libshine3 amd64 3.1.1-3build1 [24.9 kB]
+2026-12-09T15:12:08.2190112Z Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libspeex1 amd64 1.2.1-3ubuntu0.26.04.1 [64.1 kB]
+2026-12-09T15:12:08.2210899Z Get:18 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libsvtav1enc2 amd64 2.3.0+dfsg-1build1 [2782 kB]
+2026-12-09T15:12:08.2379257Z Get:19 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libsoxr0 amd64 0.1.3-4.1 [82.0 kB]
+2026-12-09T15:12:08.2400465Z Get:20 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libswresample6 amd64 7:8.0.1-3ubuntu2 [80.9 kB]
+2026-12-09T15:12:08.2840776Z Get:21 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libtheoradec2 amd64 1.2.0+dfsg-6 [56.5 kB]
+2026-12-09T15:12:08.2864278Z Get:22 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libtheoraenc2 amd64 1.2.0+dfsg-6 [108 kB]
+2026-12-09T15:12:08.2887960Z Get:23 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libtwolame0 amd64 0.4.0-2build4 [53.3 kB]
+2026-12-09T15:12:08.2911019Z Get:24 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libvorbisenc2 amd64 1.3.7-3build2 [79.9 kB]
+2026-12-09T15:12:08.2931957Z Get:25 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libvpx12 amd64 1.16.0-3 [1257 kB]
+2026-12-09T15:12:08.3027956Z Get:26 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libx264-165 amd64 2:0.165.3222+gitb35605ac-3build1 [610 kB]
+2026-12-09T15:12:08.3082200Z Get:27 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libx265-215 amd64 4.1-4 [1321 kB]
+2026-12-09T15:12:08.3176660Z Get:28 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libxvidcore4 amd64 2:1.3.7-3 [221 kB]
+2026-12-09T15:12:08.3205071Z Get:29 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libzvbi-common all 0.2.44-1ubuntu2 [43.0 kB]
+2026-12-09T15:12:08.3223020Z Get:30 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libzvbi0t64 amd64 0.2.44-1ubuntu2 [266 kB]
+2026-12-09T15:12:08.3259374Z Get:31 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libavcodec62 amd64 7:8.0.1-3ubuntu2 [10.2 MB]
+2026-12-09T15:12:08.3986485Z Get:32 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libraw1394-11 amd64 2.1.2-2build4 [26.3 kB]
+2026-12-09T15:12:08.4002608Z Get:33 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libavc1394-0 amd64 0.5.4-5build4 [15.9 kB]
+2026-12-09T15:12:08.4018245Z Get:34 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libunibreak6 amd64 6.1-3build1 [25.0 kB]
+2026-12-09T15:12:08.4035029Z Get:35 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libass9 amd64 1:0.17.4-2 [117 kB]
+2026-12-09T15:12:08.4054789Z Get:36 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libudfread3 amd64 1.2.0-2 [17.2 kB]
+2026-12-09T15:12:08.4071763Z Get:37 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libbluray3 amd64 1:1.4.1-1 [133 kB]
+2026-12-09T15:12:08.4092669Z Get:38 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libchromaprint1 amd64 1.6.0-2build1 [34.0 kB]
+2026-12-09T15:12:08.4566951Z Get:39 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libdvdread8t64 amd64 7.0.1-1 [63.8 kB]
+2026-12-09T15:12:08.4593900Z Get:40 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libdvdnav4 amd64 7.0.0-2 [40.0 kB]
+2026-12-09T15:12:08.4612855Z Get:41 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libgme0 amd64 0.6.4-1 [145 kB]
+2026-12-09T15:12:08.4636139Z Get:42 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libopenmpt0t64 amd64 0.8.4-1 [749 kB]
+2026-12-09T15:12:08.4696319Z Get:43 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libcjson1 amd64 1.7.19-2 [22.9 kB]
+2026-12-09T15:12:08.4712575Z Get:44 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libmbedcrypto16 amd64 3.6.5-0.1ubuntu2 [262 kB]
+2026-12-09T15:12:08.4745831Z Get:45 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 librist4 amd64 0.2.11+dfsg-1build1 [76.9 kB]
+2026-12-09T15:12:08.4766402Z Get:46 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libsrt1.5-gnutls amd64 1.5.4-3 [342 kB]
+2026-12-09T15:12:08.4804967Z Get:47 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libssh-4 amd64 0.11.3-1ubuntu2.1 [209 kB]
+2026-12-09T15:12:08.4835954Z Get:48 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libavformat62 amd64 7:8.0.1-3ubuntu2 [1330 kB]
+2026-12-09T15:12:08.4932536Z Get:49 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libbs2b0 amd64 3.1.0+dfsg-8build1 [11.5 kB]
+2026-12-09T15:12:08.4948465Z Get:50 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libflite1 amd64 2.2-7build1 [13.5 MB]
+2026-12-09T15:12:08.7570889Z Get:51 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libserd-0-0 amd64 0.32.6-1 [44.5 kB]
+2026-12-09T15:12:08.7591791Z Get:52 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libzix-0-0 amd64 0.8.0-1 [25.2 kB]
+2026-12-09T15:12:08.7610496Z Get:53 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libsord-0-0 amd64 0.16.20-1 [16.2 kB]
+2026-12-09T15:12:08.7628628Z Get:54 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libsratom-0-0 amd64 0.6.20-1 [17.9 kB]
+2026-12-09T15:12:08.7645815Z Get:55 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 liblilv-0-0 amd64 0.26.2-1 [44.4 kB]
+2026-12-09T15:12:08.7665733Z Get:56 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libmysofa1 amd64 1.3.3+dfsg-1ubuntu2 [1159 kB]
+2026-12-09T15:12:08.7886415Z Get:57 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libplacebo360 amd64 7.360.0-3 [2985 kB]
+2026-12-09T15:12:08.8762610Z Get:58 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libsamplerate0 amd64 0.2.2-4build2 [1342 kB]
+2026-12-09T15:12:08.8847181Z Get:59 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 librubberband3 amd64 4.0.0+dfsg-2ubuntu1 [154 kB]
+2026-12-09T15:12:08.8871064Z Get:60 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libswscale9 amd64 7:8.0.1-3ubuntu2 [544 kB]
+2026-12-09T15:12:08.8916925Z Get:61 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libvidstab1.1 amd64 1.1.0-2.1 [40.2 kB]
+2026-12-09T15:12:08.8934196Z Get:62 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libzimg2 amd64 3.0.6+ds1-1 [196 kB]
+2026-12-09T15:12:08.8962779Z Get:63 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libavfilter11 amd64 7:8.0.1-3ubuntu2 [5073 kB]
+2026-12-09T15:12:08.9243427Z Get:64 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libcdio19t64 amd64 2.2.0-4build1 [64.8 kB]
+2026-12-09T15:12:08.9262100Z Get:65 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libcdio-cdda2t64 amd64 10.2+2.0.2-2 [17.1 kB]
+2026-12-09T15:12:08.9277897Z Get:66 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libcdio-paranoia2t64 amd64 10.2+2.0.2-2 [17.3 kB]
+2026-12-09T15:12:08.9293699Z Get:67 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libdc1394-25 amd64 2.2.6-6 [101 kB]
+2026-12-09T15:12:08.9315011Z Get:68 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libiec61883-0 amd64 1.2.0-8 [26.0 kB]
+2026-12-09T15:12:08.9331882Z Get:69 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libjack-jackd2-0 amd64 1.9.22~dfsg-5build1 [294 kB]
+2026-12-09T15:12:08.9363841Z Get:70 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libopenal-data all 1:1.25.1-2 [163 kB]
+2026-12-09T15:12:08.9388819Z Get:71 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libopenal1 amd64 1:1.25.1-2 [775 kB]
+2026-12-09T15:12:08.9471859Z Get:72 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libasyncns0 amd64 0.8-7 [12.5 kB]
+2026-12-09T15:12:08.9487002Z Get:73 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libflac14 amd64 1.5.0+ds-5 [172 kB]
+2026-12-09T15:12:08.9520318Z Get:74 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libsndfile1 amd64 1.2.2-4ubuntu0.26.04.2 [227 kB]
+2026-12-09T15:12:08.9569856Z Get:75 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libpulse0 amd64 1:17.0+dfsg1-2ubuntu4 [295 kB]
+2026-12-09T15:12:08.9629249Z Get:76 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libxcb-shape0 amd64 1.17.0-2ubuntu1 [6196 B]
+2026-12-09T15:12:09.0122148Z Get:77 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libxv1 amd64 2:1.0.13-1 [11.0 kB]
+2026-12-09T15:12:09.0147164Z Get:78 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libavdevice62 amd64 7:8.0.1-3ubuntu2 [76.5 kB]
+2026-12-09T15:12:09.0169359Z Get:79 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libdecor-0-0 amd64 0.2.5-1 [16.5 kB]
+2026-12-09T15:12:09.0187365Z Get:80 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libsdl2-classic amd64 2.32.10+dfsg-6 [716 kB]
+2026-12-09T15:12:09.0264489Z Get:81 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libsdl2-2.0-0 amd64 2.32.10+dfsg-6 [14.0 kB]
+2026-12-09T15:12:09.0280581Z Get:82 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 ffmpeg amd64 7:8.0.1-3ubuntu2 [2036 kB]
+2026-12-09T15:12:09.0480981Z Get:83 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libaacs0 amd64 0.11.1-4build1 [65.7 kB]
+2026-12-09T15:12:09.0502450Z Get:84 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 libbdplus0 amd64 0.2.0-4build1 [55.2 kB]
+2026-12-09T15:12:09.0523054Z Get:85 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libdecor-0-plugin-1-gtk amd64 0.2.5-1 [22.7 kB]
+2026-12-09T15:12:09.0541525Z Get:86 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libfftw3-single3 amd64 3.3.10-2fakesync1build3 [865 kB]
+2026-12-09T15:12:09.0640967Z Get:87 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libwebrtc-audio-processing-1-3 amd64 1.3-3build2 [416 kB]
+2026-12-09T15:12:09.0697423Z Get:88 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libspa-0.2-modules amd64 1.6.2-1ubuntu1.3 [1163 kB]
+2026-12-09T15:12:09.0823838Z Get:89 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libpipewire-0.3-0t64 amd64 1.6.2-1ubuntu1.3 [302 kB]
+2026-12-09T15:12:09.0864263Z Get:90 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libpipewire-0.3-common all 1.6.2-1ubuntu1.3 [12.3 kB]
+2026-12-09T15:12:09.5238363Z Fetched 69.3 MB in 1s (62.6 MB/s)
+2026-12-09T15:12:09.5521105Z Selecting previously unselected package libva2:amd64.
+2026-12-09T15:12:09.5831436Z (Reading database ... 
+2026-12-09T15:12:09.5831960Z (Reading database ... 5%
+2026-12-09T15:12:09.5832425Z (Reading database ... 10%
+2026-12-09T15:12:09.5832701Z (Reading database ... 15%
+2026-12-09T15:12:09.5832948Z (Reading database ... 20%
+2026-12-09T15:12:09.5833190Z (Reading database ... 25%
+2026-12-09T15:12:09.5833429Z (Reading database ... 30%
+2026-12-09T15:12:09.5833672Z (Reading database ... 35%
+2026-12-09T15:12:09.5833910Z (Reading database ... 40%
+2026-12-09T15:12:09.5834147Z (Reading database ... 45%
+2026-12-09T15:12:09.5834477Z (Reading database ... 50%
+2026-12-09T15:12:09.6162447Z (Reading database ... 55%
+2026-12-09T15:12:09.6686604Z (Reading database ... 60%
+2026-12-09T15:12:09.7109913Z (Reading database ... 65%
+2026-12-09T15:12:09.7520557Z (Reading database ... 70%
+2026-12-09T15:12:09.8062544Z (Reading database ... 75%
+2026-12-09T15:12:09.9641445Z (Reading database ... 80%
+2026-12-09T15:12:10.1552669Z (Reading database ... 85%
+2026-12-09T15:12:10.3112442Z (Reading database ... 90%
+2026-12-09T15:12:10.5239630Z (Reading database ... 95%
+2026-12-09T15:12:10.5240210Z (Reading database ... 100%
+2026-12-09T15:12:10.5240847Z (Reading database ... 214387 files and directories currently installed.)
+2026-12-09T15:12:10.5286594Z Preparing to unpack .../00-libva2_2.23.0-1ubuntu1_amd64v3.deb ...
+2026-12-09T15:12:10.5320408Z Unpacking libva2:amd64 (2.23.0-1ubuntu1) ...
+2026-12-09T15:12:10.5598163Z Selecting previously unselected package libva-drm2:amd64.
+2026-12-09T15:12:10.5743469Z Preparing to unpack .../01-libva-drm2_2.23.0-1ubuntu1_amd64v3.deb ...
+2026-12-09T15:12:10.5754689Z Unpacking libva-drm2:amd64 (2.23.0-1ubuntu1) ...
+2026-12-09T15:12:10.6005876Z Selecting previously unselected package libva-x11-2:amd64.
+2026-12-09T15:12:10.6160713Z Preparing to unpack .../02-libva-x11-2_2.23.0-1ubuntu1_amd64v3.deb ...
+2026-12-09T15:12:10.6171005Z Unpacking libva-x11-2:amd64 (2.23.0-1ubuntu1) ...
+2026-12-09T15:12:10.6436191Z Selecting previously unselected package libvdpau1:amd64.
+2026-12-09T15:12:10.6579598Z Preparing to unpack .../03-libvdpau1_1.5-4_amd64v3.deb ...
+2026-12-09T15:12:10.6591163Z Unpacking libvdpau1:amd64 (1.5-4) ...
+2026-12-09T15:12:10.6853908Z Selecting previously unselected package libvpl2.
+2026-12-09T15:12:10.6994389Z Preparing to unpack .../04-libvpl2_1%3a2.16.0-1_amd64v3.deb ...
+2026-12-09T15:12:10.7004298Z Unpacking libvpl2 (1:2.16.0-1) ...
+2026-12-09T15:12:10.7283746Z Selecting previously unselected package ocl-icd-libopencl1:amd64.
+2026-12-09T15:12:10.7429228Z Preparing to unpack .../05-ocl-icd-libopencl1_2.3.4-1_amd64v3.deb ...
+2026-12-09T15:12:10.7439501Z Unpacking ocl-icd-libopencl1:amd64 (2.3.4-1) ...
+2026-12-09T15:12:10.7742931Z Selecting previously unselected package libavutil60:amd64.
+2026-12-09T15:12:10.7890074Z Preparing to unpack .../06-libavutil60_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:10.7900104Z Unpacking libavutil60:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:10.8209989Z Selecting previously unselected package libcodec2-1.2:amd64.
+2026-12-09T15:12:10.8353599Z Preparing to unpack .../07-libcodec2-1.2_1.2.0-4_amd64v3.deb ...
+2026-12-09T15:12:10.8363095Z Unpacking libcodec2-1.2:amd64 (1.2.0-4) ...
+2026-12-09T15:12:10.9177189Z Selecting previously unselected package libdav1d7:amd64.
+2026-12-09T15:12:10.9320391Z Preparing to unpack .../08-libdav1d7_1.5.3-1_amd64v3.deb ...
+2026-12-09T15:12:10.9330714Z Unpacking libdav1d7:amd64 (1.5.3-1) ...
+2026-12-09T15:12:10.9652197Z Selecting previously unselected package libgsm1:amd64.
+2026-12-09T15:12:10.9797826Z Preparing to unpack .../09-libgsm1_1.0.23-2_amd64v3.deb ...
+2026-12-09T15:12:10.9807100Z Unpacking libgsm1:amd64 (1.0.23-2) ...
+2026-12-09T15:12:11.0074236Z Selecting previously unselected package libmpg123-0t64:amd64.
+2026-12-09T15:12:11.0220913Z Preparing to unpack .../10-libmpg123-0t64_1.33.3-2_amd64v3.deb ...
+2026-12-09T15:12:11.0230960Z Unpacking libmpg123-0t64:amd64 (1.33.3-2) ...
+2026-12-09T15:12:11.0538024Z Selecting previously unselected package libmp3lame0:amd64.
+2026-12-09T15:12:11.0682768Z Preparing to unpack .../11-libmp3lame0_3.101~svn6525+dfsg-2ubuntu0.1_amd64v3.deb ...
+2026-12-09T15:12:11.0694786Z Unpacking libmp3lame0:amd64 (3.101~svn6525+dfsg-2ubuntu0.1) ...
+2026-12-09T15:12:11.0970104Z Selecting previously unselected package libopus0:amd64.
+2026-12-09T15:12:11.1114766Z Preparing to unpack .../12-libopus0_1.6.1-1_amd64v3.deb ...
+2026-12-09T15:12:11.1132817Z Unpacking libopus0:amd64 (1.6.1-1) ...
+2026-12-09T15:12:11.1560940Z Selecting previously unselected package librav1e0.8:amd64.
+2026-12-09T15:12:11.1703647Z Preparing to unpack .../13-librav1e0.8_0.8.1-7_amd64v3.deb ...
+2026-12-09T15:12:11.1713387Z Unpacking librav1e0.8:amd64 (0.8.1-7) ...
+2026-12-09T15:12:11.2121861Z Selecting previously unselected package libshine3:amd64.
+2026-12-09T15:12:11.2269445Z Preparing to unpack .../14-libshine3_3.1.1-3build1_amd64v3.deb ...
+2026-12-09T15:12:11.2279946Z Unpacking libshine3:amd64 (3.1.1-3build1) ...
+2026-12-09T15:12:11.2531018Z Selecting previously unselected package libspeex1:amd64.
+2026-12-09T15:12:11.2677295Z Preparing to unpack .../15-libspeex1_1.2.1-3ubuntu0.26.04.1_amd64v3.deb ...
+2026-12-09T15:12:11.2686931Z Unpacking libspeex1:amd64 (1.2.1-3ubuntu0.26.04.1) ...
+2026-12-09T15:12:11.2948176Z Selecting previously unselected package libsvtav1enc2:amd64.
+2026-12-09T15:12:11.3091888Z Preparing to unpack .../16-libsvtav1enc2_2.3.0+dfsg-1build1_amd64v3.deb ...
+2026-12-09T15:12:11.3101990Z Unpacking libsvtav1enc2:amd64 (2.3.0+dfsg-1build1) ...
+2026-12-09T15:12:11.3731558Z Selecting previously unselected package libsoxr0:amd64.
+2026-12-09T15:12:11.3877759Z Preparing to unpack .../17-libsoxr0_0.1.3-4.1_amd64v3.deb ...
+2026-12-09T15:12:11.3888447Z Unpacking libsoxr0:amd64 (0.1.3-4.1) ...
+2026-12-09T15:12:11.4177083Z Selecting previously unselected package libswresample6:amd64.
+2026-12-09T15:12:11.4323631Z Preparing to unpack .../18-libswresample6_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:11.4332650Z Unpacking libswresample6:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:11.4599008Z Selecting previously unselected package libtheoradec2:amd64.
+2026-12-09T15:12:11.4740936Z Preparing to unpack .../19-libtheoradec2_1.2.0+dfsg-6_amd64v3.deb ...
+2026-12-09T15:12:11.4750503Z Unpacking libtheoradec2:amd64 (1.2.0+dfsg-6) ...
+2026-12-09T15:12:11.5006208Z Selecting previously unselected package libtheoraenc2:amd64.
+2026-12-09T15:12:11.5149354Z Preparing to unpack .../20-libtheoraenc2_1.2.0+dfsg-6_amd64v3.deb ...
+2026-12-09T15:12:11.5158371Z Unpacking libtheoraenc2:amd64 (1.2.0+dfsg-6) ...
+2026-12-09T15:12:11.5426044Z Selecting previously unselected package libtwolame0:amd64.
+2026-12-09T15:12:11.5601000Z Preparing to unpack .../21-libtwolame0_0.4.0-2build4_amd64v3.deb ...
+2026-12-09T15:12:11.5606963Z Unpacking libtwolame0:amd64 (0.4.0-2build4) ...
+2026-12-09T15:12:11.5879035Z Selecting previously unselected package libvorbisenc2:amd64.
+2026-12-09T15:12:11.6024766Z Preparing to unpack .../22-libvorbisenc2_1.3.7-3build2_amd64v3.deb ...
+2026-12-09T15:12:11.6038895Z Unpacking libvorbisenc2:amd64 (1.3.7-3build2) ...
+2026-12-09T15:12:11.6313657Z Selecting previously unselected package libvpx12:amd64.
+2026-12-09T15:12:11.6457943Z Preparing to unpack .../23-libvpx12_1.16.0-3_amd64v3.deb ...
+2026-12-09T15:12:11.6466856Z Unpacking libvpx12:amd64 (1.16.0-3) ...
+2026-12-09T15:12:11.6867551Z Selecting previously unselected package libx264-165:amd64.
+2026-12-09T15:12:11.7012782Z Preparing to unpack .../24-libx264-165_2%3a0.165.3222+gitb35605ac-3build1_amd64v3.deb ...
+2026-12-09T15:12:11.7023127Z Unpacking libx264-165:amd64 (2:0.165.3222+gitb35605ac-3build1) ...
+2026-12-09T15:12:11.7361749Z Selecting previously unselected package libx265-215:amd64.
+2026-12-09T15:12:11.7505663Z Preparing to unpack .../25-libx265-215_4.1-4_amd64v3.deb ...
+2026-12-09T15:12:11.7515638Z Unpacking libx265-215:amd64 (4.1-4) ...
+2026-12-09T15:12:11.8283915Z Selecting previously unselected package libxvidcore4:amd64.
+2026-12-09T15:12:11.8429166Z Preparing to unpack .../26-libxvidcore4_2%3a1.3.7-3_amd64v3.deb ...
+2026-12-09T15:12:11.8438465Z Unpacking libxvidcore4:amd64 (2:1.3.7-3) ...
+2026-12-09T15:12:11.8736623Z Selecting previously unselected package libzvbi-common.
+2026-12-09T15:12:11.8882574Z Preparing to unpack .../27-libzvbi-common_0.2.44-1ubuntu2_all.deb ...
+2026-12-09T15:12:11.8891152Z Unpacking libzvbi-common (0.2.44-1ubuntu2) ...
+2026-12-09T15:12:11.9257771Z Selecting previously unselected package libzvbi0t64:amd64.
+2026-12-09T15:12:11.9399940Z Preparing to unpack .../28-libzvbi0t64_0.2.44-1ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:11.9409693Z Unpacking libzvbi0t64:amd64 (0.2.44-1ubuntu2) ...
+2026-12-09T15:12:11.9741986Z Selecting previously unselected package libavcodec62:amd64.
+2026-12-09T15:12:11.9888660Z Preparing to unpack .../29-libavcodec62_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:11.9898573Z Unpacking libavcodec62:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:12.1355398Z Selecting previously unselected package libraw1394-11:amd64.
+2026-12-09T15:12:12.1502526Z Preparing to unpack .../30-libraw1394-11_2.1.2-2build4_amd64v3.deb ...
+2026-12-09T15:12:12.1512083Z Unpacking libraw1394-11:amd64 (2.1.2-2build4) ...
+2026-12-09T15:12:12.1764104Z Selecting previously unselected package libavc1394-0:amd64.
+2026-12-09T15:12:12.1907916Z Preparing to unpack .../31-libavc1394-0_0.5.4-5build4_amd64v3.deb ...
+2026-12-09T15:12:12.1916643Z Unpacking libavc1394-0:amd64 (0.5.4-5build4) ...
+2026-12-09T15:12:12.2191791Z Selecting previously unselected package libunibreak6:amd64.
+2026-12-09T15:12:12.2337361Z Preparing to unpack .../32-libunibreak6_6.1-3build1_amd64v3.deb ...
+2026-12-09T15:12:12.2346729Z Unpacking libunibreak6:amd64 (6.1-3build1) ...
+2026-12-09T15:12:12.2627830Z Selecting previously unselected package libass9:amd64.
+2026-12-09T15:12:12.2773886Z Preparing to unpack .../33-libass9_1%3a0.17.4-2_amd64v3.deb ...
+2026-12-09T15:12:12.2788558Z Unpacking libass9:amd64 (1:0.17.4-2) ...
+2026-12-09T15:12:12.3068941Z Selecting previously unselected package libudfread3:amd64.
+2026-12-09T15:12:12.3214577Z Preparing to unpack .../34-libudfread3_1.2.0-2_amd64v3.deb ...
+2026-12-09T15:12:12.3223448Z Unpacking libudfread3:amd64 (1.2.0-2) ...
+2026-12-09T15:12:12.3482878Z Selecting previously unselected package libbluray3:amd64.
+2026-12-09T15:12:12.3664500Z Preparing to unpack .../35-libbluray3_1%3a1.4.1-1_amd64v3.deb ...
+2026-12-09T15:12:12.3670659Z Unpacking libbluray3:amd64 (1:1.4.1-1) ...
+2026-12-09T15:12:12.3946873Z Selecting previously unselected package libchromaprint1:amd64.
+2026-12-09T15:12:12.4094760Z Preparing to unpack .../36-libchromaprint1_1.6.0-2build1_amd64v3.deb ...
+2026-12-09T15:12:12.4104041Z Unpacking libchromaprint1:amd64 (1.6.0-2build1) ...
+2026-12-09T15:12:12.4362753Z Selecting previously unselected package libdvdread8t64:amd64.
+2026-12-09T15:12:12.4507644Z Preparing to unpack .../37-libdvdread8t64_7.0.1-1_amd64v3.deb ...
+2026-12-09T15:12:12.4517836Z Unpacking libdvdread8t64:amd64 (7.0.1-1) ...
+2026-12-09T15:12:12.4790668Z Selecting previously unselected package libdvdnav4:amd64.
+2026-12-09T15:12:12.4938100Z Preparing to unpack .../38-libdvdnav4_7.0.0-2_amd64v3.deb ...
+2026-12-09T15:12:12.4949331Z Unpacking libdvdnav4:amd64 (7.0.0-2) ...
+2026-12-09T15:12:12.5224619Z Selecting previously unselected package libgme0:amd64.
+2026-12-09T15:12:12.5370017Z Preparing to unpack .../39-libgme0_0.6.4-1_amd64v3.deb ...
+2026-12-09T15:12:12.5380331Z Unpacking libgme0:amd64 (0.6.4-1) ...
+2026-12-09T15:12:12.5673121Z Selecting previously unselected package libopenmpt0t64:amd64.
+2026-12-09T15:12:12.5822606Z Preparing to unpack .../40-libopenmpt0t64_0.8.4-1_amd64v3.deb ...
+2026-12-09T15:12:12.5835297Z Unpacking libopenmpt0t64:amd64 (0.8.4-1) ...
+2026-12-09T15:12:12.6181118Z Selecting previously unselected package libcjson1:amd64.
+2026-12-09T15:12:12.6327233Z Preparing to unpack .../41-libcjson1_1.7.19-2_amd64v3.deb ...
+2026-12-09T15:12:12.6335996Z Unpacking libcjson1:amd64 (1.7.19-2) ...
+2026-12-09T15:12:12.6602652Z Selecting previously unselected package libmbedcrypto16:amd64.
+2026-12-09T15:12:12.6749157Z Preparing to unpack .../42-libmbedcrypto16_3.6.5-0.1ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:12.6759270Z Unpacking libmbedcrypto16:amd64 (3.6.5-0.1ubuntu2) ...
+2026-12-09T15:12:12.7076785Z Selecting previously unselected package librist4:amd64.
+2026-12-09T15:12:12.7224816Z Preparing to unpack .../43-librist4_0.2.11+dfsg-1build1_amd64v3.deb ...
+2026-12-09T15:12:12.7236739Z Unpacking librist4:amd64 (0.2.11+dfsg-1build1) ...
+2026-12-09T15:12:12.7505749Z Selecting previously unselected package libsrt1.5-gnutls:amd64.
+2026-12-09T15:12:12.7652595Z Preparing to unpack .../44-libsrt1.5-gnutls_1.5.4-3_amd64v3.deb ...
+2026-12-09T15:12:12.7661988Z Unpacking libsrt1.5-gnutls:amd64 (1.5.4-3) ...
+2026-12-09T15:12:12.7972782Z Selecting previously unselected package libssh-4:amd64.
+2026-12-09T15:12:12.8119875Z Preparing to unpack .../45-libssh-4_0.11.3-1ubuntu2.1_amd64v3.deb ...
+2026-12-09T15:12:12.8129464Z Unpacking libssh-4:amd64 (0.11.3-1ubuntu2.1) ...
+2026-12-09T15:12:12.8431826Z Selecting previously unselected package libavformat62:amd64.
+2026-12-09T15:12:12.8579782Z Preparing to unpack .../46-libavformat62_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:12.8589944Z Unpacking libavformat62:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:12.9006378Z Selecting previously unselected package libbs2b0:amd64.
+2026-12-09T15:12:12.9155585Z Preparing to unpack .../47-libbs2b0_3.1.0+dfsg-8build1_amd64v3.deb ...
+2026-12-09T15:12:12.9166190Z Unpacking libbs2b0:amd64 (3.1.0+dfsg-8build1) ...
+2026-12-09T15:12:12.9468604Z Selecting previously unselected package libflite1:amd64.
+2026-12-09T15:12:12.9614791Z Preparing to unpack .../48-libflite1_2.2-7build1_amd64v3.deb ...
+2026-12-09T15:12:12.9625123Z Unpacking libflite1:amd64 (2.2-7build1) ...
+2026-12-09T15:12:13.0870695Z Selecting previously unselected package libserd-0-0:amd64.
+2026-12-09T15:12:13.1014737Z Preparing to unpack .../49-libserd-0-0_0.32.6-1_amd64v3.deb ...
+2026-12-09T15:12:13.1024502Z Unpacking libserd-0-0:amd64 (0.32.6-1) ...
+2026-12-09T15:12:13.1290454Z Selecting previously unselected package libzix-0-0:amd64.
+2026-12-09T15:12:13.1436397Z Preparing to unpack .../50-libzix-0-0_0.8.0-1_amd64v3.deb ...
+2026-12-09T15:12:13.1446713Z Unpacking libzix-0-0:amd64 (0.8.0-1) ...
+2026-12-09T15:12:13.1705291Z Selecting previously unselected package libsord-0-0:amd64.
+2026-12-09T15:12:13.1851365Z Preparing to unpack .../51-libsord-0-0_0.16.20-1_amd64v3.deb ...
+2026-12-09T15:12:13.1860260Z Unpacking libsord-0-0:amd64 (0.16.20-1) ...
+2026-12-09T15:12:13.2124863Z Selecting previously unselected package libsratom-0-0:amd64.
+2026-12-09T15:12:13.2269604Z Preparing to unpack .../52-libsratom-0-0_0.6.20-1_amd64v3.deb ...
+2026-12-09T15:12:13.2279853Z Unpacking libsratom-0-0:amd64 (0.6.20-1) ...
+2026-12-09T15:12:13.2546043Z Selecting previously unselected package liblilv-0-0:amd64.
+2026-12-09T15:12:13.2691068Z Preparing to unpack .../53-liblilv-0-0_0.26.2-1_amd64v3.deb ...
+2026-12-09T15:12:13.2700420Z Unpacking liblilv-0-0:amd64 (0.26.2-1) ...
+2026-12-09T15:12:13.2968436Z Selecting previously unselected package libmysofa1:amd64.
+2026-12-09T15:12:13.3114091Z Preparing to unpack .../54-libmysofa1_1.3.3+dfsg-1ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:13.3124784Z Unpacking libmysofa1:amd64 (1.3.3+dfsg-1ubuntu2) ...
+2026-12-09T15:12:13.3432945Z Selecting previously unselected package libplacebo360:amd64.
+2026-12-09T15:12:13.3578981Z Preparing to unpack .../55-libplacebo360_7.360.0-3_amd64v3.deb ...
+2026-12-09T15:12:13.3587895Z Unpacking libplacebo360:amd64 (7.360.0-3) ...
+2026-12-09T15:12:13.4230749Z Selecting previously unselected package libsamplerate0:amd64.
+2026-12-09T15:12:13.4378001Z Preparing to unpack .../56-libsamplerate0_0.2.2-4build2_amd64v3.deb ...
+2026-12-09T15:12:13.4387261Z Unpacking libsamplerate0:amd64 (0.2.2-4build2) ...
+2026-12-09T15:12:13.4703031Z Selecting previously unselected package librubberband3:amd64.
+2026-12-09T15:12:13.4848049Z Preparing to unpack .../57-librubberband3_4.0.0+dfsg-2ubuntu1_amd64v3.deb ...
+2026-12-09T15:12:13.4857446Z Unpacking librubberband3:amd64 (4.0.0+dfsg-2ubuntu1) ...
+2026-12-09T15:12:13.5140111Z Selecting previously unselected package libswscale9:amd64.
+2026-12-09T15:12:13.5288527Z Preparing to unpack .../58-libswscale9_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:13.5298631Z Unpacking libswscale9:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:13.5636611Z Selecting previously unselected package libvidstab1.1:amd64.
+2026-12-09T15:12:13.5786720Z Preparing to unpack .../59-libvidstab1.1_1.1.0-2.1_amd64v3.deb ...
+2026-12-09T15:12:13.5796490Z Unpacking libvidstab1.1:amd64 (1.1.0-2.1) ...
+2026-12-09T15:12:13.6079380Z Selecting previously unselected package libzimg2:amd64.
+2026-12-09T15:12:13.6227299Z Preparing to unpack .../60-libzimg2_3.0.6+ds1-1_amd64v3.deb ...
+2026-12-09T15:12:13.6236818Z Unpacking libzimg2:amd64 (3.0.6+ds1-1) ...
+2026-12-09T15:12:13.6536047Z Selecting previously unselected package libavfilter11:amd64.
+2026-12-09T15:12:13.6681086Z Preparing to unpack .../61-libavfilter11_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:13.6690721Z Unpacking libavfilter11:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:13.7586320Z Selecting previously unselected package libcdio19t64:amd64.
+2026-12-09T15:12:13.7730704Z Preparing to unpack .../62-libcdio19t64_2.2.0-4build1_amd64v3.deb ...
+2026-12-09T15:12:13.7739865Z Unpacking libcdio19t64:amd64 (2.2.0-4build1) ...
+2026-12-09T15:12:13.8017521Z Selecting previously unselected package libcdio-cdda2t64:amd64.
+2026-12-09T15:12:13.8165651Z Preparing to unpack .../63-libcdio-cdda2t64_10.2+2.0.2-2_amd64v3.deb ...
+2026-12-09T15:12:13.8177165Z Unpacking libcdio-cdda2t64:amd64 (10.2+2.0.2-2) ...
+2026-12-09T15:12:13.8471459Z Selecting previously unselected package libcdio-paranoia2t64:amd64.
+2026-12-09T15:12:13.8617079Z Preparing to unpack .../64-libcdio-paranoia2t64_10.2+2.0.2-2_amd64v3.deb ...
+2026-12-09T15:12:13.8628456Z Unpacking libcdio-paranoia2t64:amd64 (10.2+2.0.2-2) ...
+2026-12-09T15:12:13.8910380Z Selecting previously unselected package libdc1394-25:amd64.
+2026-12-09T15:12:13.9057208Z Preparing to unpack .../65-libdc1394-25_2.2.6-6_amd64v3.deb ...
+2026-12-09T15:12:13.9086300Z Unpacking libdc1394-25:amd64 (2.2.6-6) ...
+2026-12-09T15:12:13.9388889Z Selecting previously unselected package libiec61883-0:amd64.
+2026-12-09T15:12:13.9534027Z Preparing to unpack .../66-libiec61883-0_1.2.0-8_amd64v3.deb ...
+2026-12-09T15:12:13.9546002Z Unpacking libiec61883-0:amd64 (1.2.0-8) ...
+2026-12-09T15:12:13.9832583Z Selecting previously unselected package libjack-jackd2-0:amd64.
+2026-12-09T15:12:13.9976409Z Preparing to unpack .../67-libjack-jackd2-0_1.9.22~dfsg-5build1_amd64v3.deb ...
+2026-12-09T15:12:13.9985300Z Unpacking libjack-jackd2-0:amd64 (1.9.22~dfsg-5build1) ...
+2026-12-09T15:12:14.0349971Z Selecting previously unselected package libopenal-data.
+2026-12-09T15:12:14.0497119Z Preparing to unpack .../68-libopenal-data_1%3a1.25.1-2_all.deb ...
+2026-12-09T15:12:14.0509972Z Unpacking libopenal-data (1:1.25.1-2) ...
+2026-12-09T15:12:14.0827622Z Selecting previously unselected package libopenal1:amd64.
+2026-12-09T15:12:14.0973039Z Preparing to unpack .../69-libopenal1_1%3a1.25.1-2_amd64v3.deb ...
+2026-12-09T15:12:14.0994299Z Unpacking libopenal1:amd64 (1:1.25.1-2) ...
+2026-12-09T15:12:14.1352208Z Selecting previously unselected package libasyncns0:amd64.
+2026-12-09T15:12:14.1496378Z Preparing to unpack .../70-libasyncns0_0.8-7_amd64v3.deb ...
+2026-12-09T15:12:14.1554224Z Unpacking libasyncns0:amd64 (0.8-7) ...
+2026-12-09T15:12:14.1827165Z Selecting previously unselected package libflac14:amd64.
+2026-12-09T15:12:14.1972465Z Preparing to unpack .../71-libflac14_1.5.0+ds-5_amd64v3.deb ...
+2026-12-09T15:12:14.1983165Z Unpacking libflac14:amd64 (1.5.0+ds-5) ...
+2026-12-09T15:12:14.2271882Z Selecting previously unselected package libsndfile1:amd64.
+2026-12-09T15:12:14.2420797Z Preparing to unpack .../72-libsndfile1_1.2.2-4ubuntu0.26.04.2_amd64v3.deb ...
+2026-12-09T15:12:14.2431103Z Unpacking libsndfile1:amd64 (1.2.2-4ubuntu0.26.04.2) ...
+2026-12-09T15:12:14.2732051Z Selecting previously unselected package libpulse0:amd64.
+2026-12-09T15:12:14.2880596Z Preparing to unpack .../73-libpulse0_1%3a17.0+dfsg1-2ubuntu4_amd64v3.deb ...
+2026-12-09T15:12:14.2890197Z Unpacking libpulse0:amd64 (1:17.0+dfsg1-2ubuntu4) ...
+2026-12-09T15:12:14.3209719Z Selecting previously unselected package libxcb-shape0:amd64.
+2026-12-09T15:12:14.3355141Z Preparing to unpack .../74-libxcb-shape0_1.17.0-2ubuntu1_amd64v3.deb ...
+2026-12-09T15:12:14.3417161Z Unpacking libxcb-shape0:amd64 (1.17.0-2ubuntu1) ...
+2026-12-09T15:12:14.3696341Z Selecting previously unselected package libxv1:amd64.
+2026-12-09T15:12:14.3843022Z Preparing to unpack .../75-libxv1_2%3a1.0.13-1_amd64v3.deb ...
+2026-12-09T15:12:14.3853405Z Unpacking libxv1:amd64 (2:1.0.13-1) ...
+2026-12-09T15:12:14.4126256Z Selecting previously unselected package libavdevice62:amd64.
+2026-12-09T15:12:14.4272748Z Preparing to unpack .../76-libavdevice62_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:14.4283483Z Unpacking libavdevice62:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:14.4570998Z Selecting previously unselected package libdecor-0-0:amd64.
+2026-12-09T15:12:14.4720460Z Preparing to unpack .../77-libdecor-0-0_0.2.5-1_amd64v3.deb ...
+2026-12-09T15:12:14.4730157Z Unpacking libdecor-0-0:amd64 (0.2.5-1) ...
+2026-12-09T15:12:14.5022306Z Selecting previously unselected package libsdl2-classic:amd64.
+2026-12-09T15:12:14.5170619Z Preparing to unpack .../78-libsdl2-classic_2.32.10+dfsg-6_amd64v3.deb ...
+2026-12-09T15:12:14.5179740Z Unpacking libsdl2-classic:amd64 (2.32.10+dfsg-6) ...
+2026-12-09T15:12:14.5568616Z Selecting previously unselected package libsdl2-2.0-0:amd64.
+2026-12-09T15:12:14.5717141Z Preparing to unpack .../79-libsdl2-2.0-0_2.32.10+dfsg-6_amd64v3.deb ...
+2026-12-09T15:12:14.5749987Z Unpacking libsdl2-2.0-0:amd64 (2.32.10+dfsg-6) ...
+2026-12-09T15:12:14.6010841Z Selecting previously unselected package ffmpeg.
+2026-12-09T15:12:14.6156291Z Preparing to unpack .../80-ffmpeg_7%3a8.0.1-3ubuntu2_amd64v3.deb ...
+2026-12-09T15:12:14.6166226Z Unpacking ffmpeg (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:14.6636351Z Selecting previously unselected package libaacs0:amd64.
+2026-12-09T15:12:14.6782210Z Preparing to unpack .../81-libaacs0_0.11.1-4build1_amd64v3.deb ...
+2026-12-09T15:12:14.6793624Z Unpacking libaacs0:amd64 (0.11.1-4build1) ...
+2026-12-09T15:12:14.7096827Z Selecting previously unselected package libbdplus0:amd64.
+2026-12-09T15:12:14.7243730Z Preparing to unpack .../82-libbdplus0_0.2.0-4build1_amd64v3.deb ...
+2026-12-09T15:12:14.7254117Z Unpacking libbdplus0:amd64 (0.2.0-4build1) ...
+2026-12-09T15:12:14.7798337Z Selecting previously unselected package libdecor-0-plugin-1-gtk:amd64.
+2026-12-09T15:12:14.7945252Z Preparing to unpack .../83-libdecor-0-plugin-1-gtk_0.2.5-1_amd64v3.deb ...
+2026-12-09T15:12:14.7962353Z Unpacking libdecor-0-plugin-1-gtk:amd64 (0.2.5-1) ...
+2026-12-09T15:12:14.8222657Z Selecting previously unselected package libfftw3-single3:amd64.
+2026-12-09T15:12:14.8369308Z Preparing to unpack .../84-libfftw3-single3_3.3.10-2fakesync1build3_amd64v3.deb ...
+2026-12-09T15:12:14.8378471Z Unpacking libfftw3-single3:amd64 (3.3.10-2fakesync1build3) ...
+2026-12-09T15:12:14.8739136Z Selecting previously unselected package libwebrtc-audio-processing-1-3:amd64.
+2026-12-09T15:12:14.8883318Z Preparing to unpack .../85-libwebrtc-audio-processing-1-3_1.3-3build2_amd64v3.deb ...
+2026-12-09T15:12:14.8891624Z Unpacking libwebrtc-audio-processing-1-3:amd64 (1.3-3build2) ...
+2026-12-09T15:12:14.9212065Z Selecting previously unselected package libspa-0.2-modules:amd64.
+2026-12-09T15:12:14.9356009Z Preparing to unpack .../86-libspa-0.2-modules_1.6.2-1ubuntu1.3_amd64v3.deb ...
+2026-12-09T15:12:14.9364479Z Unpacking libspa-0.2-modules:amd64 (1.6.2-1ubuntu1.3) ...
+2026-12-09T15:12:14.9818796Z Selecting previously unselected package libpipewire-0.3-0t64:amd64.
+2026-12-09T15:12:14.9963093Z Preparing to unpack .../87-libpipewire-0.3-0t64_1.6.2-1ubuntu1.3_amd64v3.deb ...
+2026-12-09T15:12:14.9971632Z Unpacking libpipewire-0.3-0t64:amd64 (1.6.2-1ubuntu1.3) ...
+2026-12-09T15:12:15.0302470Z Selecting previously unselected package libpipewire-0.3-common.
+2026-12-09T15:12:15.0448102Z Preparing to unpack .../88-libpipewire-0.3-common_1.6.2-1ubuntu1.3_all.deb ...
+2026-12-09T15:12:15.0457102Z Unpacking libpipewire-0.3-common (1.6.2-1ubuntu1.3) ...
+2026-12-09T15:12:15.0920209Z Setting up libgme0:amd64 (0.6.4-1) ...
+2026-12-09T15:12:15.0948907Z Setting up libchromaprint1:amd64 (1.6.0-2build1) ...
+2026-12-09T15:12:15.0970660Z Setting up libpipewire-0.3-common (1.6.2-1ubuntu1.3) ...
+2026-12-09T15:12:15.0996042Z Setting up libdvdread8t64:amd64 (7.0.1-1) ...
+2026-12-09T15:12:15.1018178Z Setting up libraw1394-11:amd64 (2.1.2-2build4) ...
+2026-12-09T15:12:15.1039784Z Setting up libfftw3-single3:amd64 (3.3.10-2fakesync1build3) ...
+2026-12-09T15:12:15.1056693Z Setting up libudfread3:amd64 (1.2.0-2) ...
+2026-12-09T15:12:15.1086073Z Setting up libspeex1:amd64 (1.2.1-3ubuntu0.26.04.1) ...
+2026-12-09T15:12:15.1103813Z Setting up libshine3:amd64 (3.1.1-3build1) ...
+2026-12-09T15:12:15.1124162Z Setting up libvpl2 (1:2.16.0-1) ...
+2026-12-09T15:12:15.1149750Z Setting up libtwolame0:amd64 (0.4.0-2build4) ...
+2026-12-09T15:12:15.1170052Z Setting up libgsm1:amd64 (1.0.23-2) ...
+2026-12-09T15:12:15.1190770Z Setting up libsoxr0:amd64 (0.1.3-4.1) ...
+2026-12-09T15:12:15.1207488Z Setting up libzix-0-0:amd64 (0.8.0-1) ...
+2026-12-09T15:12:15.1254016Z Setting up libx264-165:amd64 (2:0.165.3222+gitb35605ac-3build1) ...
+2026-12-09T15:12:15.1276451Z Setting up libcodec2-1.2:amd64 (1.2.0-4) ...
+2026-12-09T15:12:15.1300104Z Setting up libmysofa1:amd64 (1.3.3+dfsg-1ubuntu2) ...
+2026-12-09T15:12:15.1319314Z Setting up libxcb-shape0:amd64 (1.17.0-2ubuntu1) ...
+2026-12-09T15:12:15.1338500Z Setting up libcdio19t64:amd64 (2.2.0-4build1) ...
+2026-12-09T15:12:15.1358841Z Setting up libmpg123-0t64:amd64 (1.33.3-2) ...
+2026-12-09T15:12:15.1376522Z Setting up libcjson1:amd64 (1.7.19-2) ...
+2026-12-09T15:12:15.1401699Z Setting up libxvidcore4:amd64 (2:1.3.7-3) ...
+2026-12-09T15:12:15.1418606Z Setting up libwebrtc-audio-processing-1-3:amd64 (1.3-3build2) ...
+2026-12-09T15:12:15.1436140Z Setting up libtheoraenc2:amd64 (1.2.0+dfsg-6) ...
+2026-12-09T15:12:15.1455878Z Setting up libcdio-cdda2t64:amd64 (10.2+2.0.2-2) ...
+2026-12-09T15:12:15.1473629Z Setting up librav1e0.8:amd64 (0.8.1-7) ...
+2026-12-09T15:12:15.1493241Z Setting up libtheoradec2:amd64 (1.2.0+dfsg-6) ...
+2026-12-09T15:12:15.1512334Z Setting up libvpx12:amd64 (1.16.0-3) ...
+2026-12-09T15:12:15.1530465Z Setting up libva2:amd64 (2.23.0-1ubuntu1) ...
+2026-12-09T15:12:15.1554422Z Setting up libsvtav1enc2:amd64 (2.3.0+dfsg-1build1) ...
+2026-12-09T15:12:15.1574441Z Setting up libopus0:amd64 (1.6.1-1) ...
+2026-12-09T15:12:15.1594468Z Setting up libcdio-paranoia2t64:amd64 (10.2+2.0.2-2) ...
+2026-12-09T15:12:15.1613794Z Setting up libdc1394-25:amd64 (2.2.6-6) ...
+2026-12-09T15:12:15.1631666Z Setting up libxv1:amd64 (2:1.0.13-1) ...
+2026-12-09T15:12:15.1652594Z Setting up libflac14:amd64 (1.5.0+ds-5) ...
+2026-12-09T15:12:15.1670739Z Setting up libaacs0:amd64 (0.11.1-4build1) ...
+2026-12-09T15:12:15.1689820Z Setting up libssh-4:amd64 (0.11.3-1ubuntu2.1) ...
+2026-12-09T15:12:15.1709777Z Setting up libplacebo360:amd64 (7.360.0-3) ...
+2026-12-09T15:12:15.1727663Z Setting up libbdplus0:amd64 (0.2.0-4build1) ...
+2026-12-09T15:12:15.1749847Z Setting up libvidstab1.1:amd64 (1.1.0-2.1) ...
+2026-12-09T15:12:15.1767993Z Setting up libsrt1.5-gnutls:amd64 (1.5.4-3) ...
+2026-12-09T15:12:15.1785954Z Setting up libflite1:amd64 (2.2-7build1) ...
+2026-12-09T15:12:15.1807572Z Setting up libdav1d7:amd64 (1.5.3-1) ...
+2026-12-09T15:12:15.1825322Z Setting up libva-drm2:amd64 (2.23.0-1ubuntu1) ...
+2026-12-09T15:12:15.1845636Z Setting up ocl-icd-libopencl1:amd64 (2.3.4-1) ...
+2026-12-09T15:12:15.1864806Z Setting up libasyncns0:amd64 (0.8-7) ...
+2026-12-09T15:12:15.1884631Z Setting up libvdpau1:amd64 (1.5-4) ...
+2026-12-09T15:12:15.1911495Z Setting up libbs2b0:amd64 (3.1.0+dfsg-8build1) ...
+2026-12-09T15:12:15.1929408Z Setting up libdecor-0-0:amd64 (0.2.5-1) ...
+2026-12-09T15:12:15.1949327Z Setting up libzimg2:amd64 (3.0.6+ds1-1) ...
+2026-12-09T15:12:15.1966590Z Setting up libopenal-data (1:1.25.1-2) ...
+2026-12-09T15:12:15.1994254Z Setting up libbluray3:amd64 (1:1.4.1-1) ...
+2026-12-09T15:12:15.2013837Z Setting up libunibreak6:amd64 (6.1-3build1) ...
+2026-12-09T15:12:15.2043957Z Setting up libmbedcrypto16:amd64 (3.6.5-0.1ubuntu2) ...
+2026-12-09T15:12:15.2065301Z Setting up libx265-215:amd64 (4.1-4) ...
+2026-12-09T15:12:15.2084141Z Setting up libsamplerate0:amd64 (0.2.2-4build2) ...
+2026-12-09T15:12:15.2105542Z Setting up libva-x11-2:amd64 (2.23.0-1ubuntu1) ...
+2026-12-09T15:12:15.2124659Z Setting up libdecor-0-plugin-1-gtk:amd64 (0.2.5-1) ...
+2026-12-09T15:12:15.2147647Z Setting up libopenmpt0t64:amd64 (0.8.4-1) ...
+2026-12-09T15:12:15.2165874Z Setting up libzvbi-common (0.2.44-1ubuntu2) ...
+2026-12-09T15:12:15.2188712Z Setting up libmp3lame0:amd64 (3.101~svn6525+dfsg-2ubuntu0.1) ...
+2026-12-09T15:12:15.2216723Z Setting up libvorbisenc2:amd64 (1.3.7-3build2) ...
+2026-12-09T15:12:15.2235744Z Setting up libdvdnav4:amd64 (7.0.0-2) ...
+2026-12-09T15:12:15.2255609Z Setting up libiec61883-0:amd64 (1.2.0-8) ...
+2026-12-09T15:12:15.2273338Z Setting up libserd-0-0:amd64 (0.32.6-1) ...
+2026-12-09T15:12:15.2291032Z Setting up libavc1394-0:amd64 (0.5.4-5build4) ...
+2026-12-09T15:12:15.2312138Z Setting up libzvbi0t64:amd64 (0.2.44-1ubuntu2) ...
+2026-12-09T15:12:15.2361397Z Setting up libavutil60:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.2383164Z Setting up libopenal1:amd64 (1:1.25.1-2) ...
+2026-12-09T15:12:15.2404660Z Setting up librist4:amd64 (0.2.11+dfsg-1build1) ...
+2026-12-09T15:12:15.2424047Z Setting up libass9:amd64 (1:0.17.4-2) ...
+2026-12-09T15:12:15.2445596Z Setting up libswscale9:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.2465508Z Setting up librubberband3:amd64 (4.0.0+dfsg-2ubuntu1) ...
+2026-12-09T15:12:15.2483475Z Setting up libswresample6:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.2512432Z Setting up libjack-jackd2-0:amd64 (1.9.22~dfsg-5build1) ...
+2026-12-09T15:12:15.2532208Z Setting up libsord-0-0:amd64 (0.16.20-1) ...
+2026-12-09T15:12:15.2553211Z Setting up libsratom-0-0:amd64 (0.6.20-1) ...
+2026-12-09T15:12:15.2572386Z Setting up libsndfile1:amd64 (1.2.2-4ubuntu0.26.04.2) ...
+2026-12-09T15:12:15.2592609Z Setting up liblilv-0-0:amd64 (0.26.2-1) ...
+2026-12-09T15:12:15.2613369Z Setting up libpulse0:amd64 (1:17.0+dfsg1-2ubuntu4) ...
+2026-12-09T15:12:15.2637163Z Setting up libspa-0.2-modules:amd64 (1.6.2-1ubuntu1.3) ...
+2026-12-09T15:12:15.2661640Z Setting up libavcodec62:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.2683607Z Setting up libpipewire-0.3-0t64:amd64 (1.6.2-1ubuntu1.3) ...
+2026-12-09T15:12:15.2949571Z Setting up libsdl2-classic:amd64 (2.32.10+dfsg-6) ...
+2026-12-09T15:12:15.2985342Z Setting up libavformat62:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.3004769Z Setting up libavfilter11:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.3027358Z Setting up libsdl2-2.0-0:amd64 (2.32.10+dfsg-6) ...
+2026-12-09T15:12:15.3045563Z Setting up libavdevice62:amd64 (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.3065056Z Setting up ffmpeg (7:8.0.1-3ubuntu2) ...
+2026-12-09T15:12:15.3088698Z Processing triggers for man-db (2.13.1-1build1) ...
+2026-12-09T15:12:15.3121760Z Not building database; man-db/auto-update is not 'true'.
+2026-12-09T15:12:15.3139378Z Processing triggers for libc-bin (2.43-2ubuntu2.7) ...
+2026-12-09T15:12:16.0378068Z 
+2026-12-09T15:12:16.0378873Z Running kernel seems to be up-to-date.
+2026-12-09T15:12:16.0379177Z 
+2026-12-09T15:12:16.0379301Z Restarting services...
+2026-12-09T15:12:16.0483691Z 
+2026-12-09T15:12:16.0484236Z Service restarts being deferred:
+2026-12-09T15:12:16.0487720Z  systemctl restart hosted-compute-agent.service
+2026-12-09T15:12:16.0488256Z 
+2026-12-09T15:12:16.0489202Z No containers need to be restarted.
+2026-12-09T15:12:16.0489561Z 
+2026-12-09T15:12:16.0489905Z No user sessions are running outdated binaries.
+2026-12-09T15:12:16.0490364Z 
+2026-12-09T15:12:16.0490861Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-09T15:12:18.1672203Z Requirement already satisfied: pip in /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages (26.3)
+2026-12-09T15:12:18.7161079Z Collecting bgutil-ytdlp-pot-provider
+2026-12-09T15:12:18.7415762Z   Downloading bgutil_ytdlp_pot_provider-2.0.2-py3-none-any.whl.metadata (10 kB)
+2026-12-09T15:12:18.8698078Z Collecting yt-dlp[curl-cffi,default]
+2026-12-09T15:12:18.8757252Z   Downloading yt_dlp-2026.12.8.232658.dev0-py3-none-any.whl.metadata (183 kB)
+2026-12-09T15:12:18.9738891Z Collecting curl-cffi!=0.6.*,!=0.7.*,!=0.8.*,!=0.9.*,<0.18,>=0.5.10 (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:18.9776292Z   Downloading curl_cffi-0.17.1-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (18 kB)
+2026-12-09T15:12:19.0217081Z Collecting brotli (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.0289285Z   Downloading brotli-1.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (6.1 kB)
+2026-12-09T15:12:19.0499580Z Collecting certifi>=2026.10.19 (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.0538205Z   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+2026-12-09T15:12:19.0702184Z Collecting mutagen (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.0825533Z   Downloading mutagen-1.48.1-py3-none-any.whl.metadata (1.8 kB)
+2026-12-09T15:12:19.1632756Z Collecting pycryptodomex (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.1669296Z   Downloading pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (3.4 kB)
+2026-12-09T15:12:19.1891816Z Collecting requests<3,>=2.32.2 (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.1937000Z   Downloading requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+2026-12-09T15:12:19.2160773Z Collecting urllib3<3,>=2.0.2 (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.2202056Z   Downloading urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+2026-12-09T15:12:19.3564670Z Collecting websockets>=13.0 (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.3610730Z   Downloading websockets-17.4-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.3 kB)
+2026-12-09T15:12:19.3764965Z Collecting yt-dlp-ejs==0.9.0 (from yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.3800767Z   Downloading yt_dlp_ejs-0.9.0-py3-none-any.whl.metadata (5.9 kB)
+2026-12-09T15:12:19.4919984Z Collecting cffi>=2.1.1 (from curl-cffi!=0.6.*,!=0.7.*,!=0.8.*,!=0.9.*,<0.18,>=0.5.10->yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.4964924Z   Downloading cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.5 kB)
+2026-12-09T15:12:19.6319911Z Collecting charset_normalizer<4,>=2 (from requests<3,>=2.32.2->yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.6362394Z   Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (43 kB)
+2026-12-09T15:12:19.6575744Z Collecting idna<4,>=2.5 (from requests<3,>=2.32.2->yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.6611700Z   Downloading idna-3.21-py3-none-any.whl.metadata (7.2 kB)
+2026-12-09T15:12:19.6795670Z Collecting pycparser (from cffi>=2.1.1->curl-cffi!=0.6.*,!=0.7.*,!=0.8.*,!=0.9.*,<0.18,>=0.5.10->yt-dlp[curl-cffi,default])
+2026-12-09T15:12:19.6832119Z   Downloading pycparser-3.12-py3-none-any.whl.metadata (9.7 kB)
+2026-12-09T15:12:19.6982601Z Downloading yt_dlp-2026.12.8.232658.dev0-py3-none-any.whl (3.2 MB)
+2026-12-09T15:12:19.7176997Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.2/3.2 MB 239.3 MB/s  0:00:00
+2026-12-09T15:12:19.7229036Z Downloading yt_dlp_ejs-0.9.0-py3-none-any.whl (48 kB)
+2026-12-09T15:12:19.7288889Z Downloading curl_cffi-0.17.1-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (13.7 MB)
+2026-12-09T15:12:19.7760408Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 13.7/13.7 MB 306.9 MB/s  0:00:00
+2026-12-09T15:12:19.7797775Z Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+2026-12-09T15:12:19.7862811Z Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+2026-12-09T15:12:19.7923231Z Downloading idna-3.21-py3-none-any.whl (69 kB)
+2026-12-09T15:12:19.7981553Z Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+2026-12-09T15:12:19.8049600Z Downloading bgutil_ytdlp_pot_provider-2.0.2-py3-none-any.whl (12 kB)
+2026-12-09T15:12:19.8105585Z Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+2026-12-09T15:12:19.8172371Z Downloading cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (221 kB)
+2026-12-09T15:12:19.8234564Z Downloading websockets-17.4-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (226 kB)
+2026-12-09T15:12:19.8312295Z Downloading brotli-1.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.4 MB)
+2026-12-09T15:12:19.8394708Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.4/1.4 MB 225.9 MB/s  0:00:00
+2026-12-09T15:12:19.8433437Z Downloading mutagen-1.48.1-py3-none-any.whl (195 kB)
+2026-12-09T15:12:19.8498497Z Downloading pycparser-3.12-py3-none-any.whl (62 kB)
+2026-12-09T15:12:19.8565559Z Downloading pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.3 MB)
+2026-12-09T15:12:19.8666964Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.3/2.3 MB 275.8 MB/s  0:00:00
+2026-12-09T15:12:19.9909453Z Installing collected packages: brotli, yt-dlp-ejs, yt-dlp, websockets, urllib3, pycryptodomex, pycparser, mutagen, idna, charset_normalizer, certifi, bgutil-ytdlp-pot-provider, requests, cffi, curl-cffi
+2026-12-09T15:12:23.4818629Z 
+2026-12-09T15:12:23.4839824Z Successfully installed bgutil-ytdlp-pot-provider-2.0.2 brotli-1.2.1 certifi-2026.11.20 cffi-2.1.1 charset_normalizer-3.5.3 curl-cffi-0.17.1 idna-3.21 mutagen-1.48.1 pycparser-3.12 pycryptodomex-3.24.2 requests-2.34.2 urllib3-2.8.0 websockets-17.4 yt-dlp-2026.12.8.232658.dev0 yt-dlp-ejs-0.9.0
+2026-12-09T15:12:23.6307542Z ##[group]Run if command -v docker >/dev/null 2>&1; then
+2026-12-09T15:12:23.6308037Z [36;1mif command -v docker >/dev/null 2>&1; then[0m
+2026-12-09T15:12:23.6308447Z [36;1m  docker rm -f bgutil-provider >/dev/null 2>&1 || true[0m
+2026-12-09T15:12:23.6309099Z [36;1m  if docker run --name bgutil-provider -d --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:latest; then[0m
+2026-12-09T15:12:23.6309693Z [36;1m    for i in $(seq 1 15); do[0m
+2026-12-09T15:12:23.6310178Z [36;1m      if curl -fsS http://127.0.0.1:4416/ping >/dev/null 2>&1 || nc -z 127.0.0.1 4416 >/dev/null 2>&1; then[0m
+2026-12-09T15:12:23.6310759Z [36;1m        echo "bgutil PO token server ready on 127.0.0.1:4416"[0m
+2026-12-09T15:12:23.6311113Z [36;1m        break[0m
+2026-12-09T15:12:23.6311720Z [36;1m      fi[0m
+2026-12-09T15:12:23.6311958Z [36;1m      sleep 1[0m
+2026-12-09T15:12:23.6312188Z [36;1m    done[0m
+2026-12-09T15:12:23.6312399Z [36;1m  else[0m
+2026-12-09T15:12:23.6312860Z [36;1m    echo "::warning::Failed to start bgutil Docker container; continuing without PO token server."[0m
+2026-12-09T15:12:23.6313360Z [36;1m  fi[0m
+2026-12-09T15:12:23.6313569Z [36;1melse[0m
+2026-12-09T15:12:23.6313951Z [36;1m  echo "::warning::Docker not available; continuing without bgutil PO token server."[0m
+2026-12-09T15:12:23.6314405Z [36;1mfi[0m
+2026-12-09T15:12:23.6349662Z shell: /usr/bin/bash -e {0}
+2026-12-09T15:12:23.6349942Z env:
+2026-12-09T15:12:23.6350235Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:23.6350713Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T15:12:23.6351446Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:23.6351962Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:23.6352364Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:23.6352764Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T15:12:23.6353116Z ##[endgroup]
+2026-12-09T15:12:23.7723599Z Unable to find image 'brainicism/bgutil-ytdlp-pot-provider:latest' locally
+2026-12-09T15:12:24.0026520Z latest: Pulling from brainicism/bgutil-ytdlp-pot-provider
+2026-12-09T15:12:24.1487363Z 12f09ccd1f8a: Pulling fs layer
+2026-12-09T15:12:24.1489252Z 5984c3385461: Pulling fs layer
+2026-12-09T15:12:24.1490089Z d48cbc14096e: Pulling fs layer
+2026-12-09T15:12:24.1490964Z 2b505a294b4b: Pulling fs layer
+2026-12-09T15:12:24.1491694Z bd76fb316050: Pulling fs layer
+2026-12-09T15:12:24.1492134Z 373f441cdf9d: Pulling fs layer
+2026-12-09T15:12:24.1492541Z 7fd1ebe418b5: Pulling fs layer
+2026-12-09T15:12:24.1492837Z 953bfe463f43: Pulling fs layer
+2026-12-09T15:12:24.2790774Z c28f5284050c: Download complete
+2026-12-09T15:12:24.2817097Z 373f441cdf9d: Download complete
+2026-12-09T15:12:24.2820290Z bd76fb316050: Download complete
+2026-12-09T15:12:24.2836621Z 953bfe463f43: Download complete
+2026-12-09T15:12:24.2837763Z 44136fa355b3: Already exists
+2026-12-09T15:12:24.2852363Z 12f09ccd1f8a: Download complete
+2026-12-09T15:12:24.2864500Z d48cbc14096e: Download complete
+2026-12-09T15:12:24.3786548Z 2b505a294b4b: Download complete
+2026-12-09T15:12:24.3789513Z 7fd1ebe418b5: Download complete
+2026-12-09T15:12:24.4762911Z 5984c3385461: Download complete
+2026-12-09T15:12:25.1833723Z 12f09ccd1f8a: Pull complete
+2026-12-09T15:12:25.1870666Z 7fd1ebe418b5: Pull complete
+2026-12-09T15:12:26.2782597Z bd76fb316050: Pull complete
+2026-12-09T15:12:26.2800074Z 953bfe463f43: Pull complete
+2026-12-09T15:12:26.2822079Z d48cbc14096e: Pull complete
+2026-12-09T15:12:26.2854289Z 5984c3385461: Pull complete
+2026-12-09T15:12:27.4375587Z 373f441cdf9d: Pull complete
+2026-12-09T15:12:27.4391394Z 2b505a294b4b: Pull complete
+2026-12-09T15:12:27.4392535Z Digest: sha256:d7d34108b76e52c7d3b575fe9e797e4bf41c1b2a08f80c5292eff6f851ce8472
+2026-12-09T15:12:27.4395333Z Status: Downloaded newer image for brainicism/bgutil-ytdlp-pot-provider:latest
+2026-12-09T15:12:29.1754549Z 9a8d994908abae1195b2741f2be054b517dc12fe316a9d3b526b210e492eeba0
+2026-12-09T15:12:29.4105302Z bgutil PO token server ready on 127.0.0.1:4416
+2026-12-09T15:12:29.4150939Z ##[group]Run python3 .github/ci/run_engine_matrix.py \
+2026-12-09T15:12:29.4151658Z [36;1mpython3 .github/ci/run_engine_matrix.py \[0m
+2026-12-09T15:12:29.4152067Z [36;1m  --matrix .github/ci/engine-test-matrix.json \[0m
+2026-12-09T15:12:29.4152474Z [36;1m  --output-dir ci-engine-artifacts \[0m
+2026-12-09T15:12:29.4152864Z [36;1m  --summary-md ci-engine-artifacts/summary.md \[0m
+2026-12-09T15:12:29.4153275Z [36;1m  --json-report ci-engine-artifacts/report.json[0m
+2026-12-09T15:12:29.4188898Z shell: /usr/bin/bash -e {0}
+2026-12-09T15:12:29.4189178Z env:
+2026-12-09T15:12:29.4189487Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:29.4189963Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T15:12:29.4190413Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:29.4190807Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:29.4191578Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:12:29.4192016Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T15:12:29.4192362Z   TEST_COOKIES_B64: 
+2026-12-09T15:12:29.4192615Z   BGUTIL_BASE_URL: http://127.0.0.1:4416
+2026-12-09T15:12:29.4192959Z ##[endgroup]
+2026-12-09T15:14:07.5442786Z Detected JS runtime: deno:/opt/hostedtoolcache/deno/2.9.9/x64/deno
+2026-12-09T15:14:07.5443968Z Detected bgutil PO token server: http://127.0.0.1:4416
+2026-12-09T15:14:07.5444910Z curl_cffi Chrome TLS impersonation: enabled
+2026-12-09T15:14:07.5505607Z No TEST_COOKIES_B64 secret provided; verified auth/datacenter-IP blocks will emit WARN.
+2026-12-09T15:14:07.5506359Z 
+2026-12-09T15:14:07.5506530Z [1/46] === Reddit | Image ===
+2026-12-09T15:14:07.5507022Z URL: https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE | Engine: yt-dlp+fast-reddit
+2026-12-09T15:14:07.5507690Z Result: WARN [DATACENTER_IP_403] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1213ms)
+2026-12-09T15:14:07.5508229Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5508748Z ERROR: [generic] KdBRi5iuQE: Unable to download webpage: HTTP Error 403: Blocked (caused by <HTTPError 403: Blocked>)
+2026-12-09T15:14:07.5510886Z Reddit JSON https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE.json?raw_json=1 -> HTTP 403 | Reddit JSON https://old.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE.json?raw_json=1 -> HTTP 403 | Reddit HTML https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE -> HTTP 403
+2026-12-09T15:14:07.5512786Z --------------------------
+2026-12-09T15:14:07.5512955Z 
+2026-12-09T15:14:07.5513065Z [2/46] === Reddit | Multi images ===
+2026-12-09T15:14:07.5513491Z URL: https://www.reddit.com/r/egyfoods/s/uZ29KvexcR | Engine: yt-dlp+fast-reddit
+2026-12-09T15:14:07.5514108Z Result: WARN [DATACENTER_IP_403] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1039ms)
+2026-12-09T15:14:07.5514585Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5515097Z ERROR: [generic] uZ29KvexcR: Unable to download webpage: HTTP Error 403: Blocked (caused by <HTTPError 403: Blocked>)
+2026-12-09T15:14:07.5516327Z Reddit JSON https://www.reddit.com/r/egyfoods/s/uZ29KvexcR.json?raw_json=1 -> HTTP 403 | Reddit JSON https://old.reddit.com/r/egyfoods/s/uZ29KvexcR.json?raw_json=1 -> HTTP 403 | Reddit HTML https://www.reddit.com/r/egyfoods/s/uZ29KvexcR -> HTTP 403
+2026-12-09T15:14:07.5517674Z --------------------------
+2026-12-09T15:14:07.5517830Z 
+2026-12-09T15:14:07.5517935Z [3/46] === Reddit | Video ===
+2026-12-09T15:14:07.5518326Z URL: https://www.reddit.com/r/Masr_Memes/s/4KrxmJqMLg | Engine: yt-dlp+fast-reddit
+2026-12-09T15:14:07.5518934Z Result: WARN [DATACENTER_IP_403] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1009ms)
+2026-12-09T15:14:07.5519397Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5519896Z ERROR: [generic] 4KrxmJqMLg: Unable to download webpage: HTTP Error 403: Blocked (caused by <HTTPError 403: Blocked>)
+2026-12-09T15:14:07.5521744Z Reddit JSON https://www.reddit.com/r/Masr_Memes/s/4KrxmJqMLg.json?raw_json=1 -> HTTP 403 | Reddit JSON https://old.reddit.com/r/Masr_Memes/s/4KrxmJqMLg.json?raw_json=1 -> HTTP 403 | Reddit HTML https://www.reddit.com/r/Masr_Memes/s/4KrxmJqMLg -> HTTP 403
+2026-12-09T15:14:07.5523162Z --------------------------
+2026-12-09T15:14:07.5523332Z 
+2026-12-09T15:14:07.5523438Z [4/46] === Facebook | Video ===
+2026-12-09T15:14:07.5523842Z URL: https://www.facebook.com/share/v/1E5pqxnacq/ | Engine: yt-dlp+fast-social
+2026-12-09T15:14:07.5524391Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=3871675 (5944ms)
+2026-12-09T15:14:07.5524713Z 
+2026-12-09T15:14:07.5524818Z [5/46] === Facebook | Multi images ===
+2026-12-09T15:14:07.5525223Z URL: https://www.facebook.com/share/15814sYK7Jt/ | Engine: yt-dlp+fast-social
+2026-12-09T15:14:07.5525838Z Result: PASS | meta=OK (fast-social) dl=OK (fast-social) verify=OK thumb=N/A files=4 bytes=374906 (6763ms)
+2026-12-09T15:14:07.5526240Z 
+2026-12-09T15:14:07.5526347Z [6/46] === Facebook | Multi image ===
+2026-12-09T15:14:07.5526771Z URL: https://www.facebook.com/share/p/1EMQeYnbrp/ | Engine: yt-dlp+fast-social
+2026-12-09T15:14:07.5527379Z Result: PASS | meta=OK (fast-social) dl=OK (fast-social) verify=OK thumb=N/A files=1 bytes=55913 (3290ms)
+2026-12-09T15:14:07.5527763Z 
+2026-12-09T15:14:07.5527870Z [7/46] === TikTok | Video ===
+2026-12-09T15:14:07.5528210Z URL: https://vm.tiktok.com/ZSsvkgMYo/ | Engine: yt-dlp+fast-social
+2026-12-09T15:14:07.5528731Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=2367217 (5376ms)
+2026-12-09T15:14:07.5529055Z 
+2026-12-09T15:14:07.5529150Z [8/46] === TikTok | Image ===
+2026-12-09T15:14:07.5529499Z URL: https://vm.tiktok.com/ZSsvka8dH/ | Engine: yt-dlp+fast-social
+2026-12-09T15:14:07.5530069Z Result: PASS | meta=OK (fast-tiktok) dl=OK (fast-tiktok) verify=OK thumb=N/A files=1 bytes=735443 (7110ms)
+2026-12-09T15:14:07.5530457Z 
+2026-12-09T15:14:07.5530565Z [9/46] === TikTok | Multi images ===
+2026-12-09T15:14:07.5530923Z URL: https://vm.tiktok.com/ZSsvk3etV/ | Engine: yt-dlp+fast-social
+2026-12-09T15:14:07.5531796Z Result: PASS | meta=OK (fast-tiktok) dl=OK (fast-tiktok) verify=OK thumb=N/A files=2 bytes=324500 (7524ms)
+2026-12-09T15:14:07.5532197Z 
+2026-12-09T15:14:07.5532309Z [10/46] === Instagram | Multi images ===
+2026-12-09T15:14:07.5532865Z URL: https://www.instagram.com/p/DgDu3-EI08l/?img_index=2&jplx=Yzd2ZDRsbjR5bzk4 | Engine: yt-dlp+fast-instagram
+2026-12-09T15:14:07.5533636Z Result: PASS | meta=OK (fast-instagram) dl=OK (fast-instagram) verify=OK thumb=N/A files=3 bytes=585026 (2465ms)
+2026-12-09T15:14:07.5534047Z 
+2026-12-09T15:14:07.5534156Z [11/46] === Instagram | Video ===
+2026-12-09T15:14:07.5534637Z URL: https://www.instagram.com/reel/Dgmnkd_ROGX/?avpt=djFuMHdldGo4ZW81 | Engine: yt-dlp+fast-instagram
+2026-12-09T15:14:07.5535260Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=10825918 (4283ms)
+2026-12-09T15:14:07.5535578Z 
+2026-12-09T15:14:07.5535671Z [12/46] === Instagram | Image ===
+2026-12-09T15:14:07.5536138Z URL: https://www.instagram.com/p/DgfFE-xjUeT/?lqvp=dGE5N2U2NnM2ZDV1 | Engine: yt-dlp+fast-instagram
+2026-12-09T15:14:07.5536864Z Result: PASS | meta=OK (fast-instagram) dl=OK (fast-instagram) verify=OK thumb=N/A files=3 bytes=140548 (2445ms)
+2026-12-09T15:14:07.5537290Z 
+2026-12-09T15:14:07.5537564Z [13/46] === YouTube | Video ===
+2026-12-09T15:14:07.5537956Z URL: https://youtu.be/fxV_7Plp1f8?si=vAoU8wXwYRGfk_Uo | Engine: yt-dlp+ejs
+2026-12-09T15:14:07.5538574Z Result: WARN [YOUTUBE_DATACENTER_BLOCK] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1658ms)
+2026-12-09T15:14:07.5539087Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5541547Z ERROR: [youtube] fxV_7Plp1f8: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:14:07.5543505Z No platform fast fallback configured
+2026-12-09T15:14:07.5543817Z --------------------------
+2026-12-09T15:14:07.5543969Z 
+2026-12-09T15:14:07.5544071Z [14/46] === YouTube | Short ===
+2026-12-09T15:14:07.5544491Z URL: https://youtube.com/shorts/cVmc5XApZ0U?si=LEy4O4xNQa9_OzxD | Engine: yt-dlp+ejs
+2026-12-09T15:14:07.5545128Z Result: WARN [DATACENTER_IP_403] | meta=OK dl=FAIL verify=FAIL thumb=PRESENT files=0 bytes=0 (9973ms)
+2026-12-09T15:14:07.5545605Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5545931Z ERROR: unable to download video data: HTTP Error 403: Forbidden
+2026-12-09T15:14:07.5546308Z No platform fast fallback configured
+2026-12-09T15:14:07.5546577Z --------------------------
+2026-12-09T15:14:07.5546724Z 
+2026-12-09T15:14:07.5546832Z [15/46] === YouTube | Playlist ===
+2026-12-09T15:14:07.5547381Z URL: https://youtube.com/playlist?list=PLdNCznBZ77NqqZMrLPRb1RLm7LObOCb21&si=2RrMATD3iCXTu9Pe | Engine: yt-dlp+ejs
+2026-12-09T15:14:07.5548166Z Result: WARN [YOUTUBE_DATACENTER_BLOCK] | meta=OK dl=FAIL verify=FAIL thumb=PRESENT files=0 bytes=0 (5046ms)
+2026-12-09T15:14:07.5548671Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5549374Z for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:14:07.5551944Z ERROR: [youtube] YtRIj_KU9d4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:14:07.5555054Z ERROR: [youtube] H7s1pvuhmTA: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:14:07.5556517Z 
+2026-12-09T15:14:07.5556617Z --------------------------
+2026-12-09T15:14:07.5556771Z 
+2026-12-09T15:14:07.5556867Z [16/46] === X | Multi images ===
+2026-12-09T15:14:07.5557379Z URL: https://x.com/VadimStrizheus/status/2129378137045901707?a=FkhPURqLZ8Orj6o7Oac&s=20 | Engine: yt-dlp+fast-x
+2026-12-09T15:14:07.5558081Z Result: PASS | meta=OK (fast-x) dl=OK (fast-x) verify=OK thumb=N/A files=10 bytes=811336 (2199ms)
+2026-12-09T15:14:07.5558436Z 
+2026-12-09T15:14:07.5558530Z [17/46] === X | Video ===
+2026-12-09T15:14:07.5558978Z URL: https://x.com/theo/status/2128945195287023872?a=pfKrnjrTxEGXKTmwcMA&s=20 | Engine: yt-dlp+fast-x
+2026-12-09T15:14:07.5559595Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=4373421 (3368ms)
+2026-12-09T15:14:07.5559913Z 
+2026-12-09T15:14:07.5560007Z [18/46] === X | Image ===
+2026-12-09T15:14:07.5560475Z URL: https://x.com/bernoussama/status/2129357049435951392?a=pEXZna7wWwaOuw7ijR4&s=20 | Engine: yt-dlp+fast-x
+2026-12-09T15:14:07.5561154Z Result: PASS | meta=OK (fast-x) dl=OK (fast-x) verify=OK thumb=N/A files=1 bytes=196184 (1193ms)
+2026-12-09T15:14:07.5562095Z 
+2026-12-09T15:14:07.5562214Z [19/46] === Pinterest | Video ===
+2026-12-09T15:14:07.5562579Z URL: https://pin.it/3NtfY89Pu | Engine: yt-dlp+fast-pinterest
+2026-12-09T15:14:07.5563064Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=234899 (4983ms)
+2026-12-09T15:14:07.5563374Z 
+2026-12-09T15:14:07.5563484Z [20/46] === Pinterest | Image ===
+2026-12-09T15:14:07.5563822Z URL: https://pin.it/U5IP7gGhS | Engine: yt-dlp+fast-pinterest
+2026-12-09T15:14:07.5564402Z Result: PASS | meta=OK (fast-pinterest) dl=OK (fast-pinterest) verify=OK thumb=N/A files=7 bytes=1169520 (5585ms)
+2026-12-09T15:14:07.5564873Z 
+2026-12-09T15:14:07.5564983Z [21/46] === Pinterest | Multi images ===
+2026-12-09T15:14:07.5565542Z URL: https://pin.it/3zjbO76qI | Engine: yt-dlp+fast-pinterest
+2026-12-09T15:14:07.5566127Z Result: PASS | meta=OK (fast-pinterest) dl=OK (fast-pinterest) verify=OK thumb=N/A files=15 bytes=892911 (4780ms)
+2026-12-09T15:14:07.5566549Z 
+2026-12-09T15:14:07.5566655Z [22/46] === YouTube Music | Song ===
+2026-12-09T15:14:07.5567040Z URL: https://music.youtube.com/watch?v=fNzWDihfDJM | Engine: yt-dlp+ejs
+2026-12-09T15:14:07.5567646Z Result: WARN [YOUTUBE_DATACENTER_BLOCK] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1556ms)
+2026-12-09T15:14:07.5568146Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:14:07.5569987Z ERROR: [youtube] fNzWDihfDJM: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:17:13.7082691Z No platform fast fallback configured
+2026-12-09T15:17:13.7083532Z --------------------------
+2026-12-09T15:17:13.7083956Z 
+2026-12-09T15:17:13.7084456Z [23/46] === YouTube Music | Album ===
+2026-12-09T15:17:13.7085743Z URL: https://music.youtube.com/playlist?list=OLAK5uy_mEnNiYvdllHTPwgwZh7rXxVtTZuHGpt7E&si=6XeWHZeUVEXAFBTw | Engine: yt-dlp+ejs
+2026-12-09T15:17:13.7087311Z Result: WARN [YOUTUBE_DATACENTER_BLOCK] | meta=OK dl=FAIL verify=FAIL thumb=OK (709688B) files=0 bytes=0 (3887ms)
+2026-12-09T15:17:13.7088300Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:17:13.7091698Z ERROR: [youtube] CG6aHzfN8bQ: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:17:13.7096905Z ERROR: [youtube] XepJzWkmBxk: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:17:13.7098642Z 
+2026-12-09T15:17:13.7098747Z --------------------------
+2026-12-09T15:17:13.7098914Z 
+2026-12-09T15:17:13.7099030Z [24/46] === YouTube Music | Playlist ===
+2026-12-09T15:17:13.7099643Z URL: https://music.youtube.com/playlist?list=PL6cNvEgPhyguTTosBVc85GyPGVSCn6KhX&si=lgGgAAK1TQkAfvXz | Engine: yt-dlp+ejs
+2026-12-09T15:17:13.7100474Z Result: WARN [YOUTUBE_DATACENTER_BLOCK] | meta=OK dl=FAIL verify=FAIL thumb=OK (13246B) files=0 bytes=0 (38852ms)
+2026-12-09T15:17:13.7101006Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:17:13.7101761Z wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:17:13.7103806Z ERROR: [youtube] ii_YKr5UhAU: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:17:13.7109844Z ERROR: [youtube] gv4Ofrc_G04: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies
+2026-12-09T15:17:13.7112293Z ERROR: [youtube] yWmQA8sP4Kg: Video unavailable. This video is not available
+2026-12-09T15:17:13.7112646Z 
+2026-12-09T15:17:13.7112747Z --------------------------
+2026-12-09T15:17:13.7112914Z 
+2026-12-09T15:17:13.7113019Z [25/46] === SoundCloud | Track ===
+2026-12-09T15:17:13.7113421Z URL: https://soundcloud.com/violinbutterflynet/8768434t | Engine: yt-dlp
+2026-12-09T15:17:13.7113958Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=6212788 (4006ms)
+2026-12-09T15:17:13.7114282Z 
+2026-12-09T15:17:13.7114396Z [26/46] === SoundCloud | Short link ===
+2026-12-09T15:17:13.7114772Z URL: https://on.soundcloud.com/VUrbxMmUMKulzdoC5S | Engine: yt-dlp
+2026-12-09T15:17:13.7115269Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=79388666 (9638ms)
+2026-12-09T15:17:13.7115591Z 
+2026-12-09T15:17:13.7115705Z [27/46] === SoundCloud | Playlist (Set) ===
+2026-12-09T15:17:13.7116136Z URL: https://soundcloud.com/banana_harm/sets/penetrating-squid | Engine: yt-dlp
+2026-12-09T15:17:13.7116718Z Result: PASS | meta=OK dl=OK (slice 1/4) verify=OK thumb=PRESENT files=1 bytes=3001822 (6291ms)
+2026-12-09T15:17:13.7117076Z 
+2026-12-09T15:17:13.7117176Z [28/46] === Vimeo | Video ===
+2026-12-09T15:17:13.7117463Z URL: https://vimeo.com/63944696 | Engine: yt-dlp
+2026-12-09T15:17:13.7117978Z Result: WARN [AUTH_OR_COOKIES_REQUIRED] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1496ms)
+2026-12-09T15:17:13.7118470Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:17:13.7119648Z ERROR: [vimeo] 63944696: The web client only works when logged-in. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies
+2026-12-09T15:17:13.7120859Z No platform fast fallback configured
+2026-12-09T15:17:13.7121129Z --------------------------
+2026-12-09T15:17:13.7121526Z 
+2026-12-09T15:17:13.7121641Z [29/46] === Vimeo | Staff Picks ===
+2026-12-09T15:17:13.7122017Z URL: https://vimeo.com/channels/staffpicks/132719619 | Engine: yt-dlp
+2026-12-09T15:17:13.7122529Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=20095579 (4457ms)
+2026-12-09T15:17:13.7122847Z 
+2026-12-09T15:17:13.7122957Z [30/46] === Vimeo | Showcase ===
+2026-12-09T15:17:13.7123270Z URL: https://vimeo.com/showcase/6931887 | Engine: yt-dlp
+2026-12-09T15:17:13.7123795Z Result: WARN [AUTH_OR_COOKIES_REQUIRED] | meta=OK dl=FAIL verify=FAIL thumb=N/A files=0 bytes=0 (8038ms)
+2026-12-09T15:17:13.7124276Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:17:13.7124628Z #how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies
+2026-12-09T15:17:13.7125942Z ERROR: [vimeo] 472688674: The web client only works when logged-in. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies
+2026-12-09T15:17:13.7128048Z ERROR: [vimeo] 409843846: The web client only works when logged-in. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies
+2026-12-09T15:17:13.7130304Z ERROR: [vimeo] 408070946: The web client only works when logged-in. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies
+2026-12-09T15:17:13.7131701Z 
+2026-12-09T15:17:13.7131805Z --------------------------
+2026-12-09T15:17:13.7131955Z 
+2026-12-09T15:17:13.7132054Z [31/46] === Twitch | VOD ===
+2026-12-09T15:17:13.7132413Z URL: https://www.twitch.tv/videos/2950711597 | Engine: yt-dlp+hls-native
+2026-12-09T15:17:13.7133098Z Result: PASS | meta=OK dl=OK verify=OK thumb=OK (210897B) files=1 bytes=456267 (5476ms)
+2026-12-09T15:17:13.7133448Z 
+2026-12-09T15:17:13.7133548Z [32/46] === Twitch | Clip ===
+2026-12-09T15:17:13.7133957Z URL: https://clips.twitch.tv/MistyCorrectVelociraptorPicoMause | Engine: yt-dlp
+2026-12-09T15:17:13.7134524Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=1256164 (2439ms)
+2026-12-09T15:17:13.7134846Z 
+2026-12-09T15:17:13.7134947Z [33/46] === Dailymotion | Video ===
+2026-12-09T15:17:13.7135305Z URL: https://www.dailymotion.com/video/x6pa9zc | Engine: yt-dlp
+2026-12-09T15:17:13.7135790Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=31388599 (6100ms)
+2026-12-09T15:17:13.7136134Z 
+2026-12-09T15:17:13.7136246Z [34/46] === Dailymotion | Playlist ===
+2026-12-09T15:17:13.7136617Z URL: https://www.dailymotion.com/playlist/x718ct | Engine: yt-dlp
+2026-12-09T15:17:13.7137131Z Result: PASS | meta=OK dl=OK (slice 7/32) verify=OK thumb=N/A files=7 bytes=124086717 (71011ms)
+2026-12-09T15:17:13.7137479Z 
+2026-12-09T15:17:13.7137590Z [35/46] === Threads | Post ===
+2026-12-09T15:17:13.7138016Z URL: https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr | Engine: yt-dlp+fast-threads
+2026-12-09T15:17:13.7138680Z Result: PASS | meta=OK (fast-threads) dl=OK (fast-threads) verify=OK thumb=N/A files=2 bytes=499059 (3844ms)
+2026-12-09T15:17:13.7139084Z 
+2026-12-09T15:17:13.7139186Z [36/46] === Threads | Video ===
+2026-12-09T15:17:13.7139638Z URL: https://www.threads.net/@ca.bhagyashreethakkar/post/DCqy3yNzDNy | Engine: yt-dlp+fast-threads
+2026-12-09T15:17:13.7140330Z Result: PASS | meta=OK (fast-threads) dl=OK (fast-threads) verify=OK thumb=N/A files=1 bytes=7741882 (4185ms)
+2026-12-09T15:17:13.7140761Z 
+2026-12-09T15:17:13.7140863Z [37/46] === Threads | Post (alt) ===
+2026-12-09T15:17:13.7141532Z URL: https://www.threads.com/@n.jarakhar/post/DOEOxfrk3jP | Engine: yt-dlp+fast-threads
+2026-12-09T15:17:13.7142213Z Result: PASS | meta=OK (fast-threads) dl=OK (fast-threads) verify=OK thumb=N/A files=1 bytes=105238 (3523ms)
+2026-12-09T15:17:13.7142618Z 
+2026-12-09T15:17:13.7142728Z [38/46] === Snapchat | Spotlight ===
+2026-12-09T15:17:13.7143474Z URL: https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYbW5naWZhZmR5AZ7wa5ofAZ7wa4VeAAAAAQ?share_id=9Ga1bhGYu8s&locale=en-US | Engine: yt-dlp+fast-snapchat
+2026-12-09T15:17:13.7144451Z Result: PASS | meta=OK (fast-snapchat) dl=OK (fast-snapchat) verify=OK thumb=N/A files=15 bytes=5150007 (4096ms)
+2026-12-09T15:17:13.7144881Z 
+2026-12-09T15:17:13.7144992Z [39/46] === Snapchat | Spotlight (alt) ===
+2026-12-09T15:17:13.7145663Z URL: https://www.snapchat.com/@ogb_recent/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA | Engine: yt-dlp+fast-snapchat
+2026-12-09T15:17:13.7146515Z Result: FAIL [MEDIA_UNAVAILABLE] | meta=FAIL dl=SKIP verify=FAIL thumb=N/A files=0 bytes=0 (1586ms)
+2026-12-09T15:17:13.7147019Z --- DIAGNOSTIC DETAILS ---
+2026-12-09T15:17:13.7147736Z ERROR: [generic] W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA: Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)
+2026-12-09T15:17:13.7148511Z Snapchat HTTP 404 | Snapchat HTTP 404
+2026-12-09T15:17:13.7148782Z --------------------------
+2026-12-09T15:17:13.7148934Z 
+2026-12-09T15:17:13.7149030Z [40/46] === Bluesky | Image ===
+2026-12-09T15:17:13.7149683Z URL: https://bsky.app/profile/stopskeletons.bsky.social/post/3n3lchew4zs2m | Engine: fast-atproto+yt-dlp
+2026-12-09T15:17:13.7150387Z Result: PASS | meta=OK (atproto) dl=OK (atproto) verify=OK thumb=N/A files=1 bytes=103680 (1192ms)
+2026-12-09T15:17:13.7150748Z 
+2026-12-09T15:17:13.7150845Z [41/46] === Bluesky | Video ===
+2026-12-09T15:17:13.7151586Z URL: https://bsky.app/profile/splatartistotd.bsky.social/post/3munszifyu22x | Engine: yt-dlp+fast-atproto
+2026-12-09T15:17:13.7152231Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=185193 (2647ms)
+2026-12-09T15:17:13.7152543Z 
+2026-12-09T15:17:13.7152646Z [42/46] === Bluesky | Text / Thread ===
+2026-12-09T15:17:13.7153216Z URL: https://bsky.app/profile/bsky.app/post/3lqv2pprabs2i | Engine: fast-atproto+yt-dlp
+2026-12-09T15:17:13.7153781Z Result: PASS | meta=OK dl=OK verify=OK thumb=N/A files=1 bytes=12382 (388ms)
+2026-12-09T15:17:13.7154080Z 
+2026-12-09T15:20:30.6042542Z [43/46] === OK.ru | Video ===
+2026-12-09T15:20:30.6043405Z URL: https://ok.ru/video/7681093339859 | Engine: yt-dlp+fast-okru
+2026-12-09T15:20:30.6044310Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=63887360 (76256ms)
+2026-12-09T15:20:30.6044938Z 
+2026-12-09T15:20:30.6045353Z [44/46] === OK.ru | Video (alt) ===
+2026-12-09T15:20:30.6047916Z URL: https://ok.ru/video/17168814443041 | Engine: yt-dlp+fast-okru
+2026-12-09T15:20:30.6049066Z Result: PASS | meta=OK dl=OK verify=OK thumb=PRESENT files=1 bytes=66385025 (112609ms)
+2026-12-09T15:20:30.6049578Z 
+2026-12-09T15:20:30.6049720Z [45/46] === Kwai | Video ===
+2026-12-09T15:20:30.6050249Z URL: https://kwai-video.com/p/iCX5ckt5 | Engine: yt-dlp+fast-kwai
+2026-12-09T15:20:30.6051133Z Result: PASS | meta=OK (fast-kwai) dl=OK (fast-kwai) verify=OK thumb=N/A files=2 bytes=8081858 (4195ms)
+2026-12-09T15:20:30.6051921Z 
+2026-12-09T15:20:30.6052083Z [46/46] === Kwai | Video (alt) ===
+2026-12-09T15:20:30.6052615Z URL: https://kwai-video.com/p/nCClaJcJ | Engine: yt-dlp+fast-kwai
+2026-12-09T15:20:30.6053490Z Result: PASS | meta=OK (fast-kwai) dl=OK (fast-kwai) verify=OK thumb=N/A files=2 bytes=7847300 (3832ms)
+2026-12-09T15:20:30.6054086Z 
+2026-12-09T15:20:30.6054350Z Summary: 34/46 passed, 11 warned (auth/datacenter-IP), 1 failed.
+2026-12-09T15:20:30.6054986Z Warnings (non-blocking when TEST_COOKIES_B64 unset):
+2026-12-09T15:20:30.6055750Z  - Reddit (Image): https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE -> DATACENTER_IP_403
+2026-12-09T15:20:30.6056727Z  - Reddit (Multi images): https://www.reddit.com/r/egyfoods/s/uZ29KvexcR -> DATACENTER_IP_403
+2026-12-09T15:20:30.6057662Z  - Reddit (Video): https://www.reddit.com/r/Masr_Memes/s/4KrxmJqMLg -> DATACENTER_IP_403
+2026-12-09T15:20:30.6058637Z  - YouTube (Video): https://youtu.be/fxV_7Plp1f8?si=vAoU8wXwYRGfk_Uo -> YOUTUBE_DATACENTER_BLOCK
+2026-12-09T15:20:30.6059658Z  - YouTube (Short): https://youtube.com/shorts/cVmc5XApZ0U?si=LEy4O4xNQa9_OzxD -> DATACENTER_IP_403
+2026-12-09T15:20:30.6060978Z  - YouTube (Playlist): https://youtube.com/playlist?list=PLdNCznBZ77NqqZMrLPRb1RLm7LObOCb21&si=2RrMATD3iCXTu9Pe -> YOUTUBE_DATACENTER_BLOCK
+2026-12-09T15:20:30.6062462Z  - YouTube Music (Song): https://music.youtube.com/watch?v=fNzWDihfDJM -> YOUTUBE_DATACENTER_BLOCK
+2026-12-09T15:20:30.6063847Z  - YouTube Music (Album): https://music.youtube.com/playlist?list=OLAK5uy_mEnNiYvdllHTPwgwZh7rXxVtTZuHGpt7E&si=6XeWHZeUVEXAFBTw -> YOUTUBE_DATACENTER_BLOCK
+2026-12-09T15:20:30.6065578Z  - YouTube Music (Playlist): https://music.youtube.com/playlist?list=PL6cNvEgPhyguTTosBVc85GyPGVSCn6KhX&si=lgGgAAK1TQkAfvXz -> YOUTUBE_DATACENTER_BLOCK
+2026-12-09T15:20:30.6066842Z  - Vimeo (Video): https://vimeo.com/63944696 -> AUTH_OR_COOKIES_REQUIRED
+2026-12-09T15:20:30.6067641Z  - Vimeo (Showcase): https://vimeo.com/showcase/6931887 -> AUTH_OR_COOKIES_REQUIRED
+2026-12-09T15:20:30.6068326Z Failed cases (blocking):
+2026-12-09T15:20:30.6069378Z  - Snapchat (Spotlight (alt)): https://www.snapchat.com/@ogb_recent/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYc2x0cnRlenB3AaJJKOkMAaJJKKy8AAAAAA -> MEDIA_UNAVAILABLE
+2026-12-09T15:20:30.6334225Z ##[error]Process completed with exit code 1.
+2026-12-09T15:20:30.6417829Z ##[group]Run docker rm -f bgutil-provider >/dev/null 2>&1 || true
+2026-12-09T15:20:30.6418358Z [36;1mdocker rm -f bgutil-provider >/dev/null 2>&1 || true[0m
+2026-12-09T15:20:30.6452547Z shell: /usr/bin/bash -e {0}
+2026-12-09T15:20:30.6452826Z env:
+2026-12-09T15:20:30.6453113Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.6453583Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T15:20:30.6454039Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.6454458Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.6454862Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.6455268Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T15:20:30.6455604Z ##[endgroup]
+2026-12-09T15:20:30.8250719Z ##[group]Run actions/upload-artifact@v4
+2026-12-09T15:20:30.8251064Z with:
+2026-12-09T15:20:30.8251689Z   name: engine-ci-report
+2026-12-09T15:20:30.8252074Z   path: ci-engine-artifacts/summary.md
+ci-engine-artifacts/report.json
+
+2026-12-09T15:20:30.8252473Z   retention-days: 14
+2026-12-09T15:20:30.8252708Z   if-no-files-found: warn
+2026-12-09T15:20:30.8252951Z   compression-level: 6
+2026-12-09T15:20:30.8253177Z   overwrite: false
+2026-12-09T15:20:30.8253402Z   include-hidden-files: false
+2026-12-09T15:20:30.8253644Z env:
+2026-12-09T15:20:30.8253905Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.8254350Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T15:20:30.8254789Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.8255182Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.8255576Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T15:20:30.8256014Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T15:20:30.8256370Z ##[endgroup]
+2026-12-09T15:20:31.0217444Z (node:4283) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-09T15:20:31.0218759Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-09T15:20:31.0303196Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-09T15:20:31.0305211Z The least common ancestor is /home/runner/work/BetterTube/BetterTube/ci-engine-artifacts. This will be the root directory of the artifact
+2026-12-09T15:20:31.0306443Z With the provided path, there will be 2 files uploaded
+2026-12-09T15:20:31.0307402Z Artifact name is valid!
+2026-12-09T15:20:31.0307862Z Root directory input is valid!
+2026-12-09T15:20:31.2502163Z Beginning upload of artifact content to blob storage
+2026-12-09T15:20:31.2745354Z (node:4283) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-09T15:20:31.3222212Z Uploaded bytes 8463
+2026-12-09T15:20:31.3432921Z Finished uploading artifact content to blob storage!
+2026-12-09T15:20:31.3434120Z SHA256 digest of uploaded artifact zip is f2c0b88cc539363da2165ba5c1edb242e5654c9c1a85d7b834ec46d0a5cb38ed
+2026-12-09T15:20:31.3435898Z Finalizing artifact upload
+2026-12-09T15:20:31.6945126Z Artifact engine-ci-report.zip successfully finalized. Artifact ID 16299922785
+2026-12-09T15:20:31.6946306Z Artifact engine-ci-report has been successfully uploaded! Final size is 8463 bytes. Artifact ID is 16299922785
+2026-12-09T15:20:31.6956424Z Artifact download URL: https://github.com/weroperking/BetterTube/actions/runs/48333228083/artifacts/16299922785
+2026-12-09T15:20:31.7212122Z Post job cleanup.
+2026-12-09T15:20:31.8554779Z Caching is not enabled. Caching is skipped.
+2026-12-09T15:20:31.8726272Z Post job cleanup.
+2026-12-09T15:20:31.9793853Z [command]/usr/bin/git version
+2026-12-09T15:20:31.9830317Z git version 2.56.1
+2026-12-09T15:20:31.9879916Z Temporarily overriding HOME='/home/runner/work/_temp/20cb6c7c-3966-43ba-996d-cba909adcfdc' before making global git config changes
+2026-12-09T15:20:31.9881960Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-09T15:20:31.9886924Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/BetterTube/BetterTube
+2026-12-09T15:20:31.9940621Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-09T15:20:31.9984220Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-09T15:20:32.0331652Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-09T15:20:32.0383120Z http.https://github.com/.extraheader
+2026-12-09T15:20:32.0389345Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-09T15:20:32.0435409Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-09T15:20:32.0823734Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-09T15:20:32.0869263Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-09T15:20:32.1364187Z Cleaning up orphan processes
+2026-12-09T15:20:32.1871108Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

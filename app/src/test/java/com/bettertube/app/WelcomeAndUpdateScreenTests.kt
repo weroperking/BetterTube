@@ -1,0 +1,199 @@
+package com.bettertube.app
+
+import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.printToString
+import com.bettertube.app.ui.components.OtaUpdateScreen
+import com.bettertube.app.ui.components.WelcomeScreen
+import com.bettertube.app.ui.page.settings.AboutScreen
+import com.bettertube.app.ui.theme.BetterTubeTheme
+import com.bettertube.app.util.UpdateHighlightCategory
+import com.bettertube.app.util.UpdateNotesFormatter
+import com.bettertube.app.util.UpdateUtil
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class WelcomeAndUpdateScreenTests {
+
+    @get:Rule val composeTestRule = createComposeRule()
+
+    @Test
+    fun updateNotesFormatter_stripsGitHubCommitClutterAndPreservesPillLink() {
+        val release =
+            UpdateUtil.Release(
+                htmlUrl = "https://github.com/weroperking/BetterTube-sync/releases/tag/v1.2.4",
+                tagName = "v1.2.4",
+                targetCommitish = "9f8e7d6c5b4a",
+                name = "v1.2.4",
+                body =
+                    """
+                    ## What's Changed
+                    * feat(yt): playlists and albums now download in ordered sequence by @weroperking in https://github.com/weroperking/BetterTube-sync/pull/42
+                    * [a1b2c3d] fix: faster audio track switching for music & multi-language streams (a1b2c3d)
+                    * [998877a] add native extraction support for Twitch and Kick
+                    **Full Changelog**: https://github.com/weroperking/BetterTube-sync/compare/v1.2.3...v1.2.4
+                    """.trimIndent(),
+            )
+
+        val formatted =
+            UpdateNotesFormatter.format(
+                release = release,
+                fallbackHighlight = "General stability improvements.",
+            )
+
+        assertEquals(3, formatted.highlights.size)
+        assertEquals(UpdateHighlightCategory.DOWNLOADS, formatted.highlights[0].category)
+        assertEquals(UpdateHighlightCategory.AUDIO, formatted.highlights[1].category)
+        assertEquals(UpdateHighlightCategory.PLATFORMS, formatted.highlights[2].category)
+
+        formatted.highlights.forEach { item ->
+            assertFalse(item.text.contains("https://"))
+            assertFalse(item.text.contains("@weroperking"))
+            assertFalse(item.text.contains("a1b2c3d"))
+            assertFalse(item.text.contains("998877a"))
+            assertFalse(item.text.contains("Full Changelog", ignoreCase = true))
+        }
+
+        assertEquals(
+            "https://github.com/weroperking/BetterTube-sync/releases/tag/v1.2.4",
+            formatted.githubUrl,
+        )
+        assertEquals("v1.2.4 · 9f8e7d6", formatted.githubPillLabel)
+    }
+
+    @Test
+    fun otaUpdateScreen_rendersFullScreenHighlightsAndHandlesActions() {
+        var started = 0
+        var dismissed = 0
+        val release =
+            UpdateUtil.Release(
+                htmlUrl = "https://github.com/weroperking/BetterTube-sync/releases/tag/v1.2.4",
+                tagName = "v1.2.4",
+                name = "v1.2.4",
+                body =
+                    "* feat: playlists download in ordered sequence by @dev in https://github.com/weroperking/BetterTube-sync/pull/7\n" +
+                        "* fix: faster audio track switching",
+            )
+
+        composeTestRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                OtaUpdateScreen(
+                    state =
+                        UpdateUtil.MandatoryUpdateUiState.Available(
+                            release = release,
+                            currentVersion = "1.2.3",
+                            latestVersion = "1.2.4",
+                        ),
+                    onStartUpdate = { started++ },
+                    onInstallOrGrantPermission = {},
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Discover new\nversion v1.2.4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("New version of BetterTube:").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_version_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_highlight_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_github_release_pill").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_update_now_button").performClick()
+        composeTestRule.onNodeWithTag("ota_not_now_button").performClick()
+
+        assertEquals(1, started)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun otaUpdateScreen_mandatoryHidesNotNowButton() {
+        composeTestRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                OtaUpdateScreen(
+                    state =
+                        UpdateUtil.MandatoryUpdateUiState.Available(
+                            release = UpdateUtil.Release(tagName = "v1.2.4", name = "v1.2.4"),
+                            currentVersion = "1.2.3",
+                            latestVersion = "1.2.4",
+                        ),
+                    onStartUpdate = {},
+                    onInstallOrGrantPermission = {},
+                    onDismiss = null,
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ota_update_now_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_not_now_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun welcomeScreen_rendersHeroPillarsPlatformsAndTriggersGetStarted() {
+        var clicks = 0
+        composeTestRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                WelcomeScreen(onGetStarted = { clicks++ })
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("first_launch_welcome_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_platforms_strip").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_get_started_button").performClick()
+
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun aboutScreen_tappingUpdateOpensFullScreenOtaDialog() {
+        val release =
+            UpdateUtil.Release(
+                htmlUrl = "https://github.com/weroperking/BetterTube-sync/releases/tag/v1.3.0",
+                tagName = "v1.3.0",
+                name = "v1.3.0",
+                body = "* [abc1234] feat: 20x faster native browser extraction",
+            )
+
+        composeTestRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                AboutScreen(
+                    updateCheckResult = UpdateUtil.UpdateCheckResult.UpdateAvailable(release),
+                    ytDlpVersion = "2026.01.01",
+                    isUpdatingYtDlp = false,
+                    onCheckForUpdates = {},
+                    onUpdateYtDlp = {},
+                    onOpenPolicies = {},
+                    onOpenCredits = {},
+                    onNavigateBack = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("about_check_updates_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Discover new\nversion v1.3.0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_not_now_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertDoesNotExist()
+        assertTrue(true)
+    }
+}

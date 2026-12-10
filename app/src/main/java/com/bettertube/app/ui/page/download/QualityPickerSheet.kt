@@ -57,7 +57,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +81,7 @@ import coil.request.ImageRequest
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.components.BetterDialog
+import com.bettertube.app.ui.components.BugReportChoiceDialog
 import com.bettertube.app.ui.components.OfflineState
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.RadioRow
@@ -129,6 +134,16 @@ fun QualityPickerSheet(
         } else {
             onDownloadClick()
         }
+    }
+
+    var showBugReportDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showBugReportDialog && state is QualitySheetState.Error) {
+        BugReportChoiceDialog(
+            onDismiss = { showBugReportDialog = false },
+            failedUrl = state.url,
+            errorMessage = state.rawError ?: state.message,
+        )
     }
 
     BetterBottomSheet(
@@ -211,11 +226,7 @@ fun QualityPickerSheet(
                                     }
                                 } else null,
                             onReportBrokenSite = {
-                                BrokenSiteReportUtil.openBrokenSiteIssue(
-                                    context = context,
-                                    failedUrl = state.url,
-                                    errorMessage = state.rawError,
-                                )
+                                showBugReportDialog = true
                             },
                         )
                     }

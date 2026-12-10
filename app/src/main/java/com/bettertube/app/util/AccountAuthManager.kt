@@ -29,6 +29,11 @@ data class AccountSessionState(
     val displayName: String = "",
     val avatarUrl: String? = null,
     val restrictedModeEnabled: Boolean = false,
+    val companyId: String? = null,
+    val companyName: String? = null,
+    val plan: String = "free",
+    val monthlySpend: Double = 0.0,
+    val isTrialing: Boolean = false,
 )
 
 object AccountAuthManager {

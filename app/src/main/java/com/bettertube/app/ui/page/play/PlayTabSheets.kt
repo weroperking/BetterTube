@@ -72,6 +72,7 @@ import com.bettertube.app.R
 import com.bettertube.app.database.objects.DownloadedVideoInfo
 import com.bettertube.app.download.Task
 import com.bettertube.app.ui.components.BetterBottomSheet
+import com.bettertube.app.ui.components.BugReportChoiceDialog
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -107,6 +108,16 @@ internal fun DownloadTaskDetailSheetContent(
 ) {
     val isPausedOrFailed =
         item.status == DownloadingTaskStatus.Paused || item.status == DownloadingTaskStatus.Failed
+    var showBugReportDialog by remember { mutableStateOf(false) }
+    val rawError = item.rawErrorForReport ?: item.errorMessage.orEmpty()
+
+    if (showBugReportDialog) {
+        BugReportChoiceDialog(
+            onDismiss = { showBugReportDialog = false },
+            failedUrl = item.task.url,
+            errorMessage = rawError,
+        )
+    }
 
     Column(
         modifier =
@@ -290,11 +301,7 @@ internal fun DownloadTaskDetailSheetContent(
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
                 onClick = {
-                    BrokenSiteReportUtil.openBrokenSiteIssue(
-                        context = context,
-                        failedUrl = item.task.url,
-                        errorMessage = rawError,
-                    )
+                    showBugReportDialog = true
                 },
                 shape = RoundedCornerShape(50),
                 modifier =

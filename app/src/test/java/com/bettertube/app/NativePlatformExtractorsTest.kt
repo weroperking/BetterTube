@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.bettertube.app.data.PlatformCatalog
+import com.bettertube.app.data.PlatformId
 import com.bettertube.app.ui.page.download.MorePlatformsTab
 import com.bettertube.app.ui.page.settings.AboutScreen
 import com.bettertube.app.ui.page.settings.CreditsScreen
@@ -21,10 +22,15 @@ import com.bettertube.app.util.FastCommunityExtractors
 import com.bettertube.app.util.FastExtractResult
 import com.bettertube.app.util.FastLiveAndVideoExtractors
 import com.bettertube.app.util.FastMediaExtractor
+import com.bettertube.app.util.FastShortFormExtractors
 import com.bettertube.app.util.Format
 import com.bettertube.app.util.HeadlessWebViewExtractor
 import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.VideoInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -466,5 +472,182 @@ class NativePlatformExtractorsTest {
         composeTestRule.onNodeWithTag("platform_card_castr").assertIsDisplayed()
         composeTestRule.onNodeWithTag("more_platforms_list").performScrollToNode(hasTestTag("platform_card_kick"))
         composeTestRule.onNodeWithTag("platform_card_kick").assertIsDisplayed()
+    }
+
+    @Test
+    fun testNativeExtractors_28PlatformCoroutineStressTest() = runBlocking {
+        val sampleUrlsByPlatform =
+            mapOf(
+                PlatformId.YouTube to "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                PlatformId.Instagram to "https://www.instagram.com/reel/Dgmnkd_ROGX/",
+                PlatformId.TikTok to "https://vm.tiktok.com/ZSsvkgMYo/",
+                PlatformId.Facebook to "https://www.facebook.com/share/v/1E5pqxnacq/",
+                PlatformId.Pinterest to "https://www.pinterest.com/pin/123456/",
+                PlatformId.TwitterX to "https://x.com/user/status/1234567890",
+                PlatformId.Kwai to "https://kwai-video.com/p/iCX5ckt5",
+                PlatformId.Threads to "https://www.threads.com/@kmbrlychls/post/DZbEmpuk0Fr",
+                PlatformId.SnapChat to "https://t.snapchat.com/eEfU5ljk",
+                PlatformId.DailyMotion to "https://dai.ly/x8abc12",
+                PlatformId.SoundCloud to "https://on.soundcloud.com/VUrbxMmUMKulzdoC5S",
+                PlatformId.BlueSky to "https://bsky.app/profile/bsky.app/post/3lqv2pprabs2i",
+                PlatformId.OkRu to "https://ok.ru/video/7681093339859",
+                PlatformId.Reddit to "https://www.reddit.com/r/AlexandriaEgy/s/KdBRi5iuQE",
+                PlatformId.Vimeo to "https://vimeo.com/987654321",
+                PlatformId.Twitch to "https://www.twitch.tv/videos/2950711597",
+                PlatformId.Castr to "https://player.castr.com/live_abc123",
+                PlatformId.Kick to "https://kick.com/kickhost",
+                PlatformId.Rumble to "https://rumble.com/v1234-test.html",
+                PlatformId.Bilibili to "https://www.bilibili.com/video/BV1xx411c7mD",
+                PlatformId.VK to "https://vk.com/wall-1_2",
+                PlatformId.VKVideo to "https://vkvideo.ru/video-1_2",
+                PlatformId.Streamable to "https://streamable.com/abcde",
+                PlatformId.Bandcamp to "https://artist.bandcamp.com/track/night-drive",
+                PlatformId.Mixcloud to "https://www.mixcloud.com/user/show/",
+                PlatformId.Telegram to "https://t.me/newschannel/42",
+                PlatformId.Tumblr to "https://blog.tumblr.com/post/123",
+                PlatformId.Periscope to "https://www.pscp.tv/w/1234567890",
+            )
+        assertEquals(28, sampleUrlsByPlatform.size)
+
+        val jobs =
+            (0 until 4).flatMap { round ->
+                PlatformCatalog.platforms.map { platform ->
+                    async(Dispatchers.Default) {
+                        val url = sampleUrlsByPlatform.getValue(platform.id)
+                        when (platform.id) {
+                            PlatformId.YouTube -> {
+                                assertTrue(FastMediaExtractor.isLikelyYouTubeUrl(url))
+                            }
+                            PlatformId.DailyMotion -> {
+                                assertEquals("x8abc12", FastLiveAndVideoExtractors.extractDailymotionId(url))
+                            }
+                            PlatformId.Vimeo -> {
+                                val (id, _) = FastLiveAndVideoExtractors.extractVimeoIdAndHash(url)!!
+                                assertEquals("987654321", id)
+                            }
+                            PlatformId.Twitch -> {
+                                assertTrue(FastMediaExtractor.isDedicatedSocialFastHost(url))
+                                val m3u8 =
+                                    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\nchunked/index.m3u8\n"
+                                assertEquals(
+                                    1,
+                                    FastLiveAndVideoExtractors.parseHlsMasterBody(url, m3u8, "https://www.twitch.tv/").size,
+                                )
+                            }
+                            PlatformId.Castr -> {
+                                val castr =
+                                    FastLiveAndVideoExtractors.parseCastrHtml(
+                                        url,
+                                        "<meta property=\"og:title\" content=\"Live $round\"/><script>\"https://stream.castr.io/l$round/index.m3u8\"</script>",
+                                    )
+                                assertNotNull(castr)
+                            }
+                            PlatformId.Kick -> {
+                                val kick =
+                                    FastLiveAndVideoExtractors.parseKickChannelJson(
+                                        url,
+                                        "kickhost",
+                                        JSONObject("""{"playback_url":"https://playback.live-video.net/live.m3u8","user":{"username":"Host"}}"""),
+                                    )
+                                assertNotNull(kick)
+                            }
+                            PlatformId.Rumble -> {
+                                val rumble =
+                                    FastLiveAndVideoExtractors.parseRumbleEmbedJson(
+                                        url,
+                                        "v1234",
+                                        JSONObject("""{"title":"Rumble $round","ua":{"mp4":{"720":{"url":"https://sp.rmbl.ws/720.mp4"}}}}"""),
+                                    )
+                                assertNotNull(rumble)
+                            }
+                            PlatformId.Streamable -> {
+                                val streamable =
+                                    FastLiveAndVideoExtractors.parseStreamableJson(
+                                        url,
+                                        "abcde",
+                                        JSONObject("""{"title":"Clip $round","files":{"mp4":{"url":"https://cdn-cf-east.streamable.com/a.mp4","height":720}}}"""),
+                                    )
+                                assertNotNull(streamable)
+                            }
+                            PlatformId.Bandcamp -> {
+                                val res =
+                                    FastCommunityExtractors.parseBandcampHtml(
+                                        url,
+                                        """<div data-tralbum='{"artist":"Synth","current":{"title":"Drive $round"},"trackinfo":[{"track_id":1,"title":"Drive","duration":120,"file":{"mp3-128":"https://t4.bcbits.com/stream/1"}}]}'></div>""",
+                                    )
+                                assertTrue(res is FastExtractResult.SingleInfo)
+                            }
+                            PlatformId.VKVideo, PlatformId.VK -> {
+                                val vk =
+                                    FastCommunityExtractors.parseVkVideoHtml(
+                                        url,
+                                        "-1_2",
+                                        """{"md_title":"VK $round","url720":"https:\/\/vkvd.mycdn.me\/720.mp4"}""",
+                                    )
+                                assertNotNull(vk)
+                            }
+                            PlatformId.Bilibili -> {
+                                val list = mutableListOf<Format>()
+                                FastCommunityExtractors.parseBilibiliPlayDataFormats(
+                                    JSONObject("""{"dash":{"video":[{"id":80,"baseUrl":"https://upos.bilivideo.com/v.m4s","width":1920,"height":1080}]}}"""),
+                                    list,
+                                )
+                                assertEquals(1, list.size)
+                            }
+                            PlatformId.Telegram -> {
+                                val tg =
+                                    FastCommunityExtractors.parseTelegramPostHtml(
+                                        url,
+                                        """<video src="https://cdn4.telegram-cdn.org/file/v.mp4"></video>""",
+                                    )
+                                assertTrue(tg is FastExtractResult.SingleInfo)
+                            }
+                            PlatformId.Tumblr -> {
+                                val tb =
+                                    FastCommunityExtractors.parseTumblrHtml(
+                                        url,
+                                        """<meta property="og:title" content="Cool Motion $round" /><video src="https://va.media.tumblr.com/tumblr_xyz123_720.mp4"></video>""",
+                                    )
+                                assertTrue(tb is FastExtractResult.SingleInfo)
+                            }
+                            PlatformId.Periscope -> {
+                                val pscp =
+                                    FastCommunityExtractors.parsePeriscopeJson(
+                                        url,
+                                        "1234567890",
+                                        JSONObject("""{"https_hls_url":"https://prod-fastly.pscp.tv/live.m3u8","broadcast":{"status":"Live $round","state":"RUNNING"}}"""),
+                                    )
+                                assertNotNull(pscp)
+                            }
+                            PlatformId.OkRu -> {
+                                val okRes =
+                                    FastShortFormExtractors.parseOkRuFromHtml(
+                                        html = """<div data-options="{&quot;flashvars&quot;:{&quot;metadata&quot;:&quot;{\&quot;movie\&quot;:{\&quot;title\&quot;:\&quot;OK Clip $round\&quot;},\&quot;author\&quot;:{\&quot;name\&quot;:\&quot;Creator\&quot;},\&quot;videos\&quot;:[{\&quot;name\&quot;:\&quot;hd\&quot;,\&quot;url\&quot;:\&quot;https://vd.mycdn.me/clip_720.mp4\&quot;}]}&quot;}}"></div>""",
+                                        sourceUrl = url,
+                                    )
+                                assertTrue(okRes is FastExtractResult.SingleInfo)
+                            }
+                            PlatformId.Mixcloud -> {
+                                assertTrue(FastMediaExtractor.isDedicatedSocialFastHost(url))
+                                val plainUrl = "https://stream1.mixcloud.com/c/m4a/64/a/b/c.m4a"
+                                val key = "IFYOUWANTTHEMIXCASSETTEYOUHAVETOTRACKITDOWN".toByteArray(Charsets.UTF_8)
+                                val plainBytes = plainUrl.toByteArray(Charsets.UTF_8)
+                                val xored = ByteArray(plainBytes.size) { idx -> (plainBytes[idx].toInt() xor key[idx % key.size].toInt()).toByte() }
+                                val encoded = Base64.encodeToString(xored, Base64.NO_WRAP)
+                                assertEquals(plainUrl, FastCommunityExtractors.xorDecodeMixcloudUrl(encoded))
+                            }
+                            else -> {
+                                assertTrue(
+                                    "Expected fast route for ${platform.id}: $url",
+                                    FastMediaExtractor.isDedicatedSocialFastHost(url),
+                                )
+                            }
+                        }
+                        platform.id
+                    }
+                }
+            }
+        val completed = jobs.awaitAll()
+        assertEquals(28 * 4, completed.size)
     }
 }

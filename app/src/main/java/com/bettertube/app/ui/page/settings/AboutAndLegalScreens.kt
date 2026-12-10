@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,9 +63,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterTubeBadge
+import com.bettertube.app.ui.components.OtaUpdateDialog
 import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.UserJotFooterLinksRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.UpdateNotesFormatter
 import com.bettertube.app.util.UpdateUtil
 
 @Composable
@@ -341,8 +342,19 @@ fun AboutScreen(
                     }
 
                     if (updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
-                        val notes = updateCheckResult.release.body?.trim()
-                        if (!notes.isNullOrBlank()) {
+                        val fallbackNotes = stringResource(R.string.ota_default_release_notes)
+                        val formattedNotes =
+                            remember(updateCheckResult.release, fallbackNotes) {
+                                UpdateNotesFormatter.format(
+                                    release = updateCheckResult.release,
+                                    fallbackHighlight = fallbackNotes,
+                                )
+                            }
+                        val previewSummary =
+                            formattedNotes.highlights
+                                .take(2)
+                                .joinToString(separator = "\n") { "• ${it.text}" }
+                        if (previewSummary.isNotBlank()) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -350,7 +362,7 @@ fun AboutScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = notes,
+                                    text = previewSummary,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 3,
@@ -511,6 +523,9 @@ fun AboutScreen(
                     .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            UserJotFooterLinksRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -552,53 +567,27 @@ fun AboutScreen(
 
     if (showUpdateDialog && updateCheckResult is UpdateUtil.UpdateCheckResult.UpdateAvailable) {
         val release = updateCheckResult.release
-        val versionName = release.name ?: release.tagName ?: ""
-        AlertDialog(
-            onDismissRequest = { showUpdateDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.about_update_dialog_title),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+        val parsedLatest =
+            UpdateNotesFormatter.extractVersionLabel(
+                release = release,
+                fallback = versionInfo.first,
+            )
+        OtaUpdateDialog(
+            state =
+                UpdateUtil.MandatoryUpdateUiState.Available(
+                    release = release,
+                    currentVersion = versionInfo.first,
+                    latestVersion = parsedLatest,
+                ),
+            onStartUpdate = {
+                showUpdateDialog = false
+                UpdateUtil.startMandatoryApkDownload(context)
             },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        text =
-                            release.body?.takeIf { it.isNotBlank() }
-                                ?: stringResource(
-                                    R.string.about_update_dialog_default_notes,
-                                    versionName,
-                                ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            onInstallOrGrantPermission = {
+                showUpdateDialog = false
+                UpdateUtil.triggerInstallOrRequestPermission(context)
             },
-            dismissButton = {
-                TextButton(onClick = { showUpdateDialog = false }) {
-                    Text(
-                        text = stringResource(R.string.dialog_cancel),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showUpdateDialog = false
-                        UpdateUtil.startMandatoryApkDownload(context)
-                    },
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.betterTubeColors.accent,
-                            contentColor = MaterialTheme.betterTubeColors.onAccent,
-                        ),
-                ) {
-                    Text(text = stringResource(R.string.ota_update_now_button))
-                }
-            },
+            onDismiss = { showUpdateDialog = false },
         )
     }
 }

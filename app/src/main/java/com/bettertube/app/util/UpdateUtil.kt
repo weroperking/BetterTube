@@ -48,7 +48,6 @@ object UpdateUtil {
     const val PROJECT_REPO_URL = "https://github.com/$OWNER/$REPO"
     const val PROJECT_RELEASES_URL = "$PROJECT_REPO_URL/releases"
     const val PROJECT_ISSUES_URL = "$PROJECT_REPO_URL/issues/new"
-    const val FEEDBACK_EMAIL = "support@bettertube.app"
 
     private val client = OkHttpClient()
 
@@ -673,6 +672,7 @@ object UpdateUtil {
     data class Release(
         @SerialName("html_url") val htmlUrl: String? = null,
         @SerialName("tag_name") val tagName: String? = null,
+        @SerialName("target_commitish") val targetCommitish: String? = null,
         val name: String? = null,
         val draft: Boolean? = null,
         @SerialName("prerelease") val preRelease: Boolean? = null,
@@ -794,5 +794,207 @@ object UpdateUtil {
 
         override operator fun compareTo(other: Version): Int =
             this.toNumber().compareTo(other.toNumber())
+    }
+}
+
+enum class UpdateHighlightCategory {
+    DOWNLOADS,
+    PLATFORMS,
+    AUDIO,
+    IMPROVEMENTS,
+}
+
+data class UpdateHighlight(
+    val category: UpdateHighlightCategory,
+    val text: String,
+)
+
+data class FormattedReleaseNotes(
+    val highlights: List<UpdateHighlight>,
+    val githubUrl: String?,
+    val githubPillLabel: String?,
+)
+
+object UpdateNotesFormatter {
+    private val githubUrlRegex =
+        Regex("""https://github\.com/[^\s)\]>]+""", RegexOption.IGNORE_CASE)
+    private val compareShortRefRegex =
+        Regex("""/compare/[^\s.]+?\.\.\.([A-Za-z0-9._-]+)""", RegexOption.IGNORE_CASE)
+    private val commitShaUrlRegex =
+        Regex("""/commit/([0-9a-f]{7,40})""", RegexOption.IGNORE_CASE)
+    private val markdownLinkRegex = Regex("""\[([^]]+)]\((https?://[^)]+)\)""")
+    private val headingLineRegex = Regex("""^#{1,6}\s+.*$""")
+    private val fullChangelogLineRegex =
+        Regex("""^\*{0,2}full\s+changelog\*{0,2}\s*:.*$""", RegexOption.IGNORE_CASE)
+    private val metadataNoiseLineRegex =
+        Regex(
+            """^(?:what'?s\s+changed|new\s+contributors|release\s+notes|changes|changelog|commits|signed-off-by|co-authored-by)\s*:?.*$""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val leadingBulletRegex = Regex("""^\s*(?:[*+\-•]|\d+[.)])\s+""")
+    private val leadingHashRegex = Regex("""^(?:\[?[0-9a-f]{7,40}]?\s*[:\-–—]?\s+)+""", RegexOption.IGNORE_CASE)
+    private val conventionalPrefixRegex =
+        Regex(
+            """^(?:feat|fix|perf|refactor|chore|ci|build|docs|style|test)(?:\([^)]+\))?!?:\s*""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val byAuthorInUrlRegex =
+        Regex("""\s+by\s+@[A-Za-z0-9_-]+(?:\[bot])?(?:\s+in\s+https?://\S+)?\s*$""", RegexOption.IGNORE_CASE)
+    private val trailingPrOrHashRegex =
+        Regex("""\s*(?:\(\s*[0-9a-f]{7,40}\s*\)|\(\s*#\d+\s*\)|\[\s*[0-9a-f]{7,40}\s*]|\bin\s+#\d+)\s*$""", RegexOption.IGNORE_CASE)
+    private val trailingMadeFirstRegex =
+        Regex("""\s+made\s+their\s+first\s+contribution.*$""", RegexOption.IGNORE_CASE)
+    private val bareUrlRegex = Regex("""https?://\S+""")
+    private val multiSpaceRegex = Regex("""\s{2,}""")
+
+    fun format(
+        release: UpdateUtil.Release,
+        fallbackHighlight: String,
+    ): FormattedReleaseNotes {
+        val rawBody = release.body.orEmpty().replace("\r\n", "\n").trim()
+        val extractedUrls = githubUrlRegex.findAll(rawBody).map { it.value.trimEnd('.', ',', ';') }.toList()
+        val releaseHtmlUrl = release.htmlUrl?.trim()?.takeIf { it.isNotBlank() }
+        val resolvedGithubUrl =
+            releaseHtmlUrl
+                ?: extractedUrls.firstOrNull { !it.contains("/commit/") }
+                ?: extractedUrls.firstOrNull()
+                ?: UpdateUtil.PROJECT_RELEASES_URL
+
+        val shaMatch =
+            extractedUrls.firstNotNullOfOrNull { u -> commitShaUrlRegex.find(u)?.groupValues?.getOrNull(1) }
+                ?: release.targetCommitish?.trim()?.takeIf {
+                    it.matches(Regex("[0-9a-f]{7,40}", RegexOption.IGNORE_CASE))
+                }
+        val tagOrName =
+            release.tagName?.trim()?.takeIf { it.isNotBlank() }
+                ?: release.name?.trim()?.takeIf { it.isNotBlank() }
+                ?: extractedUrls.firstNotNullOfOrNull { u -> compareShortRefRegex.find(u)?.groupValues?.getOrNull(1) }
+
+        val pillLabel =
+            when {
+                !tagOrName.isNullOrBlank() && !shaMatch.isNullOrBlank() ->
+                    "$tagOrName · ${shaMatch.take(7)}"
+                !tagOrName.isNullOrBlank() -> tagOrName
+                !shaMatch.isNullOrBlank() -> "Commit ${shaMatch.take(7)}"
+                else -> "GitHub Release"
+            }
+
+        val highlights = mutableListOf<UpdateHighlight>()
+        val seenNormalized = HashSet<String>()
+
+        rawBody.lineSequence().forEach { rawLine ->
+            val cleaned = cleanCommitOrMarkdownLine(rawLine) ?: return@forEach
+            val key = cleaned.lowercase()
+            if (seenNormalized.add(key) && highlights.size < 6) {
+                highlights += UpdateHighlight(category = classifyHighlight(cleaned), text = cleaned)
+            }
+        }
+
+        if (highlights.isEmpty() && fallbackHighlight.isNotBlank()) {
+            highlights +=
+                UpdateHighlight(
+                    category = UpdateHighlightCategory.IMPROVEMENTS,
+                    text = fallbackHighlight.trim(),
+                )
+        }
+
+        return FormattedReleaseNotes(
+            highlights = highlights,
+            githubUrl = resolvedGithubUrl,
+            githubPillLabel = pillLabel,
+        )
+    }
+
+    fun extractVersionLabel(
+        release: UpdateUtil.Release,
+        fallback: String,
+    ): String {
+        val candidate =
+            release.name?.trim()?.takeIf { it.isNotBlank() }
+                ?: release.tagName?.trim()?.takeIf { it.isNotBlank() }
+        val semverMatch =
+            candidate?.let {
+                Regex("""v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)""").find(it)?.groupValues?.getOrNull(1)
+            }
+        return semverMatch?.takeIf { it.isNotBlank() }
+            ?: candidate?.removePrefix("v")?.removePrefix("V")?.takeIf { it.isNotBlank() }
+            ?: fallback
+    }
+
+    internal fun cleanCommitOrMarkdownLine(rawLine: String): String? {
+        var line = rawLine.trim()
+        if (line.isBlank()) return null
+        if (headingLineRegex.matches(line)) return null
+        if (fullChangelogLineRegex.matches(line)) return null
+        if (metadataNoiseLineRegex.matches(line)) return null
+        if (line.startsWith("<!--") || line.startsWith("---")) return null
+
+        // Strip bullet markers first, then markdown links & formatting
+        line = leadingBulletRegex.replace(line, "").trim()
+        if (fullChangelogLineRegex.matches(line) || metadataNoiseLineRegex.matches(line)) return null
+
+        line = markdownLinkRegex.replace(line) { match ->
+            val label = match.groupValues[1].trim()
+            val url = match.groupValues[2].trim()
+            val looksLikeHashOrUrl =
+                label.matches(Regex("[0-9a-f]{7,40}", RegexOption.IGNORE_CASE)) ||
+                    label.startsWith("http", ignoreCase = true) ||
+                    url.contains("/commit/")
+            if (looksLikeHashOrUrl) "" else label
+        }
+
+        // Remove trailing PR/author/commit clutter cleanly (run twice in case stacked)
+        repeat(2) {
+            line = byAuthorInUrlRegex.replace(line, "")
+            line = trailingPrOrHashRegex.replace(line, "")
+            line = trailingMadeFirstRegex.replace(line, "")
+        }
+
+        line = bareUrlRegex.replace(line, "")
+        line = leadingHashRegex.replace(line.trim(), "")
+        line = conventionalPrefixRegex.replace(line.trim(), "")
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        line = multiSpaceRegex.replace(line, " ").trim().trim('-', ':', '•', ' ')
+
+        if (line.length < 4) return null
+        if (line.matches(Regex("[0-9a-f]{7,40}", RegexOption.IGNORE_CASE))) return null
+
+        return line.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase() else ch.toString()
+        }
+    }
+
+    private fun classifyHighlight(text: String): UpdateHighlightCategory {
+        val lower = text.lowercase()
+        return when {
+            lower.contains("audio") ||
+                lower.contains("music") ||
+                lower.contains("track") ||
+                lower.contains("song") ||
+                lower.contains("sound") ||
+                lower.contains("region") -> UpdateHighlightCategory.AUDIO
+
+            lower.contains("support") ||
+                lower.contains("platform") ||
+                lower.contains("youtube") ||
+                lower.contains("tiktok") ||
+                lower.contains("instagram") ||
+                lower.contains("twitch") ||
+                lower.contains("vimeo") ||
+                lower.contains("browser") ||
+                lower.contains("region") -> UpdateHighlightCategory.PLATFORMS
+
+            lower.contains("download") ||
+                lower.contains("playlist") ||
+                lower.contains("album") ||
+                lower.contains("batch") ||
+                lower.contains("1080") ||
+                lower.contains("4k") ||
+                lower.contains("quality") ||
+                lower.contains("order") ||
+                lower.contains("hls") -> UpdateHighlightCategory.DOWNLOADS
+
+            else -> UpdateHighlightCategory.IMPROVEMENTS
+        }
     }
 }

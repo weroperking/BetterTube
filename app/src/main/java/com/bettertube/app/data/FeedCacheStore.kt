@@ -47,7 +47,16 @@ object FeedCacheStore {
     )
 
     fun authScopeKey(isSignedIn: Boolean, restrictedMode: Boolean): String =
-        "${if (isSignedIn) "signedin" else "guest"}_${if (restrictedMode) "r1" else "r0"}"
+        authScopeKey(isSignedIn = isSignedIn, restrictedMode = restrictedMode, regionCode = "US")
+
+    fun authScopeKey(
+        isSignedIn: Boolean,
+        restrictedMode: Boolean,
+        regionCode: String,
+    ): String {
+        val cleanRegion = regionCode.trim().uppercase().ifBlank { "US" }
+        return "${if (isSignedIn) "signedin" else "guest"}_${if (restrictedMode) "r1" else "r0"}_$cleanRegion"
+    }
 
     inline fun <reified T : Any> get(
         key: String,
@@ -126,6 +135,13 @@ object FeedCacheStore {
                 it.startsWith("yt_hist_") ||
                 it.startsWith("yt_wl_") ||
                 it.startsWith("yt_pl_")
+        }
+        keys.forEach { memoryCache.remove(it) }
+    }
+
+    fun clearRegionScopedFeeds() {
+        val keys = memoryCache.keys.filter {
+            it.startsWith("yt_feed_") || it.startsWith("music_feed_")
         }
         keys.forEach { memoryCache.remove(it) }
     }

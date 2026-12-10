@@ -42,15 +42,18 @@ jobs:
             cp .env.example .env 2>/dev/null || : > .env
           fi
 
-      - name: Validate matrix completeness & run unit tests
+      - name: Validate 28-platform matrix, run offline self-test & stress benchmark, and execute unit tests
         run: |
           python3 .github/ci/run_engine_matrix.py --validate-only
+          python3 .github/ci/run_engine_matrix.py --self-test
+          python3 .github/ci/run_engine_matrix.py --stress-test --stress-concurrency 28 --stress-iterations 4
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest --no-daemon
 
   live-platform-matrix:
-    name: Live 46-URL / 17-Platform Matrix
+    name: Live 28-Platform Stream-Probe Matrix
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -91,13 +94,14 @@ jobs:
             echo "::warning::Docker not available; continuing without bgutil PO token server."
           fi
 
-      - name: Validate matrix schema and run full 46-URL matrix
+      - name: Validate matrix schema and run concurrent 28-platform stream-probe matrix
         env:
           TEST_COOKIES_B64: ${{ secrets.TEST_COOKIES_B64 }}
           BGUTIL_BASE_URL: "http://127.0.0.1:4416"
         run: |
           python3 .github/ci/run_engine_matrix.py \
             --matrix .github/ci/engine-test-matrix.json \
+            --concurrency 6 \
             --output-dir ci-engine-artifacts \
             --summary-md ci-engine-artifacts/summary.md \
             --json-report ci-engine-artifacts/report.json

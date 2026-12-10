@@ -323,21 +323,7 @@
 
     <!-- Send feedback -->
     <string name="send_feedback_title">إرسال ملاحظات</string>
-    <string name="feedback_details_label">التفاصيل</string>
-    <string name="feedback_details_hint">أخبرنا المزيد عن أسئلتك أو اقتراحاتك.</string>
-    <string name="feedback_char_counter">%1$d/1000</string>
-    <string name="feedback_contact_label">بيانات التواصل</string>
-    <string name="feedback_contact_hint">رقم واتساب أو بريد إلكتروني</string>
-    <string name="feedback_media_label">الصور والفيديوهات (%1$d/9)</string>
-    <string name="feedback_send">إرسال</string>
-    <string name="feedback_mail_cd">إرسال الملاحظات عبر البريد</string>
-    <string name="feedback_add_media_cd">إضافة صورة أو فيديو</string>
-    <string name="feedback_remove_media_cd">إزالة المرفق</string>
-    <string name="feedback_email_subject">ملاحظات BetterTube (إصدار %1$s)</string>
-    <string name="feedback_chooser_title">إرسال ملاحظات</string>
-    <string name="feedback_opened_github">لا يوجد تطبيق بريد — تم فتح نموذج بلاغ GitHub بدلاً منه</string>
     <string name="feedback_open_failed">تعذر فتح البريد أو المتصفح</string>
-    <string name="feedback_or_github">أو أرسل مشكلة عبر GitHub</string>
 
     <!-- About -->
     <string name="about_title">حول التطبيق</string>
@@ -366,7 +352,6 @@
     <string name="policies_view_license">عرض مستودع المشروع (GPLv3)</string>
 
     <string name="credits_intro">بُني BetterTube باستخدام برمجيات ومكتبات مفتوحة المصدر.</string>
-    <string name="credits_seal_desc">الأساس الأولي لواجهة Material 3 لتشغيل yt-dlp على أندرويد (GPLv3)</string>
     <string name="credits_ytdlp_desc">أداة سطر الأوامر لاستخراج الصوت والفيديو (The Unlicense)</string>
     <string name="credits_youtubedl_android_desc">مكتبة تغليف yt-dlp وحزم التنفيذ لأندرويد (GPLv3)</string>
     <string name="credits_ffmpeg_desc">مجموعة أدوات دمج وتحويل الصوت والفيديو (LGPL / GPL)</string>

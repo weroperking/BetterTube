@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Brightness2
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sms
@@ -70,11 +73,14 @@ import com.bettertube.app.ui.common.LocalDarkTheme
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.components.BetterTubeBadge
 import com.bettertube.app.ui.components.SettingsRow
+import com.bettertube.app.ui.components.UserJotFooterLinksRow
 import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.UpdateUtil
+import com.bettertube.app.util.UserJotManager
 import com.bettertube.app.util.getCurrentAppLocale
+import com.bettertube.app.util.regionPreferenceDisplayName
 import com.bettertube.app.util.toDisplayName
 
 @Composable
@@ -85,9 +91,12 @@ fun MainSettingsScreen(
     onNavigate: (SettingsRoute) -> Unit,
     onOpenShareSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    contentRegion: String = "",
 ) {
+    val context = LocalContext.current
     val currentThemeDesc = LocalDarkTheme.current.getDarkThemeDesc()
     val currentLanguageName = remember { getCurrentAppLocale() }.toDisplayName()
+    val currentRegionName = regionPreferenceDisplayName(contentRegion)
 
     LazyColumn(
         modifier = modifier.fillMaxSize().statusBarsPadding().testTag("settings_main_list"),
@@ -179,10 +188,35 @@ fun MainSettingsScreen(
         }
         item {
             SettingsRow(
+                icon = Icons.Outlined.Public,
+                title = stringResource(R.string.settings_region),
+                value = currentRegionName,
+                onClick = { onNavigate(SettingsRoute.Region) },
+                testTag = "settings_region_row",
+            )
+        }
+        item {
+            SettingsRow(
                 icon = Icons.AutoMirrored.Outlined.HelpOutline,
                 title = stringResource(R.string.settings_feedback),
                 onClick = { onNavigate(SettingsRoute.SendFeedback) },
                 testTag = "settings_feedback_row",
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Outlined.AltRoute,
+                title = stringResource(R.string.userjot_roadmap_title),
+                onClick = { UserJotManager.openRoadmap(context) },
+                testTag = "settings_roadmap_row",
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Outlined.Campaign,
+                title = stringResource(R.string.userjot_updates_title),
+                onClick = { UserJotManager.openUpdates(context) },
+                testTag = "settings_updates_row",
             )
         }
         item {
@@ -199,6 +233,13 @@ fun MainSettingsScreen(
                 title = stringResource(R.string.settings_about),
                 onClick = { onNavigate(SettingsRoute.About) },
                 testTag = "settings_about_row",
+            )
+        }
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            UserJotFooterLinksRow(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                onOpenFeedback = { onNavigate(SettingsRoute.SendFeedback) },
             )
         }
     }

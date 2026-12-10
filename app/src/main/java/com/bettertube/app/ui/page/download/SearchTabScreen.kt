@@ -77,6 +77,7 @@ import com.bettertube.app.ui.components.BetterTubeWordmark
 import com.bettertube.app.ui.components.OfflineState
 import com.bettertube.app.ui.components.SearchBackgroundMosaic
 import com.bettertube.app.ui.components.VideoCard
+import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 
@@ -469,7 +470,7 @@ private fun ViewSitesSection(
         ) {
             SiteCircleShortcut(
                 name = stringResource(R.string.site_youtube),
-                backgroundColor = Color(0xFFFF0000),
+                backgroundColor = BetterTubeColors.SiteYoutubeRed,
                 icon = Icons.Filled.PlayArrow,
                 onClick = { onOpenInBrowser("https://www.youtube.com") },
                 testTag = "site_shortcut_youtube",
@@ -480,7 +481,11 @@ private fun ViewSitesSection(
                 name = stringResource(R.string.site_instagram),
                 brush =
                     Brush.linearGradient(
-                        listOf(Color(0xFF833AB4), Color(0xFFFD1D1D), Color(0xFFF77737))
+                        listOf(
+                            BetterTubeColors.SiteInstagramStart,
+                            BetterTubeColors.SiteInstagramMid,
+                            BetterTubeColors.SiteInstagramEnd,
+                        )
                     ),
                 icon = Icons.Filled.CameraAlt,
                 onClick = { onOpenInBrowser("https://www.instagram.com") },
@@ -490,7 +495,7 @@ private fun ViewSitesSection(
 
             SiteCircleShortcut(
                 name = stringResource(R.string.site_status_saver),
-                backgroundColor = Color(0xFF25D366),
+                backgroundColor = BetterTubeColors.SiteStatusGreen,
                 icon = Icons.Filled.Chat,
                 onClick = { onOpenInBrowser("https://web.whatsapp.com") },
                 testTag = "site_shortcut_status_saver",
@@ -499,7 +504,7 @@ private fun ViewSitesSection(
 
             SiteCircleShortcut(
                 name = stringResource(R.string.site_facebook),
-                backgroundColor = Color(0xFF1877F2),
+                backgroundColor = BetterTubeColors.BrandFacebook,
                 letterGlyph = "f",
                 onClick = { onOpenInBrowser("https://www.facebook.com") },
                 testTag = "site_shortcut_facebook",
@@ -508,7 +513,7 @@ private fun ViewSitesSection(
 
             SiteCircleShortcut(
                 name = stringResource(R.string.site_view_all),
-                backgroundColor = Color(0xFFFFB800),
+                backgroundColor = BetterTubeColors.SiteViewAllAmber,
                 icon = Icons.Filled.MoreHoriz,
                 onClick = onViewAll,
                 testTag = "site_shortcut_view_all",

@@ -173,7 +173,7 @@ private fun CategoryFilterChip(
         border =
             if (selected) null
             else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.heightIn(min = 40.dp).testTag(testTag),
+        modifier = Modifier.heightIn(min = 48.dp).testTag(testTag),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -277,7 +277,7 @@ private fun PlatformGuideCard(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.betterTubeColors.accent,
                         modifier =
-                            Modifier.heightIn(min = 40.dp)
+                            Modifier.heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable(role = Role.Button, onClick = onClick)
                                 .testTag("how_to_start_$tagKey"),
@@ -302,7 +302,7 @@ private fun PlatformGuideCard(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier =
-                            Modifier.size(40.dp)
+                            Modifier.size(48.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable(role = Role.Button, onClick = onBrowseClick)
                                 .testTag("browse_platform_$tagKey"),

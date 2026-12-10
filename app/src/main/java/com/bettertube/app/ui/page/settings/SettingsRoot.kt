@@ -50,6 +50,7 @@ enum class SettingsRoute {
     NotificationSettings,
     Theme,
     Language,
+    Region,
     SendFeedback,
     About,
     Credits,
@@ -74,6 +75,7 @@ fun SettingsRoute.hidesBottomNav(): Boolean =
         SettingsRoute.NotificationSettings,
         SettingsRoute.Theme,
         SettingsRoute.Language,
+        SettingsRoute.Region,
         SettingsRoute.Account -> false
     }
 
@@ -182,6 +184,7 @@ fun SettingsTabRoot(
                 trashedCount = trashedCount,
                 vaultedCount = vaultedCount,
                 accountLabel = accountLabel,
+                contentRegion = appSettings.contentRegion,
                 onNavigate = { route -> currentRoute = route },
                 onOpenShareSheet = { showShareSheet = true },
                 modifier = modifier,
@@ -214,6 +217,13 @@ fun SettingsTabRoot(
 
         SettingsRoute.Language -> {
             LanguageSettingsScreen(
+                onNavigateBack = { currentRoute = SettingsRoute.Main },
+                modifier = modifier,
+            )
+        }
+
+        SettingsRoute.Region -> {
+            RegionSettingsScreen(
                 onNavigateBack = { currentRoute = SettingsRoute.Main },
                 modifier = modifier,
             )

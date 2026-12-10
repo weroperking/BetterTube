@@ -3,6 +3,7 @@ package com.bettertube.app.ui
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,15 +29,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.AltRoute
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -63,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,12 +73,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -87,6 +85,7 @@ import com.bettertube.app.data.FeedMusicItem
 import com.bettertube.app.data.FeedVideoItem
 import com.bettertube.app.data.LibraryPlaylistCollage
 import com.bettertube.app.data.MusicFeedContent
+import com.bettertube.app.data.MusicMoodCategory
 import com.bettertube.app.data.PlatformCatalog
 import com.bettertube.app.data.PlatformInfo
 import com.bettertube.app.data.SubscribedChannel
@@ -106,6 +105,7 @@ import com.bettertube.app.ui.page.download.FormatCatalog
 import com.bettertube.app.ui.page.download.HowToDownloadScreen
 import com.bettertube.app.ui.page.download.MorePlatformsTab
 import com.bettertube.app.ui.page.download.MusicFeedTab
+import com.bettertube.app.ui.page.download.MusicSearchUiState
 import com.bettertube.app.ui.page.download.PlaylistDownloadScreen
 import com.bettertube.app.ui.page.download.PlaylistSelectionState
 import com.bettertube.app.ui.page.download.QualityPickerSheet
@@ -116,18 +116,23 @@ import com.bettertube.app.ui.page.download.SearchUiState
 import com.bettertube.app.ui.page.download.SubFeedTab
 import com.bettertube.app.ui.page.download.YouTubeFeedTab
 import com.bettertube.app.ui.page.play.PlayTabScreen
+import com.bettertube.app.ui.page.settings.RegionSettingsScreen
 import com.bettertube.app.ui.page.settings.SettingsTabRoot
-import com.bettertube.app.ui.components.BetterTubeBadge
+import com.bettertube.app.ui.components.FirstLaunchWelcomeDialog
 import com.bettertube.app.ui.components.OtaUpdateDialog
-import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.UserJotWidgetView
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.AccountAuthManager
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MetroListPlaylistParser
 import com.bettertube.app.util.NetworkUtil
+import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.PreferenceUtil.getInt
 import com.bettertube.app.util.PreferenceUtil.updateInt
+import com.bettertube.app.util.RegionCatalog
 import com.bettertube.app.util.UpdateUtil
+import com.bettertube.app.util.UserJotManager
 import com.bettertube.app.util.WELCOME_DIALOG
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -312,6 +317,14 @@ fun BetterTubeAppShell(
     val isSearchActive by downloadTabViewModel.isSearchActive.collectAsStateWithLifecycle()
     val hotSearches by downloadTabViewModel.hotSearches.collectAsStateWithLifecycle()
     val searchSuggestions by downloadTabViewModel.searchSuggestions.collectAsStateWithLifecycle()
+    val musicSearchQuery by downloadTabViewModel.musicSearchQuery.collectAsStateWithLifecycle()
+    val musicSearchState by downloadTabViewModel.musicSearchState.collectAsStateWithLifecycle()
+    val selectedMusicMoodId by downloadTabViewModel.selectedMusicMoodId.collectAsStateWithLifecycle()
+    val appSettings by PreferenceUtil.AppSettingsStateFlow.collectAsStateWithLifecycle()
+    val activeRegionLabel =
+        remember(appSettings.contentRegion) {
+            RegionCatalog.displayNameForCode(PreferenceUtil.resolveEffectiveRegionCode())
+        }
 
     val importPlaylistLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -365,6 +378,10 @@ fun BetterTubeAppShell(
         isSearchActive = isSearchActive,
         hotSearches = hotSearches,
         searchSuggestions = searchSuggestions,
+        musicSearchQuery = musicSearchQuery,
+        musicSearchState = musicSearchState,
+        selectedMusicMoodId = selectedMusicMoodId,
+        activeRegionLabel = activeRegionLabel,
         qualitySheetState = qualitySheetState,
         playlistSelectionState = playlistSelectionState,
         qualitySheetStep = qualitySheetStep,
@@ -390,6 +407,10 @@ fun BetterTubeAppShell(
         onEnsureMusicLoaded = downloadTabViewModel::ensureMusicLoaded,
         onRefreshMusic = downloadTabViewModel::refreshMusicFeed,
         onToggleMixes = downloadTabViewModel::toggleMixesExpanded,
+        onMusicQueryChanged = downloadTabViewModel::onMusicQueryChanged,
+        onSubmitMusicSearch = { downloadTabViewModel.submitMusicSearch() },
+        onClearMusicSearch = downloadTabViewModel::clearMusicSearch,
+        onSelectMusicMood = downloadTabViewModel::selectMusicMood,
         onEnsureSubLoaded = downloadTabViewModel::ensureSubLoaded,
         onRefreshSub = downloadTabViewModel::refreshSubFeed,
         onSubChannelClick = downloadTabViewModel::toggleSelectedSubChannel,
@@ -462,6 +483,10 @@ private fun BetterTubeShellContent(
     isSearchActive: Boolean = false,
     hotSearches: List<String> = emptyList(),
     searchSuggestions: List<String> = emptyList(),
+    musicSearchQuery: String = "",
+    musicSearchState: MusicSearchUiState = MusicSearchUiState.Idle,
+    selectedMusicMoodId: String? = null,
+    activeRegionLabel: String = "",
     qualitySheetState: QualitySheetState,
     playlistSelectionState: PlaylistSelectionState?,
     qualitySheetStep: QualitySheetStep,
@@ -484,6 +509,10 @@ private fun BetterTubeShellContent(
     onEnsureMusicLoaded: () -> Unit,
     onRefreshMusic: () -> Unit,
     onToggleMixes: () -> Unit,
+    onMusicQueryChanged: (String) -> Unit = {},
+    onSubmitMusicSearch: () -> Unit = {},
+    onClearMusicSearch: () -> Unit = {},
+    onSelectMusicMood: (MusicMoodCategory?) -> Unit = {},
     onEnsureSubLoaded: () -> Unit,
     onRefreshSub: () -> Unit,
     onSubChannelClick: (SubscribedChannel) -> Unit,
@@ -530,6 +559,7 @@ private fun BetterTubeShellContent(
     var selectedTab by rememberSaveable { mutableStateOf(BottomTab.Download) }
     var activeHowToPlatformName by rememberSaveable { mutableStateOf<String?>(null) }
     var activeBrowserUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRegionSettingsOverlay by rememberSaveable { mutableStateOf(false) }
     var settingsShowsBottomBar by rememberSaveable { mutableStateOf(true) }
     var settingsVaultToken by remember { mutableIntStateOf(0) }
     var settingsVaultCategory by remember { mutableStateOf<MediaItemCategory?>(null) }
@@ -538,6 +568,7 @@ private fun BetterTubeShellContent(
         if (requestedTab != null) {
             activeHowToPlatformName = null
             activeBrowserUrl = null
+            showRegionSettingsOverlay = false
             onClosePlaylist()
             selectedTab = requestedTab
             onRequestedTabConsumed()
@@ -548,6 +579,7 @@ private fun BetterTubeShellContent(
         if (requestedVaultToken > 0) {
             activeHowToPlatformName = null
             activeBrowserUrl = null
+            showRegionSettingsOverlay = false
             onClosePlaylist()
             selectedTab = BottomTab.Settings
             settingsVaultCategory = requestedVaultCategory
@@ -564,6 +596,15 @@ private fun BetterTubeShellContent(
     val saveableStateHolder = rememberSaveableStateHolder()
     val widthSizeClass = LocalWindowWidthState.current
     val useRail = widthSizeClass == WindowWidthSizeClass.Expanded
+    val globalAccountState by AccountAuthManager.accountState.collectAsStateWithLifecycle()
+
+    // Global UserJot widget mounted across all pages (project ID cmxg9d3lo0f7r0kmwf8f9mpwk)
+    Box(modifier = Modifier.size(1.dp).alpha(0f)) {
+        UserJotWidgetView(
+            accountState = globalAccountState,
+            modifier = Modifier.size(1.dp).testTag("global_userjot_widget"),
+        )
+    }
 
     if (showYouTubeSignIn) {
         YouTubeSignInScreen(
@@ -599,6 +640,15 @@ private fun BetterTubeShellContent(
                 activeBrowserUrl = platform.fallbackUrl
             },
             modifier = modifier,
+        )
+    } else if (showRegionSettingsOverlay) {
+        BackHandler { showRegionSettingsOverlay = false }
+        RegionSettingsScreen(
+            onNavigateBack = { showRegionSettingsOverlay = false },
+            modifier =
+                modifier
+                    .background(MaterialTheme.colorScheme.background)
+                    .navigationBarsPadding(),
         )
     } else {
         Row(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -640,6 +690,10 @@ private fun BetterTubeShellContent(
                                     isSearchActive = isSearchActive,
                                     hotSearches = hotSearches,
                                     searchSuggestions = searchSuggestions,
+                                    musicSearchQuery = musicSearchQuery,
+                                    musicSearchState = musicSearchState,
+                                    selectedMusicMoodId = selectedMusicMoodId,
+                                    activeRegionLabel = activeRegionLabel,
                                     onQueryChange = onQueryChange,
                                     onSubmitQuery = onSubmitQuery,
                                     onClearSearch = onClearSearch,
@@ -653,6 +707,11 @@ private fun BetterTubeShellContent(
                                     onEnsureMusicLoaded = onEnsureMusicLoaded,
                                     onRefreshMusic = onRefreshMusic,
                                     onToggleMixes = onToggleMixes,
+                                    onMusicQueryChanged = onMusicQueryChanged,
+                                    onSubmitMusicSearch = onSubmitMusicSearch,
+                                    onClearMusicSearch = onClearMusicSearch,
+                                    onSelectMusicMood = onSelectMusicMood,
+                                    onOpenRegionSettings = { showRegionSettingsOverlay = true },
                                     onEnsureSubLoaded = onEnsureSubLoaded,
                                     onRefreshSub = onRefreshSub,
                                     onSubChannelClick = onSubChannelClick,
@@ -753,107 +812,6 @@ private fun BetterTubeShellContent(
 }
 
 @Composable
-private fun FirstLaunchWelcomeDialog(onGetStarted: () -> Unit) {
-    Dialog(
-        onDismissRequest = onGetStarted,
-        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().testTag("first_launch_welcome_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                BetterTubeBadge(modifier = Modifier.size(56.dp))
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.welcome_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.welcome_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                WelcomeHighlightItem(
-                    icon = Icons.Outlined.ContentPaste,
-                    title = stringResource(R.string.welcome_feature_1_title),
-                    description = stringResource(R.string.welcome_feature_1_desc),
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                WelcomeHighlightItem(
-                    icon = Icons.Outlined.Public,
-                    title = stringResource(R.string.welcome_feature_2_title),
-                    description = stringResource(R.string.welcome_feature_2_desc),
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                WelcomeHighlightItem(
-                    icon = Icons.Outlined.Lock,
-                    title = stringResource(R.string.welcome_feature_3_title),
-                    description = stringResource(R.string.welcome_feature_3_desc),
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                PrimaryButton(
-                    text = stringResource(R.string.welcome_get_started),
-                    onClick = onGetStarted,
-                    testTag = "welcome_get_started_button",
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WelcomeHighlightItem(
-    icon: ImageVector,
-    title: String,
-    description: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f),
-            modifier = Modifier.size(38.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.betterTubeColors.accent,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 private fun BetterTubeBottomBar(
     selectedTab: BottomTab,
     onSelectTab: (BottomTab) -> Unit,
@@ -924,6 +882,7 @@ private fun BetterTubeNavRail(
     onSelectTab: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     NavigationRail(
         modifier = modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -961,6 +920,85 @@ private fun BetterTubeNavRail(
                 },
             )
         }
+        Spacer(modifier = Modifier.weight(1f))
+        HorizontalDivider(
+            modifier = Modifier.width(40.dp).padding(vertical = 8.dp),
+            thickness = 0.5.dp,
+            color = MaterialTheme.betterTubeColors.divider,
+        )
+        NavigationRailItem(
+            selected = false,
+            onClick = { UserJotManager.openFeedback(context) },
+            modifier = Modifier.testTag("nav_rail_feedback"),
+            colors =
+                NavigationRailItemDefaults.colors(
+                    indicatorColor = Color.Transparent,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Comment,
+                    contentDescription = stringResource(R.string.userjot_footer_feedback),
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.userjot_footer_feedback),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        NavigationRailItem(
+            selected = false,
+            onClick = { UserJotManager.openRoadmap(context) },
+            modifier = Modifier.testTag("nav_rail_roadmap"),
+            colors =
+                NavigationRailItemDefaults.colors(
+                    indicatorColor = Color.Transparent,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.AltRoute,
+                    contentDescription = stringResource(R.string.userjot_footer_roadmap),
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.userjot_footer_roadmap),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        NavigationRailItem(
+            selected = false,
+            onClick = { UserJotManager.openUpdates(context) },
+            modifier = Modifier.testTag("nav_rail_updates"),
+            colors =
+                NavigationRailItemDefaults.colors(
+                    indicatorColor = Color.Transparent,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Campaign,
+                    contentDescription = stringResource(R.string.userjot_footer_updates),
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.userjot_footer_updates),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -977,6 +1015,10 @@ private fun DownloadTabContent(
     isSearchActive: Boolean,
     hotSearches: List<String>,
     searchSuggestions: List<String> = emptyList(),
+    musicSearchQuery: String = "",
+    musicSearchState: MusicSearchUiState = MusicSearchUiState.Idle,
+    selectedMusicMoodId: String? = null,
+    activeRegionLabel: String = "",
     onQueryChange: (String) -> Unit,
     onSubmitQuery: () -> Unit,
     onClearSearch: () -> Unit,
@@ -990,6 +1032,11 @@ private fun DownloadTabContent(
     onEnsureMusicLoaded: () -> Unit,
     onRefreshMusic: () -> Unit,
     onToggleMixes: () -> Unit,
+    onMusicQueryChanged: (String) -> Unit = {},
+    onSubmitMusicSearch: () -> Unit = {},
+    onClearMusicSearch: () -> Unit = {},
+    onSelectMusicMood: (MusicMoodCategory?) -> Unit = {},
+    onOpenRegionSettings: (() -> Unit)? = null,
     onEnsureSubLoaded: () -> Unit,
     onRefreshSub: () -> Unit,
     onSubChannelClick: (SubscribedChannel) -> Unit,
@@ -1111,6 +1158,15 @@ private fun DownloadTabContent(
                         onSongClick = onSongClick,
                         onPlaylistClick = onPlaylistClick,
                         onImportPlaylistClick = onImportPlaylistClick,
+                        musicSearchQuery = musicSearchQuery,
+                        musicSearchState = musicSearchState,
+                        selectedMoodId = selectedMusicMoodId,
+                        activeRegionLabel = activeRegionLabel,
+                        onMusicQueryChanged = onMusicQueryChanged,
+                        onSubmitMusicSearch = onSubmitMusicSearch,
+                        onClearMusicSearch = onClearMusicSearch,
+                        onSelectMood = onSelectMusicMood,
+                        onOpenRegionSettings = onOpenRegionSettings,
                     )
 
                 DownloadTopTab.More ->
