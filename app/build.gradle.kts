@@ -17,11 +17,11 @@ android {
     val ciVersionName =
         (project.findProperty("RELEASE_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
             ?: System.getenv("RELEASE_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.2.3"
+            ?: "1.2.5"
     val ciVersionCode =
         ((project.findProperty("RELEASE_VERSION_CODE") as String?)?.toIntOrNull()
             ?: System.getenv("RELEASE_VERSION_CODE")?.toIntOrNull())
-            ?: 10203
+            ?: 10205
 
     applicationId = "com.aistudio.bettertube.nrgsnb"
     minSdk = 24
@@ -84,9 +84,10 @@ android {
     resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     jniLibs.useLegacyPackaging = true
   }
+  val enableSplits = (System.getenv("CI") == "true" || (project.findProperty("ENABLE_SPLITS") as? String)?.toBoolean() == true)
   splits {
     abi {
-      isEnable = true
+      isEnable = enableSplits
       reset()
       include("armeabi-v7a", "arm64-v8a")
       isUniversalApk = true

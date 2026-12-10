@@ -105,7 +105,7 @@ fun AboutScreen(
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-        val name = pkg.versionName ?: "1.2.3"
+        val name = pkg.versionName ?: "1.2.5"
         val code =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.longVersionCode
             else @Suppress("DEPRECATION") pkg.versionCode.toLong()

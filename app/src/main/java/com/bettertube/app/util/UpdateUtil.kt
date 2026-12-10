@@ -42,8 +42,8 @@ import okhttp3.ResponseBody
 object UpdateUtil {
 
     private const val OWNER = "weroperking"
-    private const val REPO = "BetterTube-sync"
-    private val RELEASE_REPOS = listOf("BetterTube-sync", "BetterTube")
+    private const val REPO = "BetterTube"
+    private val RELEASE_REPOS = listOf("BetterTube", "BetterTube-sync")
     private const val TAG = "UpdateUtil"
     const val PROJECT_REPO_URL = "https://github.com/$OWNER/$REPO"
     const val PROJECT_RELEASES_URL = "$PROJECT_REPO_URL/releases"

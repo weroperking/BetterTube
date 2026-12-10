@@ -172,6 +172,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon \
+            -PENABLE_SPLITS=true \
             -PRELEASE_VERSION_NAME="${{ steps.version.outputs.version }}" \
             -PRELEASE_VERSION_CODE="${{ steps.version.outputs.version_code }}"
 

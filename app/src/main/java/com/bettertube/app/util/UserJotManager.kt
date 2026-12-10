@@ -166,7 +166,7 @@ object UserJotManager {
                     val excerpt = BrokenSiteReportUtil.sanitizeErrorExcerpt(errorMessage, host)
                     append("Error details: ").appendLine(excerpt)
                 }
-                append("App: BetterTube v").append(App.packageInfo.versionName ?: "1.2.3")
+                append("App: BetterTube v").append(App.packageInfo.versionName ?: "1.2.5")
                 append(" (Android ").append(Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString()).append(")")
             }
         builder.appendQueryParameter("description", details)
