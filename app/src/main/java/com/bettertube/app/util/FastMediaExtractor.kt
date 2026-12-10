@@ -2041,7 +2041,7 @@ object FastMediaExtractor {
             val videoUrls = LinkedHashSet<String>()
 
             // Collect unescaped OR single-escaped display_url & video_url anywhere in embed JSON blocks
-            val displayUrlRegex = Regex("""\\?"display_url\\?"\s*:\s*\\?"(https?:[^"\\]+(?:\\.[^"\\]+)*)\\?"""")
+            val displayUrlRegex = Regex("""\\?"display_url\\?"\s*:\s*\\?"(https?:(?:[^"\\]|\\(?!"))+)\\?"""")
             displayUrlRegex.findAll(html).forEach { match ->
                 val raw = unescapeJsonUrl(match.groupValues[1])
                 if (raw.startsWith("http") && !isInstagramAvatarOrUi(raw)) {
@@ -2049,7 +2049,7 @@ object FastMediaExtractor {
                 }
             }
 
-            val videoUrlRegex = Regex("""\\?"video_url\\?"\s*:\s*\\?"(https?:[^"\\]+(?:\\.[^"\\]+)*)\\?"""")
+            val videoUrlRegex = Regex("""\\?"video_url\\?"\s*:\s*\\?"(https?:(?:[^"\\]|\\(?!"))+)\\?"""")
             videoUrlRegex.findAll(html).forEach { match ->
                 val raw = unescapeJsonUrl(match.groupValues[1])
                 if (raw.startsWith("http")) {

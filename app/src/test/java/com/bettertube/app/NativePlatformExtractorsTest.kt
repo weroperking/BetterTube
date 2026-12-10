@@ -650,4 +650,56 @@ class NativePlatformExtractorsTest {
         val completed = jobs.awaitAll()
         assertEquals(28 * 4, completed.size)
     }
+
+    @Test
+    fun kwaiSnapchatAndVkWallPhotos_prioritizePrimaryPostMediaCorrectly() {
+        // Kwai VideoObject ld+json must win over desktop recommended-feed MP4s
+        val kwaiHtml =
+            """
+            <html>
+              <head>
+                <script id="VideoObject" type="application/ld+json">
+                  {"@type":"VideoObject","contentUrl":"https://aws-br-cdn.kwai.net/upic/target_video.mp4","description":"Target Clip","thumbnailUrl":["https://aws-br-cdn.kwai.net/upic/cover.webp"]}
+                </script>
+              </head>
+              <body>
+                <script>window.__INITIAL_STATE__={"mp4Url":"https://ak-br-cdn.kwai.net/upic/recommended_other.mp4"};</script>
+              </body>
+            </html>
+            """.trimIndent()
+        val kwaiResult = FastShortFormExtractors.parseKwaiFromHtml(kwaiHtml, "https://kwai-video.com/p/iCX5ckt5")
+        assertTrue(kwaiResult is FastExtractResult.SingleInfo)
+        val kwaiInfo = (kwaiResult as FastExtractResult.SingleInfo).info
+        assertEquals("Target Clip", kwaiInfo.title)
+        assertEquals("https://aws-br-cdn.kwai.net/upic/target_video.mp4", kwaiInfo.formats!![0].url)
+
+        // Snapchat Spotlight without __NEXT_DATA__ extracts inline JSON / og:video
+        val snapHtml =
+            """
+            <html>
+              <meta property="og:title" content="Cool Spotlight on Snapchat" />
+              <meta property="og:video" content="https://bolt-gcdn.sc-cdn.net/abc/spotlight.mp4" />
+              <meta property="og:image" content="https://bolt-gcdn.sc-cdn.net/abc/thumb.jpg" />
+            </html>
+            """.trimIndent()
+        val snapResult = FastShortFormExtractors.parseSnapchatFromHtml(snapHtml, "https://www.snapchat.com/spotlight/W7_test")
+        assertTrue(snapResult is FastExtractResult.SingleInfo)
+        val snapInfo = (snapResult as FastExtractResult.SingleInfo).info
+        assertEquals("Cool Spotlight", snapInfo.title)
+        assertEquals("https://bolt-gcdn.sc-cdn.net/abc/spotlight.mp4", snapInfo.formats!![0].url)
+
+        // VK wall post with sun*.userapi.com gallery photos falls back to Gallery cleanly
+        val vkWallHtml =
+            """
+            <html>
+              <meta property="og:title" content="VK Photo Album" />
+              <img src="https://sun9-42.userapi.com/impg/photo_one.jpg?size=1280x960" />
+              <img src="https://sun9-10.userapi.com/impg/avatar.jpg?cs=50x50" />
+            </html>
+            """.trimIndent()
+        val vkGallery = FastCommunityExtractors.parseVkWallPhotos("https://vk.com/wall-1_45616", vkWallHtml)
+        assertNotNull(vkGallery)
+        assertEquals(1, vkGallery!!.gallery.items.size)
+        assertEquals("https://sun9-42.userapi.com/impg/photo_one.jpg?size=1280x960", vkGallery.gallery.items[0].mediaUrl)
+    }
 }

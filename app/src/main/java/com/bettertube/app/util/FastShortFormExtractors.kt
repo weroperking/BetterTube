@@ -68,6 +68,8 @@ internal object FastShortFormExtractors {
         val comUrl = cleanUrl.replace("://www.threads.net", "://www.threads.com", ignoreCase = true)
             .replace("://threads.net", "://www.threads.com", ignoreCase = true)
 
+        val embedUrl = "$netUrl/embed"
+
         val fastResult =
             FastMediaExtractor.raceFirstNonNull(
                 {
@@ -94,6 +96,23 @@ internal object FastShortFormExtractors {
                             userAgent = DESKTOP_UA,
                             cookieHeader = cookieHeader,
                             referer = "",
+                            extraHeaders = THREADS_NAV_HEADERS,
+                        ) ?: return@raceFirstNonNull null
+                    parseThreadsFromHtml(
+                        html = html,
+                        sourceUrl = finalUrl.ifBlank { cleanUrl },
+                        userAgent = DESKTOP_UA,
+                        cookieHeader = cookieHeader,
+                        allowVideoFallback = allowVideoFallback,
+                    )
+                },
+                {
+                    val (finalUrl, html) =
+                        FastMediaExtractor.fetchTextWithFinalUrl(
+                            url = embedUrl,
+                            userAgent = DESKTOP_UA,
+                            cookieHeader = cookieHeader,
+                            referer = "https://www.threads.com/",
                             extraHeaders = THREADS_NAV_HEADERS,
                         ) ?: return@raceFirstNonNull null
                     parseThreadsFromHtml(
@@ -233,10 +252,10 @@ internal object FastShortFormExtractors {
         }
 
         if (items.isEmpty()) {
-            Regex("""["\\]*video_url["\\]*\s*:\s*["\\]*(https?:[^"\\]+(?:\\.[^"\\]+)*)["\\]*""")
+            Regex("""["\\]*video_url["\\]*\s*:\s*["\\]*(https?:(?:[^"\\]|\\(?!"))+)["\\]*""")
                 .findAll(html)
                 .forEach { m -> addGalleryItem(m.groupValues[1], m.groupValues[1], isVideo = true) }
-            Regex("""["\\]*display_url["\\]*\s*:\s*["\\]*(https?:[^"\\]+(?:\\.[^"\\]+)*)["\\]*""")
+            Regex("""["\\]*display_url["\\]*\s*:\s*["\\]*(https?:(?:[^"\\]|\\(?!"))+)["\\]*""")
                 .findAll(html)
                 .forEach { m -> addGalleryItem(m.groupValues[1], m.groupValues[1], isVideo = false) }
         }
@@ -507,7 +526,14 @@ internal object FastShortFormExtractors {
                 }
             }
 
-        // 3. og:video / <video> / sc-cdn.net direct URLs
+        // 3. Inline JSON fields (Next.js App Router / Remix / streaming hydration)
+        listOf("mediaUrl", "videoUrl", "contentUrl").forEach { key ->
+            Regex("""["\\]*$key["\\]*\s*:\s*["\\]*(https?:(?:[^"\\]|\\(?!"))+)["\\]*""")
+                .findAll(html)
+                .forEach { m -> recordMedia(m.groupValues[1]) }
+        }
+
+        // 4. og:video / <video> / sc-cdn.net direct URLs
         listOf("og:video:secure_url", "og:video", "og:video:url").forEach { prop ->
             FastMediaExtractor.extractMetaContent(html, prop)?.takeIf { it.startsWith("http") }?.let { videoUrls.add(it) }
         }
@@ -678,21 +704,55 @@ internal object FastShortFormExtractors {
 
         fun addVideo(raw: String?) {
             val clean = FastMediaExtractor.unescapeJsonUrl(raw.orEmpty())
-            if (clean.startsWith("http") && !clean.endsWith(".jpg") && !clean.endsWith(".png")) {
+            if (clean.startsWith("http") && !clean.endsWith(".jpg") && !clean.endsWith(".png") && !clean.endsWith(".webp")) {
                 videoUrls.add(clean)
             }
         }
 
-        listOf("srcNoMark", "mp4Url", "playUrl", "photoUrl", "videoUrl").forEach { key ->
-            Regex("""["']$key["']\s*:\s*["'](https?:[^"']+)["']""")
-                .findAll(html)
-                .forEach { m -> addVideo(m.groupValues[1]) }
+        // 1. Prioritize <script id="VideoObject" type="application/ld+json"> which pins the target post stream
+        var pinnedContentUrl: String? = null
+        Regex(
+            """<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        ).findAll(html).forEach { m ->
+            parseJsonObject(m.groupValues[1].trim())?.let { obj ->
+                if (obj["@type"].asStr().equals("VideoObject", ignoreCase = true)) {
+                    val contentUrl = FastMediaExtractor.unescapeJsonUrl(obj["contentUrl"].asStr().orEmpty())
+                    if (contentUrl.startsWith("http")) {
+                        pinnedContentUrl = pinnedContentUrl ?: contentUrl
+                        addVideo(contentUrl)
+                    }
+                    if (title.isBlank()) {
+                        title =
+                            obj["description"].asStr()?.takeIf { it.isNotBlank() }
+                                ?: obj["name"].asStr()?.takeIf { it.isNotBlank() }
+                                ?: ""
+                    }
+                    val thumbArr = obj["thumbnailUrl"].asArr()
+                    if (thumbArr != null) {
+                        thumbArr.forEach { el ->
+                            el.asStr()?.takeIf { it.startsWith("http") }?.let(coverUrls::add)
+                        }
+                    } else {
+                        obj["thumbnailUrl"].asStr()?.takeIf { it.startsWith("http") }?.let(coverUrls::add)
+                    }
+                }
+            }
         }
 
-        val mvUrlsMatch = Regex("""["']mainMvUrls["']\s*:\s*(\[[^\]]*\])""").find(html)?.groupValues?.getOrNull(1)
-        if (!mvUrlsMatch.isNullOrBlank()) {
-            parseJsonArray(mvUrlsMatch)?.forEach { el ->
-                addVideo(el.asObj()?.get("url").asStr())
+        // 2. Fallback to legacy __INITIAL_STATE__ / inline video keys if VideoObject wasn't present
+        if (pinnedContentUrl == null) {
+            listOf("srcNoMark", "mp4Url", "playUrl", "photoUrl", "videoUrl", "contentUrl").forEach { key ->
+                Regex("""["']$key["']\s*:\s*["'](https?:[^"']+)["']""")
+                    .findAll(html)
+                    .forEach { m -> addVideo(m.groupValues[1]) }
+            }
+
+            val mvUrlsMatch = Regex("""["']mainMvUrls["']\s*:\s*(\[[^\]]*\])""").find(html)?.groupValues?.getOrNull(1)
+            if (!mvUrlsMatch.isNullOrBlank()) {
+                parseJsonArray(mvUrlsMatch)?.forEach { el ->
+                    addVideo(el.asObj()?.get("url").asStr())
+                }
             }
         }
 
@@ -704,8 +764,10 @@ internal object FastShortFormExtractors {
             }
         }
 
-        Regex("""["']caption["']\s*:\s*["']([^"']{2,160})["']""")
-            .find(html)?.groupValues?.getOrNull(1)?.let { title = FastMediaExtractor.decodeHtmlEntities(it) }
+        if (title.isBlank()) {
+            Regex("""["']caption["']\s*:\s*["']([^"']{2,160})["']""")
+                .find(html)?.groupValues?.getOrNull(1)?.let { title = FastMediaExtractor.decodeHtmlEntities(it) }
+        }
         Regex("""["']userName["']\s*:\s*["']([^"']{1,60})["']""")
             .find(html)?.groupValues?.getOrNull(1)?.let { author = FastMediaExtractor.decodeHtmlEntities(it) }
 
@@ -716,16 +778,44 @@ internal object FastShortFormExtractors {
             .findAll(html)
             .forEach { m -> addVideo(FastMediaExtractor.decodeHtmlEntities(m.groupValues[1])) }
 
-        // Kwai Nuxt stream URLs (aws-br-cdn.kwai.net, ak-br-cdn.kwai.net, etc.)
-        Regex("""https?(?:://|:\\u002F\\u002F)[^"'\s<>]+\.(?:mp4|m3u8)[^"'\s<>]*""")
-            .findAll(html)
-            .forEach { m -> addVideo(m.groupValues[0]) }
+        // Only scan broad CDN .mp4 URLs if neither VideoObject nor structured JSON keys found the target video
+        if (videoUrls.isEmpty()) {
+            Regex("""https?(?:://|:\\u002F\\u002F)[^"'\s<>]+\.(?:mp4|m3u8)[^"'\s<>]*""")
+                .findAll(html)
+                .forEach { m -> addVideo(m.groupValues[0]) }
+        }
 
         FastMediaExtractor.extractMetaContent(html, "og:image")?.takeIf { it.startsWith("http") }?.let(coverUrls::add)
         extraVideos.forEach(::addVideo)
         extraImages.map { FastMediaExtractor.unescapeJsonUrl(it) }.filter { it.startsWith("http") }.forEach(coverUrls::add)
 
-        if (videoUrls.isEmpty()) return null
+        if (videoUrls.isEmpty()) {
+            if (coverUrls.isNotEmpty() && sourceUrl.contains("photo", ignoreCase = true)) {
+                val galleryItems =
+                    coverUrls.take(20).mapIndexed { idx, imgUrl ->
+                        val ext = FastMediaExtractor.guessImageExtFromUrl(imgUrl, fallback = "webp")
+                        GalleryMediaItem(
+                            id = idx.toString(),
+                            mediaUrl = imgUrl,
+                            thumbnailUrl = imgUrl,
+                            fileExtension = ext,
+                            refererUrl = "https://www.kwai.com/",
+                            cookieHeader = cookieHeader,
+                            userAgent = userAgent,
+                        )
+                    }
+                return FastExtractResult.Gallery(
+                    MediaGalleryResult(
+                        sourceUrl = sourceUrl,
+                        title = title.ifBlank { FastMediaExtractor.extractMetaContent(html, "og:title").orEmpty() }.ifBlank { "Kwai Post" },
+                        author = author,
+                        extractorKey = "Kwai",
+                        items = galleryItems,
+                    )
+                )
+            }
+            return null
+        }
 
         val resolvedTitle =
             title.ifBlank { FastMediaExtractor.extractMetaContent(html, "og:title").orEmpty() }

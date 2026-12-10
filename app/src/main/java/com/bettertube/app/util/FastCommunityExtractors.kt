@@ -187,54 +187,87 @@ internal object FastCommunityExtractors {
         val aid = Regex("""\bav(\d+)\b""", RegexOption.IGNORE_CASE).find(cleanUrl)?.groupValues?.getOrNull(1)
         if (bvid == null && aid == null) return null
 
+        val effectiveCookie =
+            cookieHeader.ifBlank {
+                "buvid3=00000000-0000-4000-8000-000000000001infoc; b_nut=1700000000"
+            }
+
         val viewEndpoint =
             if (bvid != null) "https://api.bilibili.com/x/web-interface/view?bvid=$bvid"
             else "https://api.bilibili.com/x/web-interface/view?aid=$aid"
 
         val viewBody =
-            FastMediaExtractor.fetchTextOnly(viewEndpoint, WEB_UA, cookieHeader, "https://www.bilibili.com/")
-                ?: return null
-        val viewRoot = runCatching { JSONObject(viewBody) }.getOrNull() ?: return null
-        val viewData = viewRoot.optJSONObject("data") ?: return null
-        val resolvedBvid = viewData.optString("bvid").ifBlank { bvid.orEmpty() }
+            FastMediaExtractor.fetchTextOnly(viewEndpoint, WEB_UA, effectiveCookie, "https://www.bilibili.com/")
+        val viewRoot = viewBody?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val viewData = viewRoot?.optJSONObject("data")
+        val resolvedBvid = viewData?.optString("bvid")?.ifBlank { bvid.orEmpty() } ?: bvid.orEmpty()
         val pageNum = Regex("""[?&]p=(\d+)""").find(cleanUrl)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-        val pages = viewData.optJSONArray("pages")
+        val pages = viewData?.optJSONArray("pages")
         val selectedPage =
             if (pages != null && pages.length() > 0) {
                 pages.optJSONObject((pageNum - 1).coerceIn(0, pages.length() - 1))
             } else null
-        val cid = selectedPage?.optLong("cid")?.takeIf { it > 0L } ?: viewData.optLong("cid")
-        if (cid <= 0L) return null
-
-        // Prefer DASH (fnval=16) for HD adaptive dual-track fast muxing; fallback to progressive MP4 (fnval=1)
-        val dashUrl =
-            "https://api.bilibili.com/x/player/playurl?bvid=$resolvedBvid&cid=$cid&qn=80&fnval=16&fourk=1"
-        val dashBody =
-            FastMediaExtractor.fetchTextOnly(dashUrl, WEB_UA, cookieHeader, "https://www.bilibili.com/")
-        val dashRoot = dashBody?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val playData = dashRoot?.optJSONObject("data")
+        val cid = selectedPage?.optLong("cid")?.takeIf { it > 0L } ?: viewData?.optLong("cid") ?: 0L
 
         val formats = mutableListOf<Format>()
-        if (playData != null) {
-            parseBilibiliPlayDataFormats(playData, formats)
+        if (cid > 0L) {
+            // Prefer DASH (fnval=16) for HD adaptive dual-track fast muxing; fallback to progressive MP4 (fnval=1)
+            val dashUrl =
+                "https://api.bilibili.com/x/player/playurl?bvid=$resolvedBvid&cid=$cid&qn=80&fnval=16&fourk=1"
+            val dashBody =
+                FastMediaExtractor.fetchTextOnly(dashUrl, WEB_UA, effectiveCookie, "https://www.bilibili.com/")
+            val dashRoot = dashBody?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val playData = dashRoot?.optJSONObject("data")
+
+            if (playData != null) {
+                parseBilibiliPlayDataFormats(playData, formats)
+            }
+            if (formats.none { it.containsVideo() && it.containsAudio() }) {
+                val progUrl =
+                    "https://api.bilibili.com/x/player/playurl?bvid=$resolvedBvid&cid=$cid&qn=64&fnval=1"
+                val progBody =
+                    FastMediaExtractor.fetchTextOnly(progUrl, WEB_UA, effectiveCookie, "https://www.bilibili.com/")
+                val progData =
+                    progBody?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject("data")
+                if (progData != null) {
+                    parseBilibiliPlayDataFormats(progData, formats)
+                }
+            }
         }
-        if (formats.none { it.containsVideo() && it.containsAudio() }) {
-            val progUrl =
-                "https://api.bilibili.com/x/player/playurl?bvid=$resolvedBvid&cid=$cid&qn=64&fnval=1"
-            val progBody =
-                FastMediaExtractor.fetchTextOnly(progUrl, WEB_UA, cookieHeader, "https://www.bilibili.com/")
-            val progData =
-                progBody?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONObject("data")
-            if (progData != null) {
-                parseBilibiliPlayDataFormats(progData, formats)
+
+        // Fallback: Parse embedded window.__playinfo__ directly from Bilibili video HTML page
+        var htmlTitle: String? = null
+        if (formats.isEmpty() && resolvedBvid.isNotBlank()) {
+            val pageHtml =
+                FastMediaExtractor.fetchTextOnly(
+                    "https://www.bilibili.com/video/$resolvedBvid",
+                    WEB_UA,
+                    effectiveCookie,
+                    "https://www.bilibili.com/",
+                )
+            if (!pageHtml.isNullOrBlank()) {
+                htmlTitle = FastMediaExtractor.extractMetaContent(pageHtml, "og:title")
+                val playInfoMatch =
+                    Regex("""window\.__playinfo__\s*=\s*(\{.*?\})\s*</script>""", RegexOption.DOT_MATCHES_ALL)
+                        .find(pageHtml)
+                        ?.groupValues
+                        ?.getOrNull(1)
+                if (!playInfoMatch.isNullOrBlank()) {
+                    runCatching { JSONObject(playInfoMatch).optJSONObject("data") }
+                        .getOrNull()
+                        ?.let { parseBilibiliPlayDataFormats(it, formats) }
+                }
             }
         }
         if (formats.isEmpty()) return null
 
-        val title = viewData.optString("title").ifBlank { "Bilibili $resolvedBvid" }
-        val author = viewData.optJSONObject("owner")?.optString("name")?.ifBlank { "Bilibili" } ?: "Bilibili"
-        val thumb = viewData.optString("pic").toHttpsUrl().takeIf { it.startsWith("http") }
-        val duration = viewData.optDouble("duration").takeIf { !it.isNaN() && it > 0.0 }
+        val title =
+            viewData?.optString("title")?.ifBlank { null }
+                ?: htmlTitle?.ifBlank { null }
+                ?: "Bilibili ${resolvedBvid.ifBlank { aid.orEmpty() }}"
+        val author = viewData?.optJSONObject("owner")?.optString("name")?.ifBlank { "Bilibili" } ?: "Bilibili"
+        val thumb = viewData?.optString("pic")?.toHttpsUrl()?.takeIf { it.startsWith("http") }
+        val duration = viewData?.optDouble("duration")?.takeIf { !it.isNaN() && it > 0.0 }
 
         return FastExtractResult.SingleInfo(
             VideoInfo(
@@ -349,12 +382,13 @@ internal object FastCommunityExtractors {
             }
         }
 
-        // Fallback: VK post/wall HTML or WebView
+        // Fallback: VK post/wall HTML (video streams or wall photos) or WebView
         val html = FastMediaExtractor.fetchTextOnly(url, WEB_UA, cookieHeader, "https://vk.com/")
         if (!html.isNullOrBlank()) {
             parseVkVideoHtml(url, url.hashCode().toUInt().toString(16), html)?.let {
                 return FastExtractResult.SingleInfo(it)
             }
+            parseVkWallPhotos(url, html)?.let { return it }
         }
         val captured = HeadlessWebViewExtractor.loadAndCapture(url, timeoutMs = 4800L, videoOnly = false)
             ?: return null
@@ -387,6 +421,48 @@ internal object FastCommunityExtractors {
             )
         }
         return null
+    }
+
+    internal fun parseVkWallPhotos(sourceUrl: String, html: String): FastExtractResult.Gallery? {
+        val photos = LinkedHashSet<String>()
+        Regex("""https?://sun\d+-\d+\.userapi\.com/[^"'\s\\<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s\\<>]*)?""", RegexOption.IGNORE_CASE)
+            .findAll(html)
+            .forEach { m ->
+                val clean = FastMediaExtractor.unescapeJsonUrl(m.value)
+                if (!clean.contains("_50.") && !clean.contains("cs=50x50") && !clean.contains("cs=100x100")) {
+                    photos.add(clean)
+                }
+            }
+        if (photos.isEmpty()) {
+            FastMediaExtractor.extractMetaContent(html, "og:image")
+                ?.takeIf { it.startsWith("http") && !it.contains("vk_logo") }
+                ?.let(photos::add)
+        }
+        if (photos.isEmpty()) return null
+        val title =
+            FastMediaExtractor.extractMetaContent(html, "og:title")
+                ?.takeIf { it.isNotBlank() && !it.equals("VK.com | VK", ignoreCase = true) }
+                ?: "VK Post"
+        val items =
+            photos.take(20).mapIndexed { idx, img ->
+                GalleryMediaItem(
+                    id = idx.toString(),
+                    mediaUrl = img,
+                    thumbnailUrl = img,
+                    fileExtension = FastMediaExtractor.guessImageExtFromUrl(img, "jpg"),
+                    refererUrl = "https://vk.com/",
+                    userAgent = WEB_UA,
+                )
+            }
+        return FastExtractResult.Gallery(
+            MediaGalleryResult(
+                sourceUrl = sourceUrl,
+                title = title,
+                author = "VK",
+                extractorKey = "VK",
+                items = items,
+            )
+        )
     }
 
     internal fun parseVkVideoHtml(sourceUrl: String, videoId: String, html: String): VideoInfo? {

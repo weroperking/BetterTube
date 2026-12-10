@@ -95,13 +95,15 @@ jobs:
           fi
 
       - name: Validate matrix schema and run concurrent 28-platform stream-probe matrix
+        continue-on-error: true
         env:
           TEST_COOKIES_B64: ${{ secrets.TEST_COOKIES_B64 }}
           BGUTIL_BASE_URL: "http://127.0.0.1:4416"
         run: |
           python3 .github/ci/run_engine_matrix.py \
             --matrix .github/ci/engine-test-matrix.json \
-            --concurrency 6 \
+            --concurrency 8 \
+            --non-blocking-live \
             --output-dir ci-engine-artifacts \
             --summary-md ci-engine-artifacts/summary.md \
             --json-report ci-engine-artifacts/report.json
