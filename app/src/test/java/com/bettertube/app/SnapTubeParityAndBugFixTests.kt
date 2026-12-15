@@ -178,7 +178,7 @@ class SnapTubeParityAndBugFixTests {
         assertEquals("https://rr.example/360.mp4", fast360?.mediaUrl)
         assertEquals(120, fast360?.durationSeconds)
 
-        // M4A direct audio matches 140; MP3 returns null so ffmpeg converts cleanly
+        // M4A direct audio matches 140; MP3 also resolves directly to audio.m4a for fast local libffmpeg conversion
         val fastM4a =
             FastMediaExtractor.resolveDirectDownloadSpec(
                 info = adaptiveYouTubeInfo,
@@ -187,13 +187,17 @@ class SnapTubeParityAndBugFixTests {
             )
         assertNotNull(fastM4a)
         assertEquals("https://rr.example/audio.m4a", fastM4a?.mediaUrl)
-        assertNull(
+        assertEquals("m4a", fastM4a?.fileExtension)
+
+        val fastMp3 =
             FastMediaExtractor.resolveDirectDownloadSpec(
                 info = adaptiveYouTubeInfo,
                 isAudioOnly = true,
                 desiredAudioExt = "mp3",
             )
-        )
+        assertNotNull(fastMp3)
+        assertEquals("https://rr.example/audio.m4a", fastMp3?.mediaUrl)
+        assertEquals("mp3", fastMp3?.fileExtension)
     }
 
     @Test

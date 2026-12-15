@@ -97,14 +97,26 @@ class OpenIssuesRegressionTests {
                         )
                     ),
             )
-        // YouTube Music should return null so DownloadUtil executes yt-dlp with web_safari,web + EJS
-        assertNull(
+        // YouTube Music now resolves directly to native HTTP/Range streams for fast ~1s downloads
+        val m4aSpec =
             FastMediaExtractor.resolveDirectDownloadSpec(
                 info = ytMusicInfo,
                 isAudioOnly = true,
                 desiredAudioExt = "m4a",
             )
-        )
+        assertTrue(m4aSpec != null)
+        assertEquals("https://rr1---sn.googlevideo.com/videoplayback?id=1", m4aSpec!!.mediaUrl)
+        assertEquals("m4a", m4aSpec.fileExtension)
+
+        val mp3Spec =
+            FastMediaExtractor.resolveDirectDownloadSpec(
+                info = ytMusicInfo,
+                isAudioOnly = true,
+                desiredAudioExt = "mp3",
+            )
+        assertTrue(mp3Spec != null)
+        assertEquals("https://rr1---sn.googlevideo.com/videoplayback?id=1", mp3Spec!!.mediaUrl)
+        assertEquals("mp3", mp3Spec.fileExtension)
     }
 
     @Test
