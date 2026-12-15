@@ -131,6 +131,16 @@ class App : Application() {
 
         applicationScope.launch(Dispatchers.IO) {
             try {
+                FFmpeg.init(this@App)
+            } catch (th: Throwable) {
+                withContext(Dispatchers.Main) { startCrashReportActivity(th) }
+            } finally {
+                ffmpegReady.complete(Unit)
+            }
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
+            try {
                 YoutubeDL.init(this@App)
                 if (COOKIES.getBoolean(false) && !getCookiesFile().exists()) {
                     DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
@@ -144,7 +154,7 @@ class App : Application() {
             }
 
             try {
-                FFmpeg.init(this@App)
+                ffmpegReady.await()
                 Aria2c.init(this@App)
             } catch (th: Throwable) {
                 withContext(Dispatchers.Main) { startCrashReportActivity(th) }
@@ -340,10 +350,15 @@ class App : Application() {
         fun isDebugBuild(): Boolean = BuildConfig.DEBUG
 
         private val ytDlpReady = CompletableDeferred<Unit>()
+        private val ffmpegReady = CompletableDeferred<Unit>()
         private val engineReady = CompletableDeferred<Unit>()
 
         suspend fun awaitYtDlpReady() {
             ytDlpReady.await()
+        }
+
+        suspend fun awaitFfmpegReady() {
+            ffmpegReady.await()
         }
 
         suspend fun awaitEngineReady() {

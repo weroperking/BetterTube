@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -187,8 +189,8 @@ fun RecoverDeletedScreen(
                     shape = RoundedCornerShape(50),
                     colors =
                         ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            contentColor = MaterialTheme.colorScheme.error,
                             disabledContainerColor = MaterialTheme.betterTubeColors.disabledContainer,
                             disabledContentColor = MaterialTheme.betterTubeColors.disabledContent,
                         ),
@@ -229,7 +231,12 @@ fun RecoverDeletedScreen(
             },
             text = {
                 Text(
-                    text = stringResource(R.string.recover_confirm_delete_body),
+                    text =
+                        pluralStringResource(
+                            R.plurals.recover_confirm_delete_body_count,
+                            selectedIds.size,
+                            selectedIds.size,
+                        ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -283,7 +290,12 @@ private fun RecoverFilterTabRow(
                     modifier =
                         Modifier.weight(1f)
                             .heightIn(min = 48.dp)
-                            .clickable { onSelectTab(tab) }
+                            .clip(RoundedCornerShape(8.dp))
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { onSelectTab(tab) },
+                            )
                             .testTag("recover_tab_${tab.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,

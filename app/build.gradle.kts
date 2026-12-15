@@ -57,6 +57,8 @@ android {
     }
   }
 
+  val enableSplits = (System.getenv("CI") == "true" || (project.findProperty("ENABLE_SPLITS") as? String)?.toBoolean() == true)
+
   buildTypes {
     release {
       isCrunchPngs = false
@@ -67,6 +69,13 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      if (!enableSplits) {
+        ndk {
+          // Keep debug APK well under emulator upload/install limits while supporting both the
+          // x86_64 streaming emulator and modern arm64-v8a phones (CI splits cover all ABIs).
+          abiFilters += listOf("x86_64", "arm64-v8a")
+        }
+      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -84,7 +93,6 @@ android {
     resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     jniLibs.useLegacyPackaging = true
   }
-  val enableSplits = (System.getenv("CI") == "true" || (project.findProperty("ENABLE_SPLITS") as? String)?.toBoolean() == true)
   splits {
     abi {
       isEnable = enableSplits
@@ -120,7 +128,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   // implementation(platform(libs.firebase.bom))
-  implementation(libs.accompanist.permissions)
+  // implementation(libs.accompanist.permissions)
   implementation(libs.android.material)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.appcompat)

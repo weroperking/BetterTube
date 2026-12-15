@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -57,7 +59,7 @@ fun RadioRow(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(role = Role.RadioButton, onClick = onClick)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -142,10 +144,11 @@ fun ToggleRow(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(
+                .toggleable(
+                    value = checked,
                     enabled = enabled,
                     role = Role.Switch,
-                    onClick = { onCheckedChange(!checked) },
+                    onValueChange = onCheckedChange,
                 )
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .testTag(testTag),

@@ -707,37 +707,63 @@ internal object FastSocialExtractors {
     }
 
     /**
-     * Deeply searches Pinterest `__PWS_DATA__` and raw HTML for `.mp4` streams (regular video pins,
-     * story_pin_data / Idea Pins, carousel pins) BEFORE falling back to `og:image`.
+     * Deeply searches Pinterest `__PWS_DATA__`, Relay GraphQL payloads, and raw HTML for `.mp4`
+     * and `.m3u8` streams (regular video pins, story_pin_data / Idea Pins, carousel pins) BEFORE
+     * falling back to `og:image`.
      */
     internal fun extractPinterestVideoUrlsDeep(pwsRoot: JSONObject?, html: String): List<String> {
-        val found = LinkedHashSet<String>()
+        val mp4Urls = LinkedHashSet<String>()
+        val hlsUrls = LinkedHashSet<String>()
+
+        fun addVideoUrl(raw: String?) {
+            val clean = raw?.let { FastMediaExtractor.unescapeJsonUrl(it) }?.trim().orEmpty()
+            if (!clean.startsWith("http")) return
+            val lower = clean.lowercase(Locale.US)
+            when {
+                lower.contains(".mp4") -> mp4Urls.add(clean)
+                lower.contains(".m3u8") -> hlsUrls.add(clean)
+                lower.contains("pinimg.com/videos/") && !lower.contains("thumbnails") -> {
+                    mp4Urls.add(clean)
+                }
+            }
+        }
 
         fun walkJson(node: Any?) {
             when (node) {
                 is JSONObject -> {
-                    val vList = node.optJSONObject("video_list")
-                    if (vList != null) {
-                        val keys = vList.keys()
-                        var bestW = -1
-                        var bestU: String? = null
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            val v = vList.optJSONObject(k) ?: continue
-                            val u = v.optString("url")
-                            if (u.startsWith("http") && u.contains(".mp4", ignoreCase = true)) {
+                    for (listKey in listOf("video_list", "videoList")) {
+                        val vList = node.optJSONObject(listKey)
+                        if (vList != null) {
+                            val keys = vList.keys()
+                            var bestMp4W = -1
+                            var bestMp4: String? = null
+                            var bestHlsW = -1
+                            var bestHls: String? = null
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = vList.optJSONObject(k) ?: continue
+                                val u = FastMediaExtractor.unescapeJsonUrl(v.optString("url")).trim()
+                                if (!u.startsWith("http")) continue
                                 val w = v.optInt("width", 0)
-                                if (w >= bestW) {
-                                    bestW = w
-                                    bestU = u
+                                val lowerU = u.lowercase(Locale.US)
+                                if (lowerU.contains(".mp4")) {
+                                    if (w >= bestMp4W) {
+                                        bestMp4W = w
+                                        bestMp4 = u
+                                    }
+                                } else if (lowerU.contains(".m3u8") || k.contains("HLS", ignoreCase = true)) {
+                                    if (w >= bestHlsW) {
+                                        bestHlsW = w
+                                        bestHls = u
+                                    }
                                 }
                             }
+                            if (bestMp4 != null) mp4Urls.add(bestMp4)
+                            if (bestHls != null) hlsUrls.add(bestHls)
                         }
-                        if (bestU != null) found.add(bestU)
                     }
-                    val directVideoUrl = node.optString("video_url")
-                    if (directVideoUrl.startsWith("http") && directVideoUrl.contains(".mp4", ignoreCase = true)) {
-                        found.add(directVideoUrl)
+                    for (directKey in listOf("video_url", "videoUrl")) {
+                        addVideoUrl(node.optString(directKey))
                     }
                     val keys = node.keys()
                     while (keys.hasNext()) {
@@ -756,17 +782,47 @@ internal object FastSocialExtractors {
             walkJson(pwsRoot)
         }
 
-        if (found.isEmpty()) {
-            val ogVid =
-                FastMediaExtractor.extractMetaContent(html, "og:video")
-                    ?: FastMediaExtractor.extractMetaContent(html, "og:video:secure_url")
-            if (!ogVid.isNullOrBlank() && ogVid.startsWith("http") && ogVid.contains(".mp4", ignoreCase = true)) {
-                found.add(ogVid)
+        Regex("""window\.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__\([^,]+,\s*(\{.*?\})\);""")
+            .findAll(html)
+            .forEach { match ->
+                runCatching { walkJson(JSONObject(match.groupValues[1])) }
             }
-            Regex("""https://v\d*\.pinimg\.com/videos/[^"'\s\\<>]+\.mp4(?:\?[^"'\s\\<>]*)?""", RegexOption.IGNORE_CASE)
-                .findAll(html)
-                .forEach { m -> found.add(FastMediaExtractor.unescapeJsonUrl(m.value)) }
+
+        val ogVid =
+            FastMediaExtractor.extractMetaContent(html, "og:video")
+                ?: FastMediaExtractor.extractMetaContent(html, "og:video:secure_url")
+                ?: FastMediaExtractor.extractMetaContent(html, "twitter:player:stream")
+        if (!ogVid.isNullOrBlank()) {
+            addVideoUrl(ogVid)
         }
-        return found.toList()
+
+        Regex("""https?://v\d*\.pinimg\.com/videos/[^"'\s\\<>]+\.(?:mp4|m3u8)(?:\?[^"'\s\\<>]*)?""", RegexOption.IGNORE_CASE)
+            .findAll(html)
+            .forEach { m -> addVideoUrl(m.value) }
+
+        return (mp4Urls + hlsUrls).toList()
+    }
+
+    internal fun looksLikePinterestVideoPin(pwsRoot: JSONObject?, html: String): Boolean {
+        if (pwsRoot != null) {
+            val raw = pwsRoot.toString()
+            if (raw.contains("\"video_list\"") ||
+                raw.contains("\"videoList\"") ||
+                raw.contains("\"story_pin_data\"") ||
+                raw.contains("\"storyPinData\"") ||
+                raw.contains("\"videos\"")
+            ) {
+                return true
+            }
+        }
+        return html.contains("v.pinimg.com/videos", ignoreCase = true) ||
+            html.contains("pinimg.com/videos/", ignoreCase = true) ||
+            html.contains("\"is_playable\":true", ignoreCase = true) ||
+            html.contains("\"isPlayable\":true", ignoreCase = true) ||
+            html.contains("\"video_list\"", ignoreCase = true) ||
+            html.contains("\"videoList\"", ignoreCase = true) ||
+            html.contains("\"story_pin_data\"", ignoreCase = true) ||
+            html.contains("\"storyPinData\"", ignoreCase = true) ||
+            html.contains("og:video", ignoreCase = true)
     }
 }

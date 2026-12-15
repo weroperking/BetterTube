@@ -319,13 +319,26 @@ private fun PlatformGuideCard(
                 }
             }
 
-            PlatformLogo(
-                platformId = platform.id,
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier =
-                    Modifier.align(Alignment.BottomEnd)
-                        .offset(x = 10.dp, y = 14.dp)
-                        .size(96.dp),
-            )
+                    Modifier.align(Alignment.CenterEnd)
+                        .padding(end = 18.dp)
+                        .size(72.dp),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlatformLogo(
+                        platformId = platform.id,
+                        contentDescription = platformName,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.bettertube.app.R
 import com.bettertube.app.database.objects.DownloadedVideoInfo
 import com.bettertube.app.download.Task
@@ -93,14 +94,18 @@ import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.DownloadUtil
 import com.bettertube.app.util.FileUtil
+import com.bettertube.app.util.LocalVideoThumbKey
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
+import com.bettertube.app.util.VaultMediaStreaming
+import java.io.File
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun PlayTabScreen(
     modifier: Modifier = Modifier,
     onOpenUrlInBrowser: ((String) -> Unit)? = null,
+    onDiscoverAndDownload: () -> Unit = {},
     viewModel: PlayTabViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -186,6 +191,8 @@ fun PlayTabScreen(
         onToggleItemSelection = { item -> viewModel.toggleItemSelection(item.info.id) },
         onDeleteSelected = viewModel::deleteSelectedToTrash,
         onRestoreFolderClick = { restoreFolderLauncher.launch(initialRestoreTreeUri) },
+        onDiscoverAndDownload = onDiscoverAndDownload,
+        onResetFilters = viewModel::resetFiltersAndSearch,
         onLibraryItemClick = { item ->
             activeViewerItemId = item.info.id
         },
@@ -311,6 +318,8 @@ internal fun PlayTabContent(
     onToggleItemSelection: (PlayLibraryItem) -> Unit,
     onDeleteSelected: () -> Unit,
     onRestoreFolderClick: () -> Unit = {},
+    onDiscoverAndDownload: () -> Unit = {},
+    onResetFilters: () -> Unit = {},
     onLibraryItemClick: (PlayLibraryItem) -> Unit,
     onLibraryItemMoreClick: (PlayLibraryItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -435,6 +444,8 @@ internal fun PlayTabContent(
                                     (isSearchExpanded && searchQuery.isNotBlank()),
                             isRestoring = isRestoring,
                             onRestoreFolderClick = onRestoreFolderClick,
+                            onDiscoverAndDownload = onDiscoverAndDownload,
+                            onResetFilters = onResetFilters,
                         )
                     }
                 }
@@ -492,6 +503,9 @@ private fun DownloadingTaskRow(
                 .testTag("downloading_row_${item.task.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val context = LocalContext.current
+        val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
+
         Box(
             modifier =
                 Modifier.size(56.dp)
@@ -499,19 +513,19 @@ private fun DownloadingTaskRow(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
+            Icon(
+                imageVector = Icons.Outlined.PlayCircle,
+                contentDescription = stringResource(R.string.cd_video_thumbnail),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
             if (!item.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = item.thumbnailUrl,
+                    imageLoader = imageLoader,
                     contentDescription = stringResource(R.string.cd_video_thumbnail),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.PlayCircle,
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -527,10 +541,16 @@ private fun DownloadingTaskRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(8.dp))
+            val progressColor =
+                when (item.status) {
+                    DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
+                    DownloadingTaskStatus.Paused -> MaterialTheme.betterTubeColors.warningOrange
+                    else -> MaterialTheme.betterTubeColors.progressBlue
+                }
             if (item.progress < 0f) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.betterTubeColors.progressBlue,
+                    color = progressColor,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     strokeCap = StrokeCap.Round,
                 )
@@ -538,7 +558,7 @@ private fun DownloadingTaskRow(
                 LinearProgressIndicator(
                     progress = { item.progress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.betterTubeColors.progressBlue,
+                    color = progressColor,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     strokeCap = StrokeCap.Round,
                 )
@@ -557,6 +577,8 @@ private fun DownloadingTaskRow(
                             DownloadingTaskStatus.Running ->
                                 MaterialTheme.betterTubeColors.progressBlue
                             DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
+                            DownloadingTaskStatus.Paused ->
+                                MaterialTheme.betterTubeColors.warningOrange
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     maxLines = 1,
@@ -566,6 +588,17 @@ private fun DownloadingTaskRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                )
+            }
+            if (item.status == DownloadingTaskStatus.Failed && !item.errorMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = item.errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("downloading_error_${item.task.id}"),
                 )
             }
         }
@@ -865,6 +898,40 @@ private fun DownloadedLibraryRow(
             Spacer(modifier = Modifier.width(12.dp))
         }
 
+        val context = LocalContext.current
+        val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
+        val resolvedThumbModel: Any? =
+            remember(item.info.thumbnailUrl, item.info.videoPath, item.category) {
+                val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
+                val localPath = item.info.videoPath.trim()
+                val localFile =
+                    localPath.takeIf { it.isNotBlank() }?.let { p ->
+                        if (p.startsWith("content://")) Uri.parse(p) else File(p)
+                    }
+
+                when (item.category) {
+                    MediaItemCategory.Picture -> {
+                        if (localFile != null && ((localFile is File && localFile.exists()) || localFile is Uri)) {
+                            localFile
+                        } else {
+                            remoteUrl
+                        }
+                    }
+                    MediaItemCategory.Video -> {
+                        val videoKey = localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
+                        val localVideoFile = localPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                        if (localVideoFile != null && localVideoFile.exists() && localVideoFile.length() > 0L) {
+                            videoKey
+                        } else {
+                            remoteUrl ?: videoKey
+                        }
+                    }
+                    MediaItemCategory.Music -> {
+                        remoteUrl ?: localFile
+                    }
+                }
+            }
+
         Box(
             modifier =
                 Modifier.size(60.dp)
@@ -872,25 +939,25 @@ private fun DownloadedLibraryRow(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            val thumbModel = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
-            if (thumbModel != null) {
+            Icon(
+                imageVector =
+                    when (item.category) {
+                        MediaItemCategory.Music -> Icons.Outlined.MusicNote
+                        MediaItemCategory.Picture -> Icons.Outlined.Image
+                        MediaItemCategory.Video -> Icons.Outlined.PlayCircle
+                    },
+                contentDescription = stringResource(R.string.cd_video_thumbnail),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp),
+            )
+
+            if (resolvedThumbModel != null) {
                 AsyncImage(
-                    model = thumbModel,
+                    model = resolvedThumbModel,
+                    imageLoader = imageLoader,
                     contentDescription = stringResource(R.string.cd_video_thumbnail),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector =
-                        when (item.category) {
-                            MediaItemCategory.Music -> Icons.Outlined.MusicNote
-                            MediaItemCategory.Picture -> Icons.Outlined.Image
-                            MediaItemCategory.Video -> Icons.Outlined.PlayCircle
-                        },
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(26.dp),
                 )
             }
         }
@@ -1049,6 +1116,8 @@ private fun LibraryEmptyState(
     isFilteredOrSearching: Boolean,
     isRestoring: Boolean = false,
     onRestoreFolderClick: () -> Unit = {},
+    onDiscoverAndDownload: () -> Unit = {},
+    onResetFilters: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
@@ -1082,8 +1151,31 @@ private fun LibraryEmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (!isFilteredOrSearching) {
-            Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+        if (isFilteredOrSearching) {
+            OutlinedButton(
+                onClick = onResetFilters,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.betterTubeColors.accent
+                    ),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("play_empty_reset_filter_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.play_reset_filters_cta),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+        } else {
+            PrimaryButton(
+                text = stringResource(R.string.play_empty_discover_cta),
+                onClick = onDiscoverAndDownload,
+                leadingIcon = Icons.Outlined.Search,
+                modifier = Modifier.width(240.dp),
+                testTag = "play_empty_discover_button",
+            )
             OutlinedButton(
                 onClick = onRestoreFolderClick,
                 enabled = !isRestoring,

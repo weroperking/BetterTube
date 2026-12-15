@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -174,6 +175,12 @@ fun QualityPickerSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
+                        text = stringResource(R.string.quality_fetching_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
                         text = state.url,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -247,6 +254,9 @@ fun QualityPickerSheet(
                             onSelectOption = onSelectOption,
                             onMoreFormatsClick = onOpenMoreFormats,
                             onDownloadClick = startDownloadWithPermissionCheck,
+                            showSubtitlesRow = !subtitleCatalog.isEmpty,
+                            selectedSubtitlesCount = selectedSubtitleCodes.size,
+                            onOpenSubtitles = onOpenSubtitles,
                         )
 
                     QualitySheetStep.MoreFormats ->
@@ -448,7 +458,11 @@ private fun ImageGallerySheetContent(
                 modifier =
                     Modifier.fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clickable(role = Role.Switch, onClick = onToggleConvertToGif)
+                        .toggleable(
+                            value = state.convertMotionToGif,
+                            role = Role.Switch,
+                            onValueChange = { onToggleConvertToGif() },
+                        )
                         .padding(horizontal = 20.dp, vertical = 8.dp)
                         .testTag("gallery_convert_gif_row"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +504,11 @@ private fun ImageGallerySheetContent(
                 modifier =
                     Modifier.fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .clickable(role = Role.Switch, onClick = onToggleIncludeAudio)
+                        .toggleable(
+                            value = state.includeAudio,
+                            role = Role.Switch,
+                            onValueChange = { onToggleIncludeAudio() },
+                        )
                         .padding(horizontal = 20.dp, vertical = 6.dp)
                         .testTag("gallery_include_audio_row"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -575,7 +593,11 @@ private fun GalleryThumbnailCard(
                 .clip(shape)
                 .border(borderStroke, shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(role = Role.Checkbox, onClick = onClick)
+                .toggleable(
+                    value = selected,
+                    role = Role.Checkbox,
+                    onValueChange = { onClick() },
+                )
                 .testTag("gallery_card_$index")
     ) {
         AsyncImage(
@@ -814,6 +836,27 @@ private fun QuickQualitySheetContent(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+        val selectedOptionRes =
+            when (selectedOption) {
+                is DownloadFormatOption.Audio ->
+                    selectedOption.quickTitleRes ?: selectedOption.titleRes
+                is DownloadFormatOption.Video -> selectedOption.titleRes
+            }
+        Text(
+            text =
+                stringResource(
+                    R.string.quality_selected_summary,
+                    stringResource(selectedOptionRes),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+                    .testTag("quality_selected_summary"),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         PrimaryButton(
             text = stringResource(R.string.download),
             onClick = onDownloadClick,

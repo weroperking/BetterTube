@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
@@ -737,7 +737,10 @@ private fun BetterTubeShellContent(
                                 PlayTabScreen(
                                     onOpenUrlInBrowser = { rawUrl ->
                                         activeBrowserUrl = rawUrl
-                                    }
+                                    },
+                                    onDiscoverAndDownload = {
+                                        selectedTab = BottomTab.Download
+                                    },
                                 )
                             BottomTab.Settings ->
                                 SettingsTabRoot(
@@ -840,10 +843,10 @@ private fun BetterTubeBottomBar(
                         modifier =
                             Modifier.weight(1f)
                                 .heightIn(min = 56.dp)
-                                .clickable(
+                                .clip(RoundedCornerShape(12.dp))
+                                .selectable(
+                                    selected = selected,
                                     role = Role.Tab,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
                                     onClick = { onSelectTab(tab) },
                                 )
                                 .padding(vertical = 8.dp)
@@ -1220,7 +1223,11 @@ private fun DownloadTopTabRow(
                 modifier =
                     Modifier.heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(role = Role.Tab, onClick = { onTabSelected(index) })
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onTabSelected(index) },
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag(tab.testTag),
                 horizontalAlignment = Alignment.CenterHorizontally,

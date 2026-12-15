@@ -30,15 +30,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class VaultShareAndMediaViewerTests {
 
     @get:Rule val composeTestRule = createComposeRule()
 
     @Test
-    fun versionBaseline_is1_2_3() {
-        assertEquals("1.2.3", BuildConfig.VERSION_NAME)
-        assertEquals(10203, BuildConfig.VERSION_CODE)
+    fun versionBaseline_is1_2_5() {
+        assertEquals("1.2.5", BuildConfig.VERSION_NAME)
+        assertEquals(10205, BuildConfig.VERSION_CODE)
     }
 
     @Test

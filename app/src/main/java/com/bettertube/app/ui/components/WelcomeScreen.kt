@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bettertube.app.R
+import com.bettertube.app.data.PlatformCatalog
 import com.bettertube.app.data.PlatformId
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -224,31 +227,49 @@ fun WelcomeScreen(
                             ),
                         modifier = Modifier.fillMaxWidth().testTag("welcome_platforms_strip"),
                     ) {
-                        Row(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            showcasePlatforms.forEach { platform ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize().padding(7.dp),
-                                        contentAlignment = Alignment.Center,
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                showcasePlatforms.forEach { platform ->
+                                    val platformLabel =
+                                        PlatformCatalog.platforms
+                                            .firstOrNull { it.id == platform }
+                                            ?.let { stringResource(it.nameRes) }
+                                            ?: platform.name
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier =
+                                            Modifier.size(36.dp).semantics {
+                                                contentDescription = platformLabel
+                                            },
                                     ) {
-                                        PlatformLogo(
-                                            platformId = platform,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                        Box(
+                                            modifier = Modifier.fillMaxSize().padding(7.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            PlatformLogo(
+                                                platformId = platform,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     }
                                 }
                             }
+                            Text(
+                                text = stringResource(R.string.welcome_platforms_summary),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("welcome_platforms_summary"),
+                            )
                         }
                     }
 

@@ -93,6 +93,9 @@ fun FeedErrorState(
     onRetry: () -> Unit,
     retryTestTag: String,
     modifier: Modifier = Modifier,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+    secondaryTestTag: String? = null,
 ) {
     Box(
         modifier = modifier.fillMaxSize().padding(horizontal = 28.dp),
@@ -131,6 +134,28 @@ fun FeedErrorState(
                 modifier = Modifier.widthIn(max = 220.dp),
                 testTag = retryTestTag,
             )
+            if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
+                OutlinedButton(
+                    onClick = onSecondaryAction,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier =
+                        Modifier.widthIn(max = 220.dp)
+                            .heightIn(min = 48.dp)
+                            .then(
+                                if (!secondaryTestTag.isNullOrBlank()) Modifier.testTag(secondaryTestTag)
+                                else Modifier
+                            ),
+                ) {
+                    Text(
+                        text = secondaryActionLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

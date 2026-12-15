@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -293,7 +294,12 @@ private fun SelectAllRow(
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick)
+                .toggleable(
+                    value = allSelected,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { onClick() },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("playlist_select_all_row"),
         verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +334,11 @@ private fun PlaylistEntryRow(
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 96.dp)
-                .clickable(role = Role.Checkbox, onClick = onClick)
+                .toggleable(
+                    value = selected,
+                    role = Role.Checkbox,
+                    onValueChange = { onClick() },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("playlist_item_${item.playlistIndex}"),
         verticalAlignment = Alignment.CenterVertically,

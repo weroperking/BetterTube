@@ -1,6 +1,8 @@
 package com.bettertube.app.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,11 +38,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -270,761 +274,66 @@ fun EditorialPlatformBackdrop(modifier: Modifier = Modifier) {
     }
 }
 
+@DrawableRes
+fun platformIconRes(platformId: PlatformId): Int =
+    when (platformId) {
+        PlatformId.YouTube -> R.drawable.ic_platform_youtube
+        PlatformId.Instagram -> R.drawable.ic_platform_instagram
+        PlatformId.TikTok -> R.drawable.ic_platform_tiktok
+        PlatformId.Facebook -> R.drawable.ic_platform_facebook
+        PlatformId.Pinterest -> R.drawable.ic_platform_pinterest
+        PlatformId.TwitterX -> R.drawable.ic_platform_twitterx
+        PlatformId.Kwai -> R.drawable.ic_platform_kwai
+        PlatformId.Threads -> R.drawable.ic_platform_threads
+        PlatformId.SnapChat -> R.drawable.ic_platform_snapchat
+        PlatformId.DailyMotion -> R.drawable.ic_platform_dailymotion
+        PlatformId.SoundCloud -> R.drawable.ic_platform_soundcloud
+        PlatformId.BlueSky -> R.drawable.ic_platform_bluesky
+        PlatformId.OkRu -> R.drawable.ic_platform_okru
+        PlatformId.Reddit -> R.drawable.ic_platform_reddit
+        PlatformId.Vimeo -> R.drawable.ic_platform_vimeo
+        PlatformId.Twitch -> R.drawable.ic_platform_twitch
+        PlatformId.Castr -> R.drawable.ic_platform_castr
+        PlatformId.Kick -> R.drawable.ic_platform_kick
+        PlatformId.Rumble -> R.drawable.ic_platform_rumble
+        PlatformId.Bilibili -> R.drawable.ic_platform_bilibili
+        PlatformId.VK -> R.drawable.ic_platform_vk
+        PlatformId.VKVideo -> R.drawable.ic_platform_vkvideo
+        PlatformId.Streamable -> R.drawable.ic_platform_streamable
+        PlatformId.Bandcamp -> R.drawable.ic_platform_bandcamp
+        PlatformId.Mixcloud -> R.drawable.ic_platform_mixcloud
+        PlatformId.Telegram -> R.drawable.ic_platform_telegram
+        PlatformId.Tumblr -> R.drawable.ic_platform_tumblr
+        PlatformId.Periscope -> R.drawable.ic_platform_periscope
+    }
+
 @Composable
 fun PlatformLogo(
     platformId: PlatformId,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = w * 0.09f
-        when (platformId) {
-            PlatformId.YouTube -> {
-                rotate(-10f) {
-                    drawRoundRect(
-                        color = BetterTubeColors.BrandYouTube,
-                        topLeft = Offset(w * 0.08f, h * 0.20f),
-                        size = Size(w * 0.84f, h * 0.60f),
-                        cornerRadius = CornerRadius(w * 0.18f, h * 0.18f),
-                        style = Stroke(width = stroke),
-                    )
-                    val play =
-                        Path().apply {
-                            moveTo(w * 0.42f, h * 0.36f)
-                            lineTo(w * 0.65f, h * 0.50f)
-                            lineTo(w * 0.42f, h * 0.64f)
-                            close()
-                        }
-                    drawPath(play, color = BetterTubeColors.BrandYouTube)
-                }
-            }
-
-            PlatformId.Instagram -> {
-                val brush =
-                    Brush.linearGradient(
-                        listOf(
-                            BetterTubeColors.BrandInstagramStart,
-                            BetterTubeColors.BrandInstagramMid,
-                            BetterTubeColors.BrandInstagramEnd,
-                        )
-                    )
-                rotate(-12f) {
-                    drawRoundRect(
-                        brush = brush,
-                        topLeft = Offset(w * 0.12f, h * 0.12f),
-                        size = Size(w * 0.76f, h * 0.76f),
-                        cornerRadius = CornerRadius(w * 0.22f, h * 0.22f),
-                        style = Stroke(width = stroke),
-                    )
-                    drawCircle(
-                        brush = brush,
-                        radius = w * 0.18f,
-                        center = Offset(w * 0.50f, h * 0.50f),
-                        style = Stroke(width = stroke * 0.9f),
-                    )
-                    drawCircle(
-                        brush = brush,
-                        radius = w * 0.045f,
-                        center = Offset(w * 0.70f, h * 0.30f),
-                    )
-                }
-            }
-
-            PlatformId.TikTok -> {
-                val noteCyan =
-                    Path().apply {
-                        moveTo(w * 0.56f, h * 0.18f)
-                        lineTo(w * 0.56f, h * 0.66f)
-                        moveTo(w * 0.56f, h * 0.22f)
-                        quadraticTo(w * 0.64f, h * 0.36f, w * 0.78f, h * 0.38f)
-                    }
-                drawPath(
-                    noteCyan,
-                    color = BetterTubeColors.BrandTikTokCyan,
-                    style = Stroke(width = stroke * 1.1f, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandTikTokCyan,
-                    startAngle = 35f,
-                    sweepAngle = 295f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.24f, h * 0.50f),
-                    size = Size(w * 0.32f, h * 0.32f),
-                    style = Stroke(width = stroke * 1.1f, cap = StrokeCap.Round),
-                )
-                val notePink =
-                    Path().apply {
-                        moveTo(w * 0.60f, h * 0.21f)
-                        lineTo(w * 0.60f, h * 0.69f)
-                        moveTo(w * 0.60f, h * 0.25f)
-                        quadraticTo(w * 0.68f, h * 0.39f, w * 0.81f, h * 0.41f)
-                    }
-                drawPath(
-                    notePink,
-                    color = BetterTubeColors.BrandTikTokPink,
-                    style = Stroke(width = stroke * 1.1f, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandTikTokPink,
-                    startAngle = 35f,
-                    sweepAngle = 295f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.28f, h * 0.53f),
-                    size = Size(w * 0.32f, h * 0.32f),
-                    style = Stroke(width = stroke * 1.1f, cap = StrokeCap.Round),
-                )
-            }
-
-            PlatformId.Facebook -> {
-                rotate(-10f) {
-                    drawRoundRect(
-                        color = BetterTubeColors.BrandFacebook,
-                        topLeft = Offset(w * 0.14f, h * 0.14f),
-                        size = Size(w * 0.72f, h * 0.72f),
-                        cornerRadius = CornerRadius(w * 0.18f, h * 0.18f),
-                        style = Stroke(width = stroke),
-                    )
-                    val fPath =
-                        Path().apply {
-                            moveTo(w * 0.56f, h * 0.84f)
-                            lineTo(w * 0.56f, h * 0.44f)
-                            quadraticTo(w * 0.56f, h * 0.30f, w * 0.70f, h * 0.30f)
-                            moveTo(w * 0.42f, h * 0.54f)
-                            lineTo(w * 0.68f, h * 0.54f)
-                        }
-                    drawPath(
-                        fPath,
-                        color = BetterTubeColors.BrandFacebook,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
-                    )
-                }
-            }
-
-            PlatformId.Pinterest -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandPinterest,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val pPath =
-                    Path().apply {
-                        moveTo(w * 0.46f, h * 0.84f)
-                        lineTo(w * 0.52f, h * 0.38f)
-                        moveTo(w * 0.40f, h * 0.56f)
-                        cubicTo(w * 0.32f, h * 0.36f, w * 0.68f, h * 0.28f, w * 0.68f, h * 0.48f)
-                        cubicTo(w * 0.68f, h * 0.64f, w * 0.50f, h * 0.64f, w * 0.48f, h * 0.58f)
-                    }
-                drawPath(
-                    pPath,
-                    color = BetterTubeColors.BrandPinterest,
-                    style = Stroke(width = stroke * 0.9f, cap = StrokeCap.Round),
-                )
-            }
-
-            PlatformId.TwitterX -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandTwitterX,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke * 0.8f),
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandTwitterX,
-                    start = Offset(w * 0.33f, h * 0.33f),
-                    end = Offset(w * 0.67f, h * 0.67f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandTwitterX,
-                    start = Offset(w * 0.67f, h * 0.33f),
-                    end = Offset(w * 0.33f, h * 0.67f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            PlatformId.Kwai -> {
-                rotate(-8f) {
-                    drawCircle(
-                        color = BetterTubeColors.BrandKwai,
-                        radius = w * 0.13f,
-                        center = Offset(w * 0.35f, h * 0.32f),
-                        style = Stroke(width = stroke * 0.85f),
-                    )
-                    drawCircle(
-                        color = BetterTubeColors.BrandKwai,
-                        radius = w * 0.15f,
-                        center = Offset(w * 0.62f, h * 0.28f),
-                        style = Stroke(width = stroke * 0.85f),
-                    )
-                    drawRoundRect(
-                        color = BetterTubeColors.BrandKwai,
-                        topLeft = Offset(w * 0.22f, h * 0.48f),
-                        size = Size(w * 0.46f, h * 0.34f),
-                        cornerRadius = CornerRadius(w * 0.10f, h * 0.10f),
-                        style = Stroke(width = stroke * 0.85f),
-                    )
-                    val lens =
-                        Path().apply {
-                            moveTo(w * 0.70f, h * 0.56f)
-                            lineTo(w * 0.84f, h * 0.48f)
-                            lineTo(w * 0.84f, h * 0.80f)
-                            lineTo(w * 0.70f, h * 0.72f)
-                            close()
-                        }
-                    drawPath(
-                        lens,
-                        color = BetterTubeColors.BrandKwai,
-                        style = Stroke(width = stroke * 0.85f, join = StrokeJoin.Round),
-                    )
-                }
-            }
-
-            PlatformId.Threads -> {
-                drawArc(
-                    color = BetterTubeColors.BrandThreads,
-                    startAngle = 35f,
-                    sweepAngle = 290f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.14f, h * 0.14f),
-                    size = Size(w * 0.72f, h * 0.72f),
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandThreads,
-                    startAngle = 0f,
-                    sweepAngle = 270f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.32f, h * 0.34f),
-                    size = Size(w * 0.36f, h * 0.34f),
-                    style = Stroke(width = stroke * 0.9f, cap = StrokeCap.Round),
-                )
-            }
-
-            PlatformId.SnapChat -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandSnapchat,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val ghost =
-                    Path().apply {
-                        moveTo(w * 0.33f, h * 0.68f)
-                        lineTo(w * 0.38f, h * 0.42f)
-                        quadraticTo(w * 0.50f, h * 0.24f, w * 0.62f, h * 0.42f)
-                        lineTo(w * 0.67f, h * 0.68f)
-                        quadraticTo(w * 0.50f, h * 0.76f, w * 0.33f, h * 0.68f)
-                    }
-                drawPath(
-                    ghost,
-                    color = BetterTubeColors.BrandSnapchat,
-                    style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.DailyMotion -> {
-                val brush =
-                    Brush.linearGradient(
-                        listOf(
-                            BetterTubeColors.BrandDailyMotionStart,
-                            BetterTubeColors.BrandDailyMotionEnd,
-                        )
-                    )
-                drawCircle(
-                    brush = brush,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val dPath =
-                    Path().apply {
-                        moveTo(w * 0.58f, h * 0.28f)
-                        lineTo(w * 0.58f, h * 0.70f)
-                        moveTo(w * 0.58f, h * 0.50f)
-                        cubicTo(w * 0.32f, h * 0.42f, w * 0.32f, h * 0.74f, w * 0.58f, h * 0.66f)
-                    }
-                drawPath(
-                    dPath,
-                    brush = brush,
-                    style = Stroke(width = stroke * 1.05f, cap = StrokeCap.Round),
-                )
-            }
-
-            PlatformId.SoundCloud -> {
-                rotate(-10f) {
-                    drawRoundRect(
-                        color = BetterTubeColors.BrandSoundCloud,
-                        topLeft = Offset(w * 0.14f, h * 0.16f),
-                        size = Size(w * 0.72f, h * 0.68f),
-                        cornerRadius = CornerRadius(w * 0.20f, h * 0.20f),
-                        style = Stroke(width = stroke * 0.9f),
-                    )
-                    val heights = listOf(0.18f, 0.28f, 0.34f, 0.24f)
-                    heights.forEachIndexed { idx, barHeight ->
-                        val x = w * (0.28f + idx * 0.10f)
-                        drawLine(
-                            color = BetterTubeColors.BrandSoundCloud,
-                            start = Offset(x, h * 0.64f),
-                            end = Offset(x, h * (0.64f - barHeight)),
-                            strokeWidth = stroke * 0.65f,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    drawArc(
-                        color = BetterTubeColors.BrandSoundCloud,
-                        startAngle = 210f,
-                        sweepAngle = 220f,
-                        useCenter = false,
-                        topLeft = Offset(w * 0.56f, h * 0.44f),
-                        size = Size(w * 0.20f, h * 0.20f),
-                        style = Stroke(width = stroke * 0.7f, cap = StrokeCap.Round),
-                    )
-                }
-            }
-
-            PlatformId.BlueSky -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandBlueSky,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val wings =
-                    Path().apply {
-                        moveTo(w * 0.50f, h * 0.48f)
-                        cubicTo(w * 0.32f, h * 0.28f, w * 0.26f, h * 0.48f, w * 0.44f, h * 0.54f)
-                        cubicTo(w * 0.30f, h * 0.60f, w * 0.38f, h * 0.74f, w * 0.50f, h * 0.56f)
-                        cubicTo(w * 0.62f, h * 0.74f, w * 0.70f, h * 0.60f, w * 0.56f, h * 0.54f)
-                        cubicTo(w * 0.74f, h * 0.48f, w * 0.68f, h * 0.28f, w * 0.50f, h * 0.48f)
-                    }
-                drawPath(
-                    wings,
-                    color = BetterTubeColors.BrandBlueSky,
-                    style = Stroke(width = stroke * 0.75f, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.OkRu -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandOkRu,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                drawCircle(
-                    color = BetterTubeColors.BrandOkRu,
-                    radius = w * 0.11f,
-                    center = Offset(w * 0.50f, h * 0.36f),
-                    style = Stroke(width = stroke * 0.85f),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandOkRu,
-                    startAngle = 25f,
-                    sweepAngle = 130f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.32f, h * 0.40f),
-                    size = Size(w * 0.36f, h * 0.24f),
-                    style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round),
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandOkRu,
-                    start = Offset(w * 0.50f, h * 0.64f),
-                    end = Offset(w * 0.38f, h * 0.76f),
-                    strokeWidth = stroke * 0.85f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandOkRu,
-                    start = Offset(w * 0.50f, h * 0.64f),
-                    end = Offset(w * 0.62f, h * 0.76f),
-                    strokeWidth = stroke * 0.85f,
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            PlatformId.Reddit -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandReddit,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.54f),
-                    style = Stroke(width = stroke),
-                )
-                drawCircle(
-                    color = BetterTubeColors.BrandReddit,
-                    radius = w * 0.055f,
-                    center = Offset(w * 0.38f, h * 0.52f),
-                )
-                drawCircle(
-                    color = BetterTubeColors.BrandReddit,
-                    radius = w * 0.055f,
-                    center = Offset(w * 0.62f, h * 0.52f),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandReddit,
-                    startAngle = 20f,
-                    sweepAngle = 140f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.36f, h * 0.52f),
-                    size = Size(w * 0.28f, h * 0.18f),
-                    style = Stroke(width = stroke * 0.75f, cap = StrokeCap.Round),
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandReddit,
-                    start = Offset(w * 0.50f, h * 0.28f),
-                    end = Offset(w * 0.64f, h * 0.16f),
-                    strokeWidth = stroke * 0.75f,
-                    cap = StrokeCap.Round,
-                )
-                drawCircle(
-                    color = BetterTubeColors.BrandReddit,
-                    radius = w * 0.055f,
-                    center = Offset(w * 0.67f, h * 0.16f),
-                )
-            }
-
-            PlatformId.Vimeo -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandVimeo,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val vPath =
-                    Path().apply {
-                        moveTo(w * 0.32f, h * 0.38f)
-                        lineTo(w * 0.48f, h * 0.68f)
-                        lineTo(w * 0.68f, h * 0.34f)
-                    }
-                drawPath(
-                    vPath,
-                    color = BetterTubeColors.BrandVimeo,
-                    style = Stroke(width = stroke * 1.05f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.Twitch -> {
-                val box =
-                    Path().apply {
-                        moveTo(w * 0.22f, h * 0.18f)
-                        lineTo(w * 0.80f, h * 0.18f)
-                        lineTo(w * 0.80f, h * 0.58f)
-                        lineTo(w * 0.60f, h * 0.74f)
-                        lineTo(w * 0.44f, h * 0.74f)
-                        lineTo(w * 0.32f, h * 0.84f)
-                        lineTo(w * 0.32f, h * 0.74f)
-                        lineTo(w * 0.22f, h * 0.74f)
-                        close()
-                    }
-                drawPath(
-                    box,
-                    color = BetterTubeColors.BrandTwitch,
-                    style = Stroke(width = stroke, join = StrokeJoin.Round),
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandTwitch,
-                    start = Offset(w * 0.46f, h * 0.34f),
-                    end = Offset(w * 0.46f, h * 0.50f),
-                    strokeWidth = stroke * 0.9f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandTwitch,
-                    start = Offset(w * 0.62f, h * 0.34f),
-                    end = Offset(w * 0.62f, h * 0.50f),
-                    strokeWidth = stroke * 0.9f,
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            PlatformId.Castr -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandCastr,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandCastr,
-                    startAngle = 315f,
-                    sweepAngle = 90f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.24f, h * 0.24f),
-                    size = Size(w * 0.52f, h * 0.52f),
-                    style = Stroke(width = stroke * 0.75f, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = BetterTubeColors.BrandCastr,
-                    startAngle = 135f,
-                    sweepAngle = 90f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.24f, h * 0.24f),
-                    size = Size(w * 0.52f, h * 0.52f),
-                    style = Stroke(width = stroke * 0.75f, cap = StrokeCap.Round),
-                )
-                drawCircle(
-                    color = BetterTubeColors.BrandCastr,
-                    radius = w * 0.11f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                )
-            }
-
-            PlatformId.Kick -> {
-                rotate(-8f) {
-                    drawRoundRect(
-                        color = BetterTubeColors.BrandKick,
-                        topLeft = Offset(w * 0.14f, h * 0.14f),
-                        size = Size(w * 0.72f, h * 0.72f),
-                        cornerRadius = CornerRadius(w * 0.16f, h * 0.16f),
-                        style = Stroke(width = stroke),
-                    )
-                    val kPath =
-                        Path().apply {
-                            moveTo(w * 0.34f, h * 0.28f)
-                            lineTo(w * 0.34f, h * 0.72f)
-                            moveTo(w * 0.66f, h * 0.28f)
-                            lineTo(w * 0.40f, h * 0.50f)
-                            lineTo(w * 0.66f, h * 0.72f)
-                        }
-                    drawPath(
-                        kPath,
-                        color = BetterTubeColors.BrandKick,
-                        style = Stroke(width = stroke * 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
-            }
-
-            PlatformId.Rumble -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandRumble,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val play =
-                    Path().apply {
-                        moveTo(w * 0.40f, h * 0.33f)
-                        lineTo(w * 0.68f, h * 0.50f)
-                        lineTo(w * 0.40f, h * 0.67f)
-                        close()
-                    }
-                drawPath(
-                    play,
-                    color = BetterTubeColors.BrandRumble,
-                    style = Stroke(width = stroke * 0.9f, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.Bilibili -> {
-                // Classic TV frame with dual antennas
-                drawLine(
-                    color = BetterTubeColors.BrandBilibili,
-                    start = Offset(w * 0.36f, h * 0.26f),
-                    end = Offset(w * 0.26f, h * 0.14f),
-                    strokeWidth = stroke * 0.85f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandBilibili,
-                    start = Offset(w * 0.64f, h * 0.26f),
-                    end = Offset(w * 0.74f, h * 0.14f),
-                    strokeWidth = stroke * 0.85f,
-                    cap = StrokeCap.Round,
-                )
-                drawRoundRect(
-                    color = BetterTubeColors.BrandBilibili,
-                    topLeft = Offset(w * 0.12f, h * 0.26f),
-                    size = Size(w * 0.76f, h * 0.56f),
-                    cornerRadius = CornerRadius(w * 0.16f, h * 0.16f),
-                    style = Stroke(width = stroke),
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandBilibili,
-                    start = Offset(w * 0.32f, h * 0.48f),
-                    end = Offset(w * 0.42f, h * 0.54f),
-                    strokeWidth = stroke * 0.85f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = BetterTubeColors.BrandBilibili,
-                    start = Offset(w * 0.68f, h * 0.48f),
-                    end = Offset(w * 0.58f, h * 0.54f),
-                    strokeWidth = stroke * 0.85f,
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            PlatformId.VK -> {
-                drawRoundRect(
-                    color = BetterTubeColors.BrandVk,
-                    topLeft = Offset(w * 0.14f, h * 0.14f),
-                    size = Size(w * 0.72f, h * 0.72f),
-                    cornerRadius = CornerRadius(w * 0.22f, h * 0.22f),
-                    style = Stroke(width = stroke),
-                )
-                val vkPath =
-                    Path().apply {
-                        moveTo(w * 0.28f, h * 0.36f)
-                        quadraticTo(w * 0.38f, h * 0.66f, w * 0.52f, h * 0.64f)
-                        lineTo(w * 0.52f, h * 0.36f)
-                        moveTo(w * 0.72f, h * 0.36f)
-                        lineTo(w * 0.54f, h * 0.52f)
-                        lineTo(w * 0.74f, h * 0.66f)
-                    }
-                drawPath(
-                    vkPath,
-                    color = BetterTubeColors.BrandVk,
-                    style = Stroke(width = stroke * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.VKVideo -> {
-                drawRoundRect(
-                    color = BetterTubeColors.BrandVkVideo,
-                    topLeft = Offset(w * 0.14f, h * 0.18f),
-                    size = Size(w * 0.72f, h * 0.64f),
-                    cornerRadius = CornerRadius(w * 0.20f, h * 0.20f),
-                    style = Stroke(width = stroke),
-                )
-                val play =
-                    Path().apply {
-                        moveTo(w * 0.42f, h * 0.36f)
-                        lineTo(w * 0.65f, h * 0.50f)
-                        lineTo(w * 0.42f, h * 0.64f)
-                        close()
-                    }
-                drawPath(play, color = BetterTubeColors.BrandVkVideo)
-            }
-
-            PlatformId.Streamable -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandStreamable,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke),
-                )
-                val wave =
-                    Path().apply {
-                        moveTo(w * 0.30f, h * 0.50f)
-                        cubicTo(w * 0.40f, h * 0.30f, w * 0.60f, h * 0.70f, w * 0.70f, h * 0.50f)
-                    }
-                drawPath(
-                    wave,
-                    color = BetterTubeColors.BrandStreamable,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
-
-            PlatformId.Bandcamp -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandBandcamp,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke * 0.85f),
-                )
-                val parallelogram =
-                    Path().apply {
-                        moveTo(w * 0.26f, h * 0.64f)
-                        lineTo(w * 0.40f, h * 0.36f)
-                        lineTo(w * 0.74f, h * 0.36f)
-                        lineTo(w * 0.60f, h * 0.64f)
-                        close()
-                    }
-                drawPath(parallelogram, color = BetterTubeColors.BrandBandcamp)
-            }
-
-            PlatformId.Mixcloud -> {
-                drawRoundRect(
-                    color = BetterTubeColors.BrandMixcloud,
-                    topLeft = Offset(w * 0.12f, h * 0.24f),
-                    size = Size(w * 0.76f, h * 0.52f),
-                    cornerRadius = CornerRadius(w * 0.20f, h * 0.20f),
-                    style = Stroke(width = stroke),
-                )
-                val wave =
-                    Path().apply {
-                        moveTo(w * 0.28f, h * 0.58f)
-                        lineTo(w * 0.38f, h * 0.40f)
-                        lineTo(w * 0.50f, h * 0.56f)
-                        lineTo(w * 0.62f, h * 0.40f)
-                        lineTo(w * 0.72f, h * 0.58f)
-                    }
-                drawPath(
-                    wave,
-                    color = BetterTubeColors.BrandMixcloud,
-                    style = Stroke(width = stroke * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.Telegram -> {
-                drawCircle(
-                    color = BetterTubeColors.BrandTelegram,
-                    radius = w * 0.38f,
-                    center = Offset(w * 0.50f, h * 0.50f),
-                    style = Stroke(width = stroke * 0.9f),
-                )
-                val plane =
-                    Path().apply {
-                        moveTo(w * 0.28f, h * 0.50f)
-                        lineTo(w * 0.70f, h * 0.34f)
-                        lineTo(w * 0.58f, h * 0.68f)
-                        lineTo(w * 0.46f, h * 0.56f)
-                        close()
-                    }
-                drawPath(
-                    plane,
-                    color = BetterTubeColors.BrandTelegram,
-                    style = Stroke(width = stroke * 0.85f, join = StrokeJoin.Round),
-                )
-            }
-
-            PlatformId.Tumblr -> {
-                drawRoundRect(
-                    color = BetterTubeColors.BrandTumblr,
-                    topLeft = Offset(w * 0.16f, h * 0.14f),
-                    size = Size(w * 0.68f, h * 0.72f),
-                    cornerRadius = CornerRadius(w * 0.20f, h * 0.20f),
-                    style = Stroke(width = stroke),
-                )
-                val tPath =
-                    Path().apply {
-                        moveTo(w * 0.46f, h * 0.28f)
-                        lineTo(w * 0.46f, h * 0.64f)
-                        quadraticTo(w * 0.46f, h * 0.72f, w * 0.60f, h * 0.70f)
-                        moveTo(w * 0.36f, h * 0.42f)
-                        lineTo(w * 0.58f, h * 0.42f)
-                    }
-                drawPath(
-                    tPath,
-                    color = BetterTubeColors.BrandTumblr,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
-
-            PlatformId.Periscope -> {
-                val pin =
-                    Path().apply {
-                        moveTo(w * 0.50f, h * 0.16f)
-                        cubicTo(w * 0.74f, h * 0.16f, w * 0.78f, h * 0.52f, w * 0.50f, h * 0.84f)
-                        cubicTo(w * 0.22f, h * 0.52f, w * 0.26f, h * 0.16f, w * 0.50f, h * 0.16f)
-                        close()
-                    }
-                drawPath(
-                    pin,
-                    color = BetterTubeColors.BrandPeriscope,
-                    style = Stroke(width = stroke, join = StrokeJoin.Round),
-                )
-                drawCircle(
-                    color = BetterTubeColors.BrandPeriscope,
-                    radius = w * 0.11f,
-                    center = Offset(w * 0.50f, h * 0.42f),
-                )
-            }
-        }
-    }
+    val isMonochrome =
+        platformId == PlatformId.TwitterX || platformId == PlatformId.Threads
+    val colorFilter =
+        if (isMonochrome) ColorFilter.tint(MaterialTheme.colorScheme.onSurface) else null
+    val isRasterRounded =
+        platformId == PlatformId.Castr ||
+            platformId == PlatformId.Kwai ||
+            platformId == PlatformId.VKVideo ||
+            platformId == PlatformId.Streamable
+    Image(
+        painter = painterResource(id = platformIconRes(platformId)),
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Fit,
+        colorFilter = colorFilter,
+        modifier =
+            if (isRasterRounded) {
+                modifier.clip(RoundedCornerShape(16.dp))
+            } else {
+                modifier
+            },
+    )
 }
 
 @Composable

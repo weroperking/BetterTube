@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -455,9 +456,11 @@ fun VaultRouteScreen(
         ForgotPinEmailDialog(
             onDismiss = { showForgotPinDialog = false },
             onVerify = { candidate ->
-                if (viewModel.verifyRecoveryEmailAndStartReset(candidate)) {
+                val verified = viewModel.verifyRecoveryEmailAndStartReset(candidate)
+                if (verified) {
                     showForgotPinDialog = false
                 }
+                verified
             },
         )
     }
@@ -1022,8 +1025,9 @@ private fun VaultHomeScreen(
                             shape = RoundedCornerShape(50),
                             colors =
                                 ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    containerColor =
+                                        MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                    contentColor = MaterialTheme.colorScheme.error,
                                     disabledContainerColor =
                                         MaterialTheme.betterTubeColors.disabledContainer,
                                     disabledContentColor =
@@ -1041,7 +1045,12 @@ private fun VaultHomeScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = stringResource(R.string.recover_action_delete),
+                                text =
+                                    if (selectedIds.isNotEmpty()) {
+                                        stringResource(R.string.play_delete_selected, selectedIds.size)
+                                    } else {
+                                        stringResource(R.string.recover_action_delete)
+                                    },
                                 style =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold
@@ -1117,7 +1126,12 @@ private fun VaultCategoryTabRow(
                     modifier =
                         Modifier.weight(1f)
                             .heightIn(min = 48.dp)
-                            .clickable { onSelectCategory(category) }
+                            .clip(RoundedCornerShape(8.dp))
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { onSelectCategory(category) },
+                            )
                             .testTag("vault_tab_${category.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -1644,9 +1658,10 @@ private fun SecurityEmailDialog(
 @Composable
 private fun ForgotPinEmailDialog(
     onDismiss: () -> Unit,
-    onVerify: (String) -> Unit,
+    onVerify: (String) -> Boolean,
 ) {
     var candidate by rememberSaveable { mutableStateOf("") }
+    var showMismatchError by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1666,17 +1681,36 @@ private fun ForgotPinEmailDialog(
                 )
                 OutlinedTextField(
                     value = candidate,
-                    onValueChange = { candidate = it },
+                    onValueChange = {
+                        candidate = it
+                        if (showMismatchError) showMismatchError = false
+                    },
                     singleLine = true,
+                    isError = showMismatchError,
+                    supportingText =
+                        if (showMismatchError) {
+                            {
+                                Text(
+                                    text = stringResource(R.string.vault_security_email_mismatch),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        } else null,
                     placeholder = { Text(stringResource(R.string.vault_security_email_hint)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     colors =
                         OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.betterTubeColors.accent,
+                            errorBorderColor = MaterialTheme.colorScheme.error,
                             focusedTextColor = MaterialTheme.colorScheme.onSurface,
                             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     modifier = Modifier.fillMaxWidth().testTag("vault_forgot_email_input"),
+                )
+                Text(
+                    text = stringResource(R.string.vault_reset_pin_local_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
@@ -1690,7 +1724,7 @@ private fun ForgotPinEmailDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onVerify(candidate) },
+                onClick = { showMismatchError = !onVerify(candidate) },
                 enabled = candidate.isNotBlank(),
                 colors =
                     ButtonDefaults.buttonColors(

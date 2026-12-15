@@ -28,6 +28,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import java.io.ByteArrayOutputStream
+import kotlin.math.absoluteValue
+
 object VaultMediaStreaming {
     @Volatile private var cachedImageLoader: ImageLoader? = null
 
@@ -38,6 +43,7 @@ object VaultMediaStreaming {
                 ?: ImageLoader.Builder(context.applicationContext)
                     .components {
                         add(VaultEncryptedCoilFetcher.Factory(context.applicationContext))
+                        add(LocalVideoThumbnailFetcher.Factory(context.applicationContext))
                         if (Build.VERSION.SDK_INT >= 28) {
                             add(ImageDecoderDecoder.Factory())
                         } else {
@@ -289,3 +295,75 @@ private class VaultEncryptedCoilFetcher(
         }
     }
 }
+
+data class LocalVideoThumbKey(val pathOrUri: String)
+
+class LocalVideoThumbnailFetcher(
+    private val context: Context,
+    private val key: LocalVideoThumbKey,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult? =
+        withContext(Dispatchers.IO) {
+            val source = key.pathOrUri.trim()
+            if (source.isBlank()) return@withContext null
+            val cacheKey = "vthumb_${source.hashCode().absoluteValue}.jpg"
+            val cacheFile = File(context.cacheDir, "vthumbs/$cacheKey")
+            if (cacheFile.exists() && cacheFile.length() > 0L) {
+                val bytes = runCatching { cacheFile.readBytes() }.getOrNull()
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val buffer = Buffer().apply { write(bytes) }
+                    return@withContext SourceResult(
+                        source = ImageSource(source = buffer, context = context),
+                        mimeType = "image/jpeg",
+                        dataSource = CoilDataSource.DISK,
+                    )
+                }
+            }
+
+            val retriever = MediaMetadataRetriever()
+            try {
+                if (source.startsWith("content://")) {
+                    retriever.setDataSource(context, Uri.parse(source))
+                } else {
+                    val file = File(source)
+                    if (!file.exists() || !file.isFile) return@withContext null
+                    retriever.setDataSource(file.absolutePath)
+                }
+
+                val frameBitmap =
+                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: retriever.frameAtTime
+                        ?: return@withContext null
+
+                val bos = ByteArrayOutputStream()
+                frameBitmap.compress(Bitmap.CompressFormat.JPEG, 85, bos)
+                val bytes = bos.toByteArray()
+                runCatching {
+                    cacheFile.parentFile?.mkdirs()
+                    cacheFile.writeBytes(bytes)
+                }
+
+                val buffer = Buffer().apply { write(bytes) }
+                SourceResult(
+                    source = ImageSource(source = buffer, context = context),
+                    mimeType = "image/jpeg",
+                    dataSource = CoilDataSource.DISK,
+                )
+            } catch (t: Throwable) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+
+    class Factory(private val context: Context) : Fetcher.Factory<LocalVideoThumbKey> {
+        override fun create(
+            data: LocalVideoThumbKey,
+            options: Options,
+            imageLoader: ImageLoader,
+        ): Fetcher {
+            return LocalVideoThumbnailFetcher(context, data)
+        }
+    }
+}
+

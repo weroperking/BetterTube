@@ -13,6 +13,7 @@ import com.bettertube.app.download.Task
 import com.bettertube.app.download.Task.DownloadState
 import com.bettertube.app.util.BrokenSiteReportUtil
 import com.bettertube.app.util.DatabaseUtil
+import com.bettertube.app.util.FastMediaExtractor
 import com.bettertube.app.util.LocalMediaMetadata
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
@@ -136,17 +137,25 @@ class PlayTabViewModel(
                 enqueueMissingMetadataExtraction(history)
                 history.map { info ->
                     val cached = metaMap[info.id]
+                    val cleanTitle = FastMediaExtractor.decodeHtmlEntities(info.videoTitle)
+                    val cleanAuthor = FastMediaExtractor.decodeHtmlEntities(info.videoAuthor)
+                    val cleanInfo =
+                        if (cleanTitle != info.videoTitle || cleanAuthor != info.videoAuthor) {
+                            info.copy(videoTitle = cleanTitle, videoAuthor = cleanAuthor)
+                        } else {
+                            info
+                        }
                     PlayLibraryItem(
-                        info = info,
-                        category = info.mediaCategory(),
+                        info = cleanInfo,
+                        category = cleanInfo.mediaCategory(),
                         durationSeconds =
-                            cached?.durationSeconds?.takeIf { it > 0 } ?: info.durationSeconds,
+                            cached?.durationSeconds?.takeIf { it > 0 } ?: cleanInfo.durationSeconds,
                         fileSizeBytes =
-                            cached?.fileSizeBytes?.takeIf { it > 0L } ?: info.fileSizeBytes,
+                            cached?.fileSizeBytes?.takeIf { it > 0L } ?: cleanInfo.fileSizeBytes,
                         qualityTag =
-                            cached?.qualityTag?.takeIf { it.isNotBlank() } ?: info.qualityTag,
-                        hasSubtitles = cached?.hasSubtitles ?: info.hasSubtitles,
-                        domainLabel = MediaLibraryActions.extractDomainLabel(info.videoUrl),
+                            cached?.qualityTag?.takeIf { it.isNotBlank() } ?: cleanInfo.qualityTag,
+                        hasSubtitles = cached?.hasSubtitles ?: cleanInfo.hasSubtitles,
+                        domainLabel = MediaLibraryActions.extractDomainLabel(cleanInfo.videoUrl),
                     )
                 }
             }
@@ -251,6 +260,12 @@ class PlayTabViewModel(
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
+    }
+
+    fun resetFiltersAndSearch() {
+        _activeFilter.value = LibraryMediaFilter.All
+        _searchQuery.value = ""
+        _isSearchExpanded.value = false
     }
 
     fun enterMultiSelectMode() {
@@ -423,7 +438,8 @@ class PlayTabViewModel(
     }
 
     private fun mapTaskToUiItem(task: Task, state: Task.State): DownloadingUiItem {
-        val displayTitle = state.viewState.title.ifBlank { task.url }
+        val rawTitle = state.viewState.title.ifBlank { task.url }
+        val displayTitle = FastMediaExtractor.decodeHtmlEntities(rawTitle)
         val thumb = state.viewState.thumbnailUrl
         return when (val dlState = state.downloadState) {
             is DownloadState.Running -> {

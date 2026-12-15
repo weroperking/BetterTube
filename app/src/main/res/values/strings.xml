@@ -693,7 +693,6 @@
     <string name="gallery_include_audio_toggle">Also download background audio</string>
     <string name="gallery_slide_cd">Media item %1$d</string>
 
-    <!-- In-app integrated video, audio & image player -->
     <string name="player_title">Media player</string>
     <string name="player_replay_10">10s back</string>
     <string name="player_forward_10">10s forward</string>
@@ -705,6 +704,41 @@
     <string name="player_audio_now_playing">Audio playback</string>
     <string name="player_image_viewer">Image viewer</string>
     <string name="player_unable_to_play">Unable to play this media file</string>
+    <string name="player_wide_view">Wide view</string>
+    <string name="player_aspect_fit">Fit</string>
+    <string name="player_aspect_fill">Wide Fill</string>
+    <string name="player_aspect_16_9">16:9</string>
+    <string name="player_aspect_4_3">4:3</string>
+    <string name="player_speed">Speed</string>
+    <string name="player_speed_format">%1$.2fx</string>
+    <string name="player_lock_screen">Lock controls</string>
+    <string name="player_unlock_screen">Controls locked · Tap to unlock</string>
+    <string name="player_locked_badge">Locked</string>
+    <string name="player_unlocked_toast">Controls unlocked</string>
+    <string name="player_settings_title">Playback settings</string>
+    <string name="player_aspect_mode_label">Aspect ratio</string>
+    <string name="player_speed_label">Playback speed</string>
+    <string name="player_repeat_label">Repeat mode</string>
+    <string name="player_repeat_off">No repeat</string>
+    <string name="player_repeat_one">Repeat track</string>
+    <string name="player_repeat_all">Repeat queue</string>
+    <string name="player_sleep_timer_label">Sleep timer</string>
+    <string name="player_sleep_timer_off">Off</string>
+    <string name="player_sleep_timer_15">15 min</string>
+    <string name="player_sleep_timer_30">30 min</string>
+    <string name="player_sleep_timer_45">45 min</string>
+    <string name="player_sleep_timer_60">60 min</string>
+    <string name="player_sleep_timer_end">End of track</string>
+    <string name="player_sleep_timer_active">Sleep in %1$s</string>
+    <string name="player_keep_screen_on">Keep screen awake</string>
+    <string name="player_queue_title">Now playing queue</string>
+    <string name="player_queue_count">%1$d tracks</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_prev_track">Previous</string>
+    <string name="player_next_track">Next</string>
+    <string name="player_brightness_hud">Brightness: %1$d%%</string>
+    <string name="player_volume_hud">Volume: %1$d%%</string>
+    <string name="player_share_media">Share media</string>
 
     <!-- Dedicated search layout -->
     <string name="search_to_download">Search to download</string>
@@ -757,5 +791,22 @@
     <string name="music_section_quick_picks">Quick Picks</string>
     <string name="music_section_moods">Moods &amp; Genres</string>
     <string name="music_mood_all">All</string>
+
+    <!-- UX polish: Search, Play, Quality, Vault & Recover -->
+    <string name="search_error_title">Couldn\'t load search results</string>
+    <string name="search_paste_link">Paste link</string>
+    <string name="search_hero_paste">Paste link</string>
+    <string name="search_hero_sites">28+ sites</string>
+    <string name="search_clipboard_empty">No link found in clipboard</string>
+    <string name="play_empty_discover_cta">Browse &amp; download</string>
+    <string name="play_reset_filters_cta">Reset filter &amp; search</string>
+    <string name="quality_fetching_hint">Checking available video, audio &amp; subtitle tracks…</string>
+    <string name="quality_selected_summary">Selected: %1$s</string>
+    <string name="welcome_platforms_summary">YouTube · Instagram · TikTok · +25 more</string>
+    <string name="vault_reset_pin_local_note">Verified locally on your device — all locked Vault files remain safe.</string>
+    <plurals name="recover_confirm_delete_body_count">
+        <item quantity="one">%1$d selected file will be permanently removed from your device and cannot be recovered.</item>
+        <item quantity="other">%1$d selected files will be permanently removed from your device and cannot be recovered.</item>
+    </plurals>
 </resources>
 

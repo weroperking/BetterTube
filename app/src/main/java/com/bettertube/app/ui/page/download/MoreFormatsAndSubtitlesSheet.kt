@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -183,7 +185,7 @@ private fun FormatDetailRadioRow(
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 68.dp)
-                .clickable(role = Role.RadioButton, onClick = onClick)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -417,7 +419,7 @@ private fun SubtitleCheckRow(
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 54.dp)
-                .clickable(role = Role.Checkbox, onClick = onClick)
+                .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,

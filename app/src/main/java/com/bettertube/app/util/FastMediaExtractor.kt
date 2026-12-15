@@ -8,11 +8,13 @@ import java.io.File
 import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -1238,6 +1240,7 @@ object FastMediaExtractor {
             extraVideos = captured.interceptedVideos + captured.domVideos,
             extraImages = captured.interceptedImages + captured.domImages,
             fallbackTitle = captured.title,
+            fromWebView = true,
         )
     }
 
@@ -1250,6 +1253,7 @@ object FastMediaExtractor {
         extraVideos: List<String> = emptyList(),
         extraImages: List<String> = emptyList(),
         fallbackTitle: String = "",
+        fromWebView: Boolean = false,
     ): FastExtractResult? =
         runCatching {
             val pwsJson = extractScriptTagJson(html, "__PWS_DATA__")
@@ -1391,6 +1395,14 @@ object FastMediaExtractor {
                         items = galleryItems,
                     )
                 )
+            }
+
+            if (discoveredVideos.isEmpty() &&
+                !fromWebView &&
+                FastSocialExtractors.looksLikePinterestVideoPin(rootObj, html)
+            ) {
+                // Defer to HeadlessWebViewExtractor so dynamic JS video/HLS URLs are captured instead of og:image
+                return null
             }
 
             if (discoveredImages.isEmpty()) {
@@ -3475,15 +3487,41 @@ object FastMediaExtractor {
         return stem.takeIf { it.length in 2..80 } ?: fallback
     }
 
-    internal fun decodeHtmlEntities(input: String): String =
-        input
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&#x27;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("\\u0026", "&")
+    private val NUMERIC_HTML_ENTITY_REGEX = Regex("""&#(x?[0-9a-fA-F]+);""")
+
+    internal fun decodeHtmlEntities(input: String): String {
+        if (input.isEmpty() || (!input.contains('&') && !input.contains("\\u0026"))) {
+            return input
+        }
+        val namedDecoded =
+            input
+                .replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&#39;", "'")
+                .replace("&#x27;", "'")
+                .replace("&nbsp;", " ")
+                .replace("&ndash;", "–")
+                .replace("&mdash;", "—")
+                .replace("&hellip;", "…")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("\\u0026", "&")
+        return NUMERIC_HTML_ENTITY_REGEX.replace(namedDecoded) { match ->
+            val raw = match.groupValues[1]
+            val codePoint =
+                if (raw.startsWith("x", ignoreCase = true)) {
+                    raw.substring(1).toIntOrNull(16)
+                } else {
+                    raw.toIntOrNull(10)
+                }
+            if (codePoint != null && codePoint in 1..Character.MAX_CODE_POINT) {
+                String(Character.toChars(codePoint))
+            } else {
+                match.value
+            }
+        }
+    }
 
     internal fun unescapeJsonUrl(raw: String): String =
         raw
@@ -3497,7 +3535,16 @@ object FastMediaExtractor {
             .replace("\\u0026", "&")
             .replace("&amp;", "&")
 
-    private fun extractYouTubeMetadataFast(url: String, cookieHeader: String = ""): VideoInfo? {
+    private data class InnertubeClientProfile(
+        val clientName: String,
+        val clientVersion: String,
+        val clientNameHeader: String,
+        val userAgent: String,
+        val androidSdkVersion: Int?,
+        val innertubeHost: String,
+    )
+
+    private suspend fun extractYouTubeMetadataFast(url: String, cookieHeader: String = ""): VideoInfo? {
         val videoId = extractYouTubeVideoId(url) ?: return null
         val isMusic = url.contains("music.youtube.com", ignoreCase = true)
         val isShorts = url.contains("/shorts/", ignoreCase = true)
@@ -3507,45 +3554,100 @@ object FastMediaExtractor {
                 isMusic -> "https://music.youtube.com/watch?v=$videoId"
                 else -> "https://www.youtube.com/watch?v=$videoId"
             }
+        val targetHost = if (isMusic) "music.youtube.com" else "www.youtube.com"
 
-        if (isMusic) {
-            fetchYouTubeInnertubePlayer(
-                videoId = videoId,
-                canonicalUrl = canonicalUrl,
-                clientName = "ANDROID_MUSIC",
-                clientVersion = "6.42.52",
-                clientNameHeader = "67",
-                userAgent = "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
-                androidSdkVersion = 34,
-                cookieHeader = cookieHeader,
-                innertubeHost = "music.youtube.com",
-            )?.let { return it }
-        }
+        val clients =
+            buildList {
+                if (isMusic) {
+                    add(
+                        InnertubeClientProfile(
+                            clientName = "ANDROID_MUSIC",
+                            clientVersion = "6.42.52",
+                            clientNameHeader = "67",
+                            userAgent = "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
+                            androidSdkVersion = 34,
+                            innertubeHost = "music.youtube.com",
+                        )
+                    )
+                }
+                add(
+                    InnertubeClientProfile(
+                        clientName = "IOS",
+                        clientVersion = "19.29.1",
+                        clientNameHeader = "5",
+                        userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
+                        androidSdkVersion = null,
+                        innertubeHost = targetHost,
+                    )
+                )
+                add(
+                    InnertubeClientProfile(
+                        clientName = "ANDROID_VR",
+                        clientVersion = "1.56.21",
+                        clientNameHeader = "28",
+                        userAgent = "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                        androidSdkVersion = 32,
+                        innertubeHost = "www.youtube.com",
+                    )
+                )
+                add(
+                    InnertubeClientProfile(
+                        clientName = "ANDROID",
+                        clientVersion = "19.29.37",
+                        clientNameHeader = "3",
+                        userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
+                        androidSdkVersion = 34,
+                        innertubeHost = targetHost,
+                    )
+                )
+            }
 
-        return fetchYouTubeInnertubePlayer(
-            videoId = videoId,
-            canonicalUrl = canonicalUrl,
-            clientName = "IOS",
-            clientVersion = "19.29.1",
-            clientNameHeader = "5",
-            userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
-            androidSdkVersion = null,
-            cookieHeader = cookieHeader,
-            innertubeHost = if (isMusic) "music.youtube.com" else "www.youtube.com",
-        ) ?: fetchYouTubeInnertubePlayer(
-            videoId = videoId,
-            canonicalUrl = canonicalUrl,
-            clientName = "ANDROID",
-            clientVersion = "19.29.37",
-            clientNameHeader = "3",
-            userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
-            androidSdkVersion = 34,
-            cookieHeader = cookieHeader,
-            innertubeHost = if (isMusic) "music.youtube.com" else "www.youtube.com",
-        ) ?: fetchYouTubeOembedFast(videoId, canonicalUrl)
+        val racedResult =
+            coroutineScope {
+                val resultsChannel = Channel<VideoInfo?>(clients.size)
+                val jobs =
+                    clients.map { profile ->
+                        launch(Dispatchers.IO) {
+                            val res =
+                                fetchYouTubeInnertubePlayer(
+                                    videoId = videoId,
+                                    canonicalUrl = canonicalUrl,
+                                    clientName = profile.clientName,
+                                    clientVersion = profile.clientVersion,
+                                    clientNameHeader = profile.clientNameHeader,
+                                    userAgent = profile.userAgent,
+                                    androidSdkVersion = profile.androidSdkVersion,
+                                    cookieHeader = cookieHeader,
+                                    innertubeHost = profile.innertubeHost,
+                                )
+                            resultsChannel.trySend(res)
+                        }
+                    }
+
+                var fallbackCandidate: VideoInfo? = null
+                var winner: VideoInfo? = null
+                repeat(clients.size) {
+                    val info = resultsChannel.receive()
+                    if (info != null) {
+                        val hasDirectStreamUrl =
+                            info.formats.orEmpty().any { fmt -> !fmt.url.isNullOrBlank() && fmt.url.startsWith("http") }
+                        if (hasDirectStreamUrl) {
+                            winner = info
+                            return@repeat
+                        } else if (fallbackCandidate == null) {
+                            fallbackCandidate = info
+                        }
+                    }
+                }
+                jobs.forEach { it.cancel() }
+                resultsChannel.close()
+                winner ?: fallbackCandidate
+            }
+
+        return racedResult ?: fetchYouTubeOembedFast(videoId, canonicalUrl)
     }
 
-    private fun fetchYouTubeInnertubePlayer(
+    private suspend fun fetchYouTubeInnertubePlayer(
         videoId: String,
         canonicalUrl: String,
         clientName: String,
@@ -3555,9 +3657,8 @@ object FastMediaExtractor {
         androidSdkVersion: Int?,
         cookieHeader: String = "",
         innertubeHost: String = "www.youtube.com",
-    ): VideoInfo? =
-        runCatching {
-
+    ): VideoInfo? {
+        return try {
             val payload =
                 JSONObject().apply {
                     put("videoId", videoId)
@@ -3600,9 +3701,24 @@ object FastMediaExtractor {
                     .build()
 
             val body =
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return null
-                    resp.body?.string()
+                suspendCancellableCoroutine<String?> { cont ->
+                    val call = httpClient.newCall(req)
+                    cont.invokeOnCancellation { call.cancel() }
+                    call.enqueue(
+                        object : okhttp3.Callback {
+                            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+
+                            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                                val text =
+                                    response.use { resp ->
+                                        if (!resp.isSuccessful) null else resp.body?.string()
+                                    }
+                                if (cont.isActive) cont.resume(text)
+                            }
+                        }
+                    )
                 } ?: return null
 
             val root = JSONObject(body)
@@ -3634,8 +3750,8 @@ object FastMediaExtractor {
                 parsedFormats.add(Format(formatId = "18", ext = "mp4", formatNote = "360p", height = 360.0, width = 640.0, vcodec = "avc1.42001E", acodec = "mp4a.40.2"))
             }
 
-            val title = videoDetails.optString("title").trim().ifBlank { "YouTube Video" }
-            val author = videoDetails.optString("author").trim().takeIf { it.isNotBlank() }
+            val title = decodeHtmlEntities(videoDetails.optString("title").trim()).ifBlank { "YouTube Video" }
+            val author = videoDetails.optString("author").trim().takeIf { it.isNotBlank() }?.let(::decodeHtmlEntities)
             val durationSec = videoDetails.optString("lengthSeconds").toDoubleOrNull()
             val viewCount = videoDetails.optString("viewCount").toLongOrNull()
             val thumbsArr = videoDetails.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
@@ -3690,7 +3806,12 @@ object FastMediaExtractor {
                 extractorKey = "Youtube",
                 ext = "mp4",
             )
-        }.getOrNull()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     private fun fetchYouTubeOembedFast(videoId: String, canonicalUrl: String): VideoInfo? =
         runCatching {
@@ -3706,8 +3827,8 @@ object FastMediaExtractor {
                     resp.body?.string()
                 } ?: return null
             val json = JSONObject(body)
-            val title = json.optString("title").trim().ifBlank { "YouTube Video" }
-            val author = json.optString("author_name").trim().takeIf { it.isNotBlank() }
+            val title = decodeHtmlEntities(json.optString("title").trim()).ifBlank { "YouTube Video" }
+            val author = json.optString("author_name").trim().takeIf { it.isNotBlank() }?.let(::decodeHtmlEntities)
             val thumb = json.optString("thumbnail_url").takeIf { it.isNotBlank() }
                 ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
 
@@ -3847,12 +3968,7 @@ object FastMediaExtractor {
         val formats = info.formats.orEmpty()
         if (formats.isEmpty()) return null
 
-        // YouTube Music URLs often require yt-dlp's EJS signature/PO-token handling via web_safari,web;
-        // do not hit googlevideo directly without signature deciphering.
         val sourceUrl = info.webpageUrl ?: info.originalUrl.orEmpty()
-        if (sourceUrl.contains("music.youtube.com", ignoreCase = true)) {
-            return null
-        }
 
         val resolvedTitle =
             DownloadUtil.sanitizeDownloadTitle(
@@ -3867,7 +3983,7 @@ object FastMediaExtractor {
 
         if (isAudioOnly) {
             val cleanDesiredExt = desiredAudioExt.lowercase(Locale.US)
-            val directAudio =
+            val exactDirectAudio =
                 formats
                     .filter { fmt ->
                         val u = fmt.url
@@ -3879,6 +3995,27 @@ object FastMediaExtractor {
                     }
                     .maxByOrNull { it.abr ?: it.tbr ?: 0.0 }
 
+            val fallbackDirectAudio =
+                if (exactDirectAudio == null && cleanDesiredExt == "mp3") {
+                    formats
+                        .filter { fmt ->
+                            val u = fmt.url
+                            !u.isNullOrBlank() &&
+                                u.startsWith("http") &&
+                                !fmt.isHlsStream() &&
+                                fmt.isAudioOnly()
+                        }
+                        .maxWithOrNull(
+                            compareBy<Format>(
+                                { if (it.ext.equals("m4a", ignoreCase = true)) 1 else 0 },
+                                { it.abr ?: it.tbr ?: 0.0 },
+                            )
+                        )
+                } else {
+                    null
+                }
+
+            val directAudio = exactDirectAudio ?: fallbackDirectAudio
             if (directAudio != null) {
                 val effectiveUa =
                     userAgentOverride.ifBlank { directAudio.httpHeaders?.get("User-Agent").orEmpty() }
@@ -4052,7 +4189,6 @@ object FastMediaExtractor {
     ): AdaptiveDirectMediaSpec? {
         if (hasSubtitles || hasClips || splitByChapter) return null
         val sourceUrl = info.webpageUrl ?: info.originalUrl.orEmpty()
-        if (sourceUrl.contains("music.youtube.com", ignoreCase = true)) return null
         val formats = info.formats.orEmpty()
         if (formats.isEmpty()) return null
 

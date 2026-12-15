@@ -3,7 +3,11 @@ package com.bettertube.app.util
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+import android.media.MediaCodec
 import android.media.MediaCodecList
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -46,6 +50,7 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -1490,6 +1495,10 @@ object DownloadUtil {
                     val cookie = spec.cookieHeader.ifBlank { downloadPreferences.cookieHeader }
 
                     progressCallback?.invoke(5f, 0L, "")
+                    val isLikelyMp3Source =
+                        !isHlsSource &&
+                            !spec.isImageOrGif &&
+                            initialExt == "mp3"
                     val detectedExt =
                         if (isHlsSource) {
                             val hlsOk =
@@ -1515,10 +1524,15 @@ object DownloadUtil {
                                 referer = referer,
                                 cookie = cookie,
                                 isImageOrGif = spec.isImageOrGif,
-                                progressMultiplier = if (needsGifConversion) 80.0 else 92.0,
+                                progressMultiplier = if (needsGifConversion || isLikelyMp3Source) 80.0 else 92.0,
                                 progressCallback = progressCallback,
                             )
                         }
+
+                    val needsMp3Transcode =
+                        isLikelyMp3Source &&
+                            ((detectedExt != null && detectedExt != "mp3") ||
+                                (detectedExt == null && !spec.mediaUrl.contains(".mp3", ignoreCase = true)))
 
                     val resolvedExt: String
                     val readyFile: File =
@@ -1534,6 +1548,19 @@ object DownloadUtil {
                                 resolvedExt = "mp4"
                                 stagingRaw
                             }
+                        } else if (needsMp3Transcode) {
+                            progressCallback?.invoke(88f, 0L, "")
+                            val mp3Temp = File.createTempFile("bt_mp3_", ".mp3", context.cacheDir)
+                            val converted = convertAudioToMp3WithFfmpeg(stagingRaw, mp3Temp)
+                            if (converted && mp3Temp.exists() && mp3Temp.length() > 0L) {
+                                stagingFinal = mp3Temp
+                                resolvedExt = "mp3"
+                                mp3Temp
+                            } else {
+                                mp3Temp.delete()
+                                resolvedExt = detectedExt ?: "m4a"
+                                stagingRaw
+                            }
                         } else {
                             resolvedExt = detectedExt ?: initialExt
                             stagingRaw
@@ -1544,31 +1571,39 @@ object DownloadUtil {
                     }
                     val fileSizeBytes = readyFile.length()
 
+                    val isActualImage =
+                        spec.isImageOrGif ||
+                            resolvedExt in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "avif")
                     val finalPath =
                         persistDirectMediaFile(
                             sourceTempFile = readyFile,
                             sanitizedTitle = sanitizedTitle,
                             ext = resolvedExt,
-                            isImageOrGif = spec.isImageOrGif || resolvedExt in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "avif"),
+                            isImageOrGif = isActualImage,
                             mediaUrl = spec.mediaUrl,
                             preferences = downloadPreferences,
                         )
 
-                    progressCallback?.invoke(100f, 0L, "")
+                    progressCallback?.invoke(99f, 0L, "")
 
                     if (!downloadPreferences.privateMode) {
                         val tag = resolvedExt.uppercase(Locale.US)
+                        val cleanTitle =
+                            FastMediaExtractor.decodeHtmlEntities(spec.title).ifBlank { sanitizedTitle }
+                        val cleanAuthor =
+                            FastMediaExtractor.decodeHtmlEntities(spec.author)
+                                .ifBlank { spec.extractorKey.ifBlank { "Web" } }
                         DatabaseUtil.insertInfo(
                             DownloadedVideoInfo(
                                 id = 0,
-                                videoTitle = spec.title.ifBlank { sanitizedTitle },
-                                videoAuthor = spec.author.ifBlank { spec.extractorKey.ifBlank { "Web" } },
+                                videoTitle = cleanTitle,
+                                videoAuthor = cleanAuthor,
                                 videoUrl = sourceUrl,
                                 thumbnailUrl =
-                                    if (spec.isImageOrGif) {
+                                    if (isActualImage) {
                                         finalPath
                                     } else {
-                                        spec.thumbnailUrl.ifBlank { spec.mediaUrl }
+                                        spec.thumbnailUrl.takeIf { it.isNotBlank() }.orEmpty()
                                     },
                                 videoPath = finalPath,
                                 extractor = spec.extractorKey.ifBlank { "Direct" },
@@ -1696,14 +1731,19 @@ object DownloadUtil {
                             mediaUrl = spec.videoUrl,
                             preferences = downloadPreferences,
                         )
-                    progressCallback?.invoke(100f, 0L, "")
+                    progressCallback?.invoke(99f, 0L, "")
 
                     if (!downloadPreferences.privateMode) {
+                        val cleanTitle =
+                            FastMediaExtractor.decodeHtmlEntities(spec.title).ifBlank { sanitizedTitle }
+                        val cleanAuthor =
+                            FastMediaExtractor.decodeHtmlEntities(spec.author)
+                                .ifBlank { spec.extractorKey.ifBlank { "Web" } }
                         DatabaseUtil.insertInfo(
                             DownloadedVideoInfo(
                                 id = 0,
-                                videoTitle = spec.title.ifBlank { sanitizedTitle },
-                                videoAuthor = spec.author.ifBlank { spec.extractorKey.ifBlank { "Web" } },
+                                videoTitle = cleanTitle,
+                                videoAuthor = cleanAuthor,
                                 videoUrl = sourceUrl,
                                 thumbnailUrl = spec.thumbnailUrl,
                                 videoPath = finalPath,
@@ -2001,7 +2041,7 @@ object DownloadUtil {
 
     private suspend fun convertMp4ToGifWithFfmpeg(inputMp4: File, outputGif: File): Boolean {
         return runCatching {
-            App.awaitEngineReady()
+            App.awaitFfmpegReady()
             val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
             if (!ffmpegBin.exists()) return false
             val usrLibDir =
@@ -2034,14 +2074,143 @@ object DownloadUtil {
         }.getOrDefault(false)
     }
 
+    private suspend fun convertAudioToMp3WithFfmpeg(inputAudio: File, outputMp3: File): Boolean {
+        return runCatching {
+            App.awaitFfmpegReady()
+            val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+            if (!ffmpegBin.exists()) return false
+            val usrLibDir =
+                File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+            val ldLibraryPath =
+                listOf(usrLibDir.absolutePath, context.applicationInfo.nativeLibraryDir)
+                    .joinToString(":")
+
+            val cmd =
+                listOf(
+                    ffmpegBin.absolutePath,
+                    "-y",
+                    "-i",
+                    inputAudio.absolutePath,
+                    "-vn",
+                    "-c:a",
+                    "libmp3lame",
+                    "-q:a",
+                    "2",
+                    outputMp3.absolutePath,
+                )
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+            val process = pb.start()
+            val finished = process.waitFor(45, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return false
+            }
+            process.exitValue() == 0
+        }.getOrDefault(false)
+    }
+
+    private fun muxMp4AdaptiveWithMediaMuxer(
+        videoFile: File,
+        audioFile: File,
+        outputFile: File,
+    ): Boolean =
+        runCatching {
+            val videoExtractor = MediaExtractor()
+            val audioExtractor = MediaExtractor()
+            var muxer: MediaMuxer? = null
+            try {
+                videoExtractor.setDataSource(videoFile.absolutePath)
+                audioExtractor.setDataSource(audioFile.absolutePath)
+
+                var videoTrackIdx = -1
+                var videoFormat: MediaFormat? = null
+                for (i in 0 until videoExtractor.trackCount) {
+                    val fmt = videoExtractor.getTrackFormat(i)
+                    val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("video/")) {
+                        videoTrackIdx = i
+                        videoFormat = fmt
+                        break
+                    }
+                }
+
+                var audioTrackIdx = -1
+                var audioFormat: MediaFormat? = null
+                for (i in 0 until audioExtractor.trackCount) {
+                    val fmt = audioExtractor.getTrackFormat(i)
+                    val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("audio/")) {
+                        audioTrackIdx = i
+                        audioFormat = fmt
+                        break
+                    }
+                }
+
+                if (videoTrackIdx < 0 || audioTrackIdx < 0 || videoFormat == null || audioFormat == null) {
+                    return@runCatching false
+                }
+
+                videoExtractor.selectTrack(videoTrackIdx)
+                audioExtractor.selectTrack(audioTrackIdx)
+
+                muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val outVideoTrack = muxer.addTrack(videoFormat)
+                val outAudioTrack = muxer.addTrack(audioFormat)
+                muxer.start()
+
+                val maxBuf =
+                    maxOf(
+                        if (videoFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) videoFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0,
+                        if (audioFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) audioFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0,
+                        1024 * 1024,
+                    )
+                val buffer = ByteBuffer.allocate(maxBuf)
+                val bufferInfo = MediaCodec.BufferInfo()
+
+                while (true) {
+                    bufferInfo.offset = 0
+                    bufferInfo.size = videoExtractor.readSampleData(buffer, 0)
+                    if (bufferInfo.size < 0) break
+                    bufferInfo.presentationTimeUs = videoExtractor.sampleTime
+                    bufferInfo.flags = videoExtractor.sampleFlags
+                    muxer.writeSampleData(outVideoTrack, buffer, bufferInfo)
+                    videoExtractor.advance()
+                }
+
+                while (true) {
+                    bufferInfo.offset = 0
+                    bufferInfo.size = audioExtractor.readSampleData(buffer, 0)
+                    if (bufferInfo.size < 0) break
+                    bufferInfo.presentationTimeUs = audioExtractor.sampleTime
+                    bufferInfo.flags = audioExtractor.sampleFlags
+                    muxer.writeSampleData(outAudioTrack, buffer, bufferInfo)
+                    audioExtractor.advance()
+                }
+
+                muxer.stop()
+                outputFile.exists() && outputFile.length() > 0L
+            } finally {
+                runCatching { muxer?.release() }
+                runCatching { videoExtractor.release() }
+                runCatching { audioExtractor.release() }
+            }
+        }.getOrDefault(false)
+
     private suspend fun muxAdaptiveStreamsWithFfmpeg(
         videoFile: File,
         audioFile: File,
         outputFile: File,
         outputExt: String,
     ): Boolean {
+        if (outputExt.equals("mp4", ignoreCase = true) &&
+            muxMp4AdaptiveWithMediaMuxer(videoFile, audioFile, outputFile)
+        ) {
+            return true
+        }
+        if (outputFile.exists()) outputFile.delete()
         return runCatching {
-            App.awaitEngineReady()
+            App.awaitFfmpegReady()
             val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
             if (!ffmpegBin.exists()) return false
             val usrLibDir =
@@ -2089,7 +2258,7 @@ object DownloadUtil {
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): Boolean {
         return runCatching {
-            App.awaitEngineReady()
+            App.awaitFfmpegReady()
             val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
             if (!ffmpegBin.exists()) return false
             val usrLibDir =
@@ -2226,7 +2395,7 @@ object DownloadUtil {
     }
 
     fun sanitizeDownloadTitle(rawTitle: String, extractor: String, id: String): String {
-        val trimmed = rawTitle.trim()
+        val trimmed = FastMediaExtractor.decodeHtmlEntities(rawTitle).trim()
         val isUrlLike = trimmed.contains("://") || trimmed.startsWith("http", ignoreCase = true)
         val isSameAsId = id.isNotBlank() && trimmed.equals(id.trim(), ignoreCase = true)
         return if (trimmed.isBlank() || isUrlLike || isSameAsId) {
@@ -2332,21 +2501,21 @@ object DownloadUtil {
         lastKnownPercent: Float,
     ): Float {
         if (rawProgress >= 0f) {
-            return maxOf(lastKnownPercent, rawProgress.coerceIn(0f, 100f))
+            return maxOf(lastKnownPercent, rawProgress.coerceIn(0f, 99f))
         }
         if (line.isNotBlank()) {
             FRAG_PROGRESS_REGEX.find(line)?.let { m ->
                 val cur = m.groupValues[1].toFloatOrNull()
                 val total = m.groupValues[2].toFloatOrNull()
                 if (cur != null && total != null && total > 0f) {
-                    val pct = (cur / total * 100f).coerceIn(0f, 99.5f)
+                    val pct = (cur / total * 100f).coerceIn(0f, 99f)
                     return maxOf(lastKnownPercent, pct)
                 }
             }
             YTDLP_PERCENT_REGEX.find(line)?.let { m ->
                 val pct = m.groupValues[1].toFloatOrNull()
                 if (pct != null) {
-                    return maxOf(lastKnownPercent, pct.coerceIn(0f, 100f))
+                    return maxOf(lastKnownPercent, pct.coerceIn(0f, 99f))
                 }
             }
             if (durationSeconds != null && durationSeconds > 0.0) {
@@ -2355,7 +2524,7 @@ object DownloadUtil {
                     val min = m.groupValues[2].toDoubleOrNull() ?: 0.0
                     val sec = m.groupValues[3].toDoubleOrNull() ?: 0.0
                     val elapsed = h * 3600.0 + min * 60.0 + sec
-                    val pct = ((elapsed / durationSeconds) * 100.0).toFloat().coerceIn(0f, 99.5f)
+                    val pct = ((elapsed / durationSeconds) * 100.0).toFloat().coerceIn(0f, 99f)
                     return maxOf(lastKnownPercent, pct)
                 }
             }

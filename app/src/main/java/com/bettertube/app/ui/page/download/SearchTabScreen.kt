@@ -1,11 +1,13 @@
 package com.bettertube.app.ui.page.download
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,6 +83,8 @@ import com.bettertube.app.ui.components.VideoCard
 import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.util.NetworkUtil
+import com.bettertube.app.util.extractUrlFromSharedText
 
 @Composable
 fun SearchTabScreen(
@@ -104,6 +109,7 @@ fun SearchTabScreen(
     onViewAllSites: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val submitAction = {
         keyboardController?.hide()
@@ -112,6 +118,34 @@ fun SearchTabScreen(
     val openBrowserAction = {
         keyboardController?.hide()
         onOpenInBrowser(query.trim())
+    }
+    val pasteFromClipboard: () -> Unit = {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val rawClip =
+            cm?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+        val extracted = extractUrlFromSharedText(rawClip)
+        val candidate = extracted ?: rawClip
+        if (candidate.isNotBlank()) {
+            onQueryChange(candidate)
+            onActivateSearch()
+            if (extracted != null) {
+                keyboardController?.hide()
+                onSubmitQuery()
+            }
+        } else {
+            Toast.makeText(
+                    context,
+                    context.getString(R.string.search_clipboard_empty),
+                    Toast.LENGTH_SHORT,
+                )
+                .show()
+        }
     }
 
     if (!isSearchActive && searchState is SearchUiState.Idle) {
@@ -153,6 +187,25 @@ fun SearchTabScreen(
                     },
                     onClick = onActivateSearch,
                 )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.testTag("search_hero_quick_actions"),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HeroQuickChip(
+                        icon = Icons.Outlined.ContentPaste,
+                        label = stringResource(R.string.search_hero_paste),
+                        onClick = pasteFromClipboard,
+                        testTag = "search_hero_paste_chip",
+                    )
+                    HeroQuickChip(
+                        icon = Icons.Outlined.Public,
+                        label = stringResource(R.string.search_hero_sites),
+                        onClick = onViewAllSites,
+                        testTag = "search_hero_sites_chip",
+                    )
+                }
                 AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
                     clipboardBannerUrl?.let { url ->
                         ClipboardDownloadBanner(
@@ -181,6 +234,7 @@ fun SearchTabScreen(
             DedicatedSearchTopBar(
                 query = query,
                 onQueryChange = onQueryChange,
+                onPasteClick = pasteFromClipboard,
                 onClear = onClearSearch,
                 onBack = onDeactivateSearch,
                 onSubmit = submitAction,
@@ -266,7 +320,31 @@ fun SearchTabScreen(
                 }
 
                 is SearchUiState.Error -> {
-                    OfflineState(onRetry = onRetrySearch)
+                    val isOnline =
+                        remember(searchState.message, query) { NetworkUtil.isOnline(context) }
+                    if (!isOnline) {
+                        OfflineState(onRetry = onRetrySearch)
+                    } else {
+                        val trimmedQuery = query.trim()
+                        val looksLikeLink =
+                            trimmedQuery.contains("://") ||
+                                (trimmedQuery.contains('.') && !trimmedQuery.contains(' '))
+                        FeedErrorState(
+                            title = stringResource(R.string.search_error_title),
+                            message = searchState.message,
+                            onRetry = onRetrySearch,
+                            retryTestTag = "search_error_retry_button",
+                            secondaryActionLabel =
+                                if (looksLikeLink) stringResource(R.string.action_open_in_browser)
+                                else null,
+                            onSecondaryAction =
+                                if (looksLikeLink) {
+                                    { openBrowserAction() }
+                                } else null,
+                            secondaryTestTag =
+                                if (looksLikeLink) "search_error_browser_button" else null,
+                        )
+                    }
                 }
 
                 is SearchUiState.Results -> {
@@ -314,6 +392,7 @@ fun SearchTabScreen(
 private fun DedicatedSearchTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
+    onPasteClick: () -> Unit,
     onClear: () -> Unit,
     onBack: () -> Unit,
     onSubmit: () -> Unit,
@@ -391,6 +470,18 @@ private fun DedicatedSearchTopBar(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+            } else {
+                IconButton(
+                    onClick = onPasteClick,
+                    modifier = Modifier.size(48.dp).testTag("search_paste_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentPaste,
+                        contentDescription = stringResource(R.string.search_paste_link),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
 
             IconButton(
@@ -433,16 +524,21 @@ private fun HotSearchesSection(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     modifier =
-                        Modifier.clip(RoundedCornerShape(50))
+                        Modifier.heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(50))
                             .clickable { onSelectSearch(search) }
                             .testTag("hot_search_chip_$search"),
                 ) {
-                    Text(
-                        text = search,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = search,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -537,11 +633,9 @@ private fun SiteCircleShortcut(
     Column(
         modifier =
             modifier
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClick,
-                )
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 4.dp)
                 .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -605,11 +699,8 @@ private fun SearchPillBar(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClick,
-                ),
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -629,11 +720,8 @@ private fun SearchPillBar(
                 modifier =
                     Modifier.weight(1f)
                         .heightIn(min = 48.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onClick,
-                        )
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onClick)
                         .padding(vertical = 14.dp)
                         .testTag("search_input_field"),
                 contentAlignment = Alignment.CenterStart,
@@ -688,6 +776,45 @@ private fun SearchPillBar(
                     modifier = Modifier.size(22.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun HeroQuickChip(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier =
+            Modifier.heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick)
+                .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.betterTubeColors.accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
