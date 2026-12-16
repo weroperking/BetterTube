@@ -196,7 +196,7 @@ fun BetterTubeAppShell(
     val shellScope = rememberCoroutineScope()
     var showYouTubeSignIn by rememberSaveable { mutableStateOf(false) }
     var signInClearExisting by rememberSaveable { mutableStateOf(false) }
-    var showWelcomeDialog by rememberSaveable { mutableStateOf(WELCOME_DIALOG.getInt(1) == 1) }
+    var showWelcomeDialog by rememberSaveable { mutableStateOf(true) }
     var showAppOpenSplash by rememberSaveable { mutableStateOf(requestedUrl == null) }
 
     val mandatoryUpdateState by UpdateUtil.mandatoryUpdateState.collectAsStateWithLifecycle()
