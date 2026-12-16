@@ -1,0 +1,154 @@
+﻿BetterTube UI Redesign — Design Identity & Screen-by-Screen Spec
+Assets Folder: BetterTube UI Redesign Spec & Assets
+1. Purpose & AI Agent Coordination Guide
+This document pairs with the 10 bundled UI concept sheets (IMG-00 through IMG-09, embedded inline below and available as downloadable .jpg files in the Drive folder above) and maps them 1-to-1 to the 30 original BetterTube Android screenshots (Screenshot_2026-12-16-*.jpg). An AI coding or design agent can use the Design Identity tokens in Section 3 together with the Screen Pointer Index in Section 4 to implement the redesign without ambiguity.
+2. Critical Navigation & Structure Errata (Read First)
+In a few generated mockup sheets, the AI image generator altered the bottom navigation bar. When implementing in code, strictly follow the real BetterTube app navigation:
+
+
+* Bottom Navigation Bar (3 Tabs Only): Download | Play | Settings.
+|---|IMG-09 (28 / Profile & Library, 29 / Content Region, 30 / Vault Search) mistakenly rendered Vault (and Home) inside the bottom navigation bar. Vault is NOT a bottom navigation tab. In the real app, Vault is accessed via Settings → Download tools → Vault.
+* Top Sub-Tabs (IMG-04 Correction): IMG-04 (11–14) rendered 4 bottom tabs (Download | Discovery | Library | Settings) as a visual exploration. Keep the real 3-tab bottom bar (Download | Play | Settings), and place Search | YouTube | Music | More | Sub as the horizontal top tab strip inside the Download tab.
+3. Design System Identity (For AI Agents)
+Color & Surface Tokens
+Token Name
+	Value
+	Purpose & Target Application
+	bg.canvas
+	#000000
+	Pure OLED pitch-black background
+	bg.surface
+	#161618
+	Elevated charcoal cards, search bars, inactive pills
+	bg.surface.elevated
+	#1E1E22
+	Nested rows, dropdown menus, modal sheets
+	border.subtle
+	#262629
+	1dp hairline card & input borders; avoid heavy drop shadows
+	accent.primary
+	#FF5A00
+	Vivid tangerine — mascot, primary CTAs, active progress, checkmarks
+	accent.secondary
+	#F5A623
+	Warm amber — secondary onboarding sticker badge
+	text.primary
+	#FFFFFF
+	Headers, titles, active filter pills
+	text.muted
+	#8E8E93
+	Timestamps, file sizes, placeholders, inactive tabs
+	radius.card
+	20dp–24dp
+	Standard corner rounding for structural containers
+	radius.pill
+	999dp
+	Fully rounded chips, action buttons, and status tags
+	Dual-Voice Typography & Analog Motifs
+   * Geometric Sans (UI Structure): Clean rounded sans-serif (Plus Jakarta Sans / Inter / SF Pro) for headers, buttons, metadata, and tabs.
+   * Handwritten Script (Human Content): Selective script accent (Caveat / Kalam) for onboarding subtitles, user notes/URLs, and personal annotations.
+   * Tactile Accents: Wireframe paperclips pinned to top-right card corners, subtle sketch doodles on onboarding, and dashed corner brackets around tilted sticker headlines (-3° and +2°).
+Mascot & Micro-Motion Choreography
+   * Vector-Driven Mascot: Implement the scalloped orange mascot as a programmatic Compose Canvas / Rive / Lottie vector so its pupil (x, y) offset tracks touch coordinates and focused inputs in real time.
+   * Hero-to-Utility Morph: On onboarding, the mascot fills the lower ~55% of the screen; on entering Home, it shrinks and docks behind the top edge of the Search Bar or hero card.
+   * Notched Hero Card: Featured/active cards (Active Queue, UserJot Community Hub) use a stepped-shoulder silhouette with left/right action wings and a raised center header tab.
+   * Non-Destructive Search Filtering: Focusing a search bar highlights its border in #FF5A00; matching cards get a 1.5dp #FF5A00 border while non-matching cards dim to 0.35 opacity (no jarring layout reflow).
+   * Spring Physics: Use critically/slightly underdamped spring motion (dampingRatio = 0.75f, stiffness = 320f) for mascot eye tracking, card highlights, and radial button ripples.
+4. Bundled Images & Screen-by-Screen Pointer Index
+IMG-00: Media Downloader Core Concept (3-Screen Reference)
+   * Downloadable File: IMG-00_Media_Downloader_Concept.jpg
+   * Screens Shown: 01 / Onboarding, 02 / Home & Active Downloads, 03 / Format Picker
+   * Context: Initial translation of the Notes App mascot design system into a generic media downloader (tilted "Save media" / "right here" stickers, docked mascot over "Paste link or search...", notched Active Queue card, paperclip Recent saves grid, and #FF5A00 format picker).
+
+
+  
+
+IMG-01: Settings & Community Hub (Screens 01–03)
+   * Downloadable File: IMG-01_Screens_01-03_Settings_and_Feedback_Hub.jpg
+   * Screen Mapping:
+   * 01 / Settings ← Screenshot_2026-12-16-14-19-25-23_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking over Recover deleted files with orange 2 badge and Vault, Info card with Superior Mohamed | محمد خالد, quick-action pills Feedback, Roadmap, Updates, 3-tab bottom nav).
+   * 02 / Feedback Hub ← Screenshot_2026-12-16-14-19-33-95_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Notched UserJot Community Hub hero card, #161618 cards for Feedback board, Public Roadmap, Product Updates, and #FF5A00-bordered Report a bug [RECOMMENDED]).
+   * 03 / UserJot Widget ← Screenshot_2026-12-16-14-19-37-63_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Native dark-mode embedded feedback widget replacing the stark white webview box, with Bug / Feature / General chips and #FF5A00 submit button).
+
+
+  
+
+IMG-02: Download & Capture Flow (Screens 04–07)
+   * Downloadable File: IMG-02_Screens_04-07_Download_Flow.jpg
+   * Screen Mapping:
+   * 04 / Fetching ← Screenshot_2026-12-16-16-11-19-89_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot gripping top edge of bottom sheet, #FF5A00 spinner, "Fetching media info...", handwritten URL https://pin.it/4C7Gs1nfD, Cancel).
+   * 05 / Media Picker ← Screenshot_2026-12-16-16-11-25-81_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking above "Download media", Programmazione, 1 / 1 selected, paperclip-accented JPG preview card with #FF5A00 checkmark, full-width Download pill).
+   * 06 / Format Picker ← Screenshot_2026-12-16-16-19-59-84_7c75b5b24d3e7400fe8564750f57e4fa.jpg ("Download video as" with thumbnail, Asmongold Clips tag, grouped Music and Video containers, #FF5A00 radio check, More formats All >).
+   * 07 / Started ← Screenshot_2026-12-16-16-20-17-37_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Centered #161618 modal topped by smiling mascot with download badge, "Download started!", Not now and #FF5A00 View pills).
+
+
+  
+
+IMG-03: Library, Queue & Trash Recovery (Screens 08–10)
+   * Downloadable File: IMG-03_Screens_08-10_Library_Queue_Trash.jpg
+   * Screen Mapping:
+   * 08 / Library & Queue ← Screenshot_2026-12-16-16-20-25-39_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking over Downloading (1) #FF5A00 progress card, Downloaded action pills, paperclip media cards, 3-tab bottom bar).
+   * 09 / Active Sheet ← Screenshot_2026-12-16-16-20-29-15_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking over dimmed-backdrop bottom sheet with #FF5A00 progress bar and Cancel / Pause pills).
+   * 10 / Trash Recovery ← Screenshot_2026-12-16-16-20-58-98_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Select 0 files, All | Video | Audio | Photo | Other pills, #FF5A00 0 days retention badges, 30-day notice, Delete / Recover pills).
+
+
+  
+
+IMG-04: Discovery, Search & Feeds (Screens 11–14)
+   * Downloadable File: IMG-04_Screens_11-14_Discovery_Search_Feeds.jpg
+   * Screen Mapping:
+   * 11 / Home Hub ← Screenshot_2026-12-16-14-17-50-41_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Search | YouTube | Music | More top tabs, mascot above BetterTube wordmark, "Search or paste link" bar, Paste link & 28+ sites pills).
+   * 12 / Active Search ← Screenshot_2026-12-16-14-17-57-14_7c75b5b24d3e7400fe8564750f57e4fa.jpg (<- Search to download with #FF5A00 focus border, Hot searches pill cloud, View sites circular icons).
+   * 13 / YouTube Feed ← Screenshot_2026-12-16-14-18-01-89_7c75b5b24d3e7400fe8564750f57e4fa.jpg (YouTube tab active, #161618 video cards with #FF5A00 download icon pills).
+   * 14 / Subscriptions ← Screenshot_2026-12-16-14-18-15-52_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Sub tab active, creator avatar strip with #FF5A00 active ring, subscription video cards). (Note: Keep real 3-tab bottom bar Download | Play | Settings in production.)
+
+
+  
+
+IMG-05: Music, 28+ Platforms & Settings Top (Screens 15–17)
+   * Downloadable File: IMG-05_Screens_15-17_Music_Platforms_Settings.jpg
+   * Screen Mapping:
+   * 15 / Music Hub ← Screenshot_2026-12-16-14-18-05-91_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking over "Search songs, artists, albums...", Region: United States, Import CSV / M3U, Moods & Genres, paperclip album cards).
+   * 16 / 28+ Platforms ← Screenshot_2026-12-16-14-18-09-90_7c75b5b24d3e7400fe8564750f57e4fa.jpg (More tab, All (28) #FF5A00 pill, Kotlin native extraction note, YouTube, Instagram, TikTok cards with #FF5A00 How to start pills).
+   * 17 / Settings (Top) ← Screenshot_2026-12-16-14-19-21-65_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking over General card: Download settings, Notification settings, Theme: Dark, Download tools card, Info card).
+
+
+  
+
+IMG-06: Downloaded List, Filter Menu & Video Player (Screens 18–20)
+   * Downloadable File: IMG-06_Screens_18-20_Downloaded_Filter_Player.jpg
+   * Screen Mapping:
+   * 18 / Downloaded ← Screenshot_2026-12-16-14-18-21-15_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking over header action pills, paperclip-accented #161618 media list cards).
+   * 19 / Filter Menu ← Screenshot_2026-12-16-14-19-06-97_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Active #FF5A00 filter pill with #1E1E22 dropdown menu highlighting Picture etc. in #FF5A00).
+   * 20 / Video Player ← Screenshot_2026-12-16-14-18-31-27_7c75b5b24d3e7400fe8564750f57e4fa.jpg (OLED #000000 player, Fit pill, #FF5A00 center play button, progress scrubber, 1.00x / -10 / +10 controls).
+
+
+  
+
+IMG-07: Vault Security & Private Media (Screens 21–24)
+   * Downloadable File: IMG-07_Screens_21-24_Vault_Security_Media.jpg
+   * Screen Mapping:
+   * 21 / Vault Lock ← Screenshot_2026-12-16-16-21-32-65_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot covering eyes with lock badge, #FF5A00 active PIN dot, #161618 keypad pills, #FF5A00 fingerprint trigger).
+   * 22 / Vault Video ← Screenshot_2026-12-16-16-23-00-84_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Video 1 white active pill, paperclip video card, #FF5A00 + LOCK pill FAB).
+   * 23 / Vault Music ← Screenshot_2026-12-16-16-23-04-37_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Music 1 active pill, audio card with waveform & paperclip, + LOCK FAB).
+   * 24 / Vault Photos ← Screenshot_2026-12-16-16-23-08-00_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Photo 4 active pill, #161618 photo cards with thumbnails & sizes, + LOCK FAB).
+
+
+  
+
+IMG-08: Playback & Viewer Suite (Screens 25–27)
+   * Downloadable File: IMG-08_Screens_25-27_Playback_Viewer_Suite.jpg
+   * Screen Mapping:
+   * 25 / Media Player ← Screenshot_2026-12-16-16-23-33-68_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Playing state with #FF5A00 Fit pill, 01:44 / 03:36 scrubber, and #FF5A00 pause circle).
+   * 26 / Audio Player ← Screenshot_2026-12-16-16-23-45-81_7c75b5b24d3e7400fe8564750f57e4fa.jpg (#161618 album art card with mascot & glowing #FF5A00 equalizer bars, 1.00x / Off / 1 tracks pills).
+   * 27 / Image Viewer ← Screenshot_2026-12-16-16-23-59-14_7c75b5b24d3e7400fe8564750f57e4fa.jpg (OLED #000000 viewer with 2 / 4 pill, share/open actions, and subtle #262629 photo frame).
+
+
+  
+
+IMG-09: Profile, Region & Vault Search (Screens 28–30)
+   * Downloadable File: IMG-09_Screens_28-30_Profile_Region_Vault_Search.jpg
+   * Screen Mapping:
+   * 28 / Profile & Library ← Screenshot_2026-12-16-16-24-45-36_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Mascot peeking behind avatar, Superior Mohamed | محمد خالد, YouTube library card, Restricted mode toggle, Switch Account, Sign out).
+   * 29 / Content Region ← Screenshot_2026-12-16-16-24-56-42_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Suggested regions & All regions grouped cards with #FF5A00 checkmark on United States (US)).
+   * 30 / Vault Search ← Screenshot_2026-12-16-16-21-38-79_7c75b5b24d3e7400fe8564750f57e4fa.jpg (Vault Video 1 | Music 0 | Photo 2 state with #FF5A00-focused search bar and highlighted card). (Errata reminder: Vault is nested under Settings → Download tools → Vault, not in the bottom navigation bar.)

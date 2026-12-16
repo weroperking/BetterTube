@@ -1,6 +1,7 @@
 package com.bettertube.app.ui.page.download
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,7 +120,8 @@ fun PlaylistDownloadScreen(
                             Modifier.weight(1f)
                                 .fillMaxWidth()
                                 .testTag("playlist_items_list"),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(
                             items = state.items,
@@ -156,7 +158,7 @@ private fun PlaylistTopBar(
     ) {
         IconButton(
             onClick = onClose,
-            modifier = Modifier.size(48.dp).testTag("playlist_close_button"),
+            modifier = Modifier.testTag("playlist_close_button"),
         ) {
             Icon(
                 imageVector = Icons.Filled.Close,
@@ -220,16 +222,17 @@ private fun MetroListSyncHeaderCard(
                     brush =
                         Brush.linearGradient(
                             listOf(
-                                BetterTubeColors.MetroListPink.copy(alpha = 0.5f),
-                                BetterTubeColors.MetroListPurple.copy(alpha = 0.45f),
-                                BetterTubeColors.MetroListCyan.copy(alpha = 0.45f),
+                                BetterTubeColors.MetroListPink.copy(alpha = 0.55f),
+                                BetterTubeColors.MetroListPurple.copy(alpha = 0.50f),
+                                BetterTubeColors.MetroListCyan.copy(alpha = 0.50f),
                             )
                         ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                 )
                 .testTag("metrolist_sync_banner"),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
@@ -290,27 +293,34 @@ private fun SelectAllRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
                 .toggleable(
                     value = allSelected,
                     enabled = enabled,
                     role = Role.Checkbox,
                     onValueChange = { onClick() },
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("playlist_select_all_row"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlaylistSelectionCircle(selected = allSelected)
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = stringResource(R.string.playlist_select_all),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaylistSelectionCircle(selected = allSelected)
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.playlist_select_all),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 
@@ -330,88 +340,103 @@ private fun PlaylistEntryRow(
             }
         }
 
-    Row(
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border =
+            BorderStroke(
+                width = if (selected) 1.5.dp else 1.dp,
+                color =
+                    if (selected) MaterialTheme.betterTubeColors.accent.copy(alpha = 0.72f)
+                    else MaterialTheme.betterTubeColors.borderSubtle,
+            ),
+        tonalElevation = 0.dp,
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 96.dp)
                 .toggleable(
                     value = selected,
                     role = Role.Checkbox,
                     onValueChange = { onClick() },
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("playlist_item_${item.playlistIndex}"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlaylistSelectionCircle(selected = selected)
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Box(
+        Row(
             modifier =
-                Modifier.width(148.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 92.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!item.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.PlayCircle,
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
+            PlaylistSelectionCircle(selected = selected)
 
-            if (item.durationText.isNotBlank()) {
-                Box(
-                    modifier =
-                        Modifier.align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.betterTubeColors.badgeOverlay)
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = item.durationText,
-                        style =
-                            MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                        color = MaterialTheme.betterTubeColors.badgeContent,
-                        maxLines = 1,
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Box(
+                modifier =
+                    Modifier.width(136.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!item.thumbnailUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = item.thumbnailUrl,
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.PlayCircle,
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(30.dp),
                     )
                 }
+
+                if (item.durationText.isNotBlank()) {
+                    Box(
+                        modifier =
+                            Modifier.align(Alignment.BottomEnd)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.betterTubeColors.badgeOverlay)
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = item.durationText,
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                            color = MaterialTheme.betterTubeColors.badgeContent,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = numberedTitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (item.uploader.isNotBlank()) 2 else 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (item.uploader.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.uploader,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = numberedTitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (item.uploader.isNotBlank()) 2 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (item.uploader.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = item.uploader,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -487,8 +512,8 @@ private fun PlaylistBottomBar(
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
             HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.betterTubeColors.divider,
+                thickness = 1.dp,
+                color = MaterialTheme.betterTubeColors.borderSubtle,
             )
             Box(
                 modifier =

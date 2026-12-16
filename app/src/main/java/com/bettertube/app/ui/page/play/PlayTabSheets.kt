@@ -2,6 +2,7 @@
 
 package com.bettertube.app.ui.page.play
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
@@ -56,11 +58,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -73,7 +75,9 @@ import com.bettertube.app.database.objects.DownloadedVideoInfo
 import com.bettertube.app.download.Task
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.components.BugReportChoiceDialog
+import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.SecondaryPillButton
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.BrokenSiteReportUtil
@@ -88,7 +92,10 @@ fun DownloadTaskDetailSheet(
     onOpenInBrowser: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
-    BetterBottomSheet(onDismissRequest = onDismiss) {
+    BetterBottomSheet(
+        onDismissRequest = onDismiss,
+        mascotPose = MascotPose.GrippingSheet,
+    ) {
         DownloadTaskDetailSheetContent(
             item = item,
             onPauseResume = { onPauseResume(item) },
@@ -125,95 +132,116 @@ internal fun DownloadTaskDetailSheetContent(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 12.dp)
+                .padding(bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier =
+                Modifier.size(width = 132.dp, height = 78.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.betterTubeColors.surfaceElevated),
+            contentAlignment = Alignment.Center,
         ) {
+            if (!item.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.thumbnailUrl,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Box(
                 modifier =
-                    Modifier.size(56.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    Modifier.size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.betterTubeColors.badgeOverlay),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!item.thumbnailUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = item.thumbnailUrl,
-                        contentDescription = stringResource(R.string.cd_video_thumbnail),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.PlayCircle,
-                        contentDescription = stringResource(R.string.cd_video_thumbnail),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                Icon(
+                    imageVector = Icons.Outlined.PlayCircle,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                if (item.progress < 0f) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = MaterialTheme.betterTubeColors.progressBlue,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        strokeCap = StrokeCap.Round,
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = { item.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = MaterialTheme.betterTubeColors.progressBlue,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        strokeCap = StrokeCap.Round,
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = item.speedText.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color =
-                            when (item.status) {
-                                DownloadingTaskStatus.Running ->
-                                    MaterialTheme.betterTubeColors.progressBlue
-                                DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    )
-                    Text(
-                        text = item.percentText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        val progressColor =
+            when (item.status) {
+                DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
+                DownloadingTaskStatus.Paused -> MaterialTheme.betterTubeColors.warningOrange
+                else -> MaterialTheme.betterTubeColors.accent
+            }
+        if (item.progress < 0f) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(5.dp),
+                color = progressColor,
+                trackColor = MaterialTheme.betterTubeColors.borderSubtle,
+                strokeCap = StrokeCap.Round,
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { item.progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(5.dp),
+                color = progressColor,
+                trackColor = MaterialTheme.betterTubeColors.borderSubtle,
+                strokeCap = StrokeCap.Round,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = item.speedText.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    when (item.status) {
+                        DownloadingTaskStatus.Running -> MaterialTheme.betterTubeColors.accent
+                        DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+            Text(
+                text = item.percentText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         if (!item.errorMessage.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = item.errorMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = item.errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -222,33 +250,13 @@ internal fun DownloadTaskDetailSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Button(
+            SecondaryPillButton(
+                text = stringResource(R.string.cancel),
                 onClick = onCancelTask,
-                shape = RoundedCornerShape(50),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                modifier =
-                    Modifier.weight(1f)
-                        .heightIn(min = 52.dp)
-                        .testTag("download_detail_cancel_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Cancel,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.cancel),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                leadingIcon = Icons.Outlined.Cancel,
+                testTag = "download_detail_cancel_button",
+                modifier = Modifier.weight(1f),
+            )
 
             PrimaryButton(
                 text =
@@ -264,23 +272,28 @@ internal fun DownloadTaskDetailSheetContent(
         }
 
         if (item.status == DownloadingTaskStatus.Failed) {
-            val context = LocalContext.current
-            val rawError = item.rawErrorForReport ?: item.errorMessage.orEmpty()
+            val rawErr = item.rawErrorForReport ?: item.errorMessage.orEmpty()
             val showBrowserBtn =
-                remember(rawError, onOpenInBrowser) {
+                remember(rawErr, onOpenInBrowser) {
                     onOpenInBrowser != null &&
-                        (BrokenSiteReportUtil.shouldOfferBrowserFallback(rawError) ||
-                            rawError.isBlank())
+                        (BrokenSiteReportUtil.shouldOfferBrowserFallback(rawErr) ||
+                            rawErr.isBlank())
                 }
             if (showBrowserBtn && onOpenInBrowser != null) {
                 val browserUrl =
-                    remember(item.task.url, rawError) {
-                        BrokenSiteReportUtil.suggestedBrowserUrl(item.task.url, rawError)
+                    remember(item.task.url, rawErr) {
+                        BrokenSiteReportUtil.suggestedBrowserUrl(item.task.url, rawErr)
                     }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = { onOpenInBrowser(browserUrl) },
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     modifier =
                         Modifier.fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -300,10 +313,14 @@ internal fun DownloadTaskDetailSheetContent(
             }
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
-                onClick = {
-                    showBugReportDialog = true
-                },
-                shape = RoundedCornerShape(50),
+                onClick = { showBugReportDialog = true },
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                 modifier =
                     Modifier.fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -360,18 +377,23 @@ internal fun ItemActionsSheetContent(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
     ) {
         Row(
             modifier =
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp, top = 6.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier =
-                    Modifier.size(52.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    Modifier.size(width = 64.dp, height = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
                 contentAlignment = Alignment.Center,
             ) {
                 val thumbModel = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
@@ -402,7 +424,8 @@ internal fun ItemActionsSheetContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.info.videoTitle,
-                    style = MaterialTheme.typography.titleSmall,
+                    style =
+                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -427,7 +450,7 @@ internal fun ItemActionsSheetContent(
 
             IconButton(
                 onClick = onRename,
-                modifier = Modifier.size(48.dp).testTag("action_sheet_rename_button"),
+                modifier = Modifier.testTag("action_sheet_rename_button"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
@@ -437,37 +460,60 @@ internal fun ItemActionsSheetContent(
             }
         }
 
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.betterTubeColors.divider)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SheetActionRow(
+                    icon = Icons.Outlined.Lock,
+                    label = stringResource(R.string.play_action_lock_vault),
+                    onClick = onLockIntoVault,
+                    testTag = "action_lock_vault",
+                )
 
-        SheetActionRow(
-            icon = Icons.Outlined.Lock,
-            label = stringResource(R.string.play_action_lock_vault),
-            onClick = onLockIntoVault,
-            testTag = "action_lock_vault",
-        )
+                if (item.category == MediaItemCategory.Video) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.betterTubeColors.borderSubtle,
+                    )
+                    SheetActionRow(
+                        icon = Icons.Outlined.MusicNote,
+                        label = stringResource(R.string.play_action_convert_audio),
+                        onClick = onConvertToAudio,
+                        testTag = "action_convert_audio",
+                    )
+                }
 
-        if (item.category == MediaItemCategory.Video) {
-            SheetActionRow(
-                icon = Icons.Outlined.MusicNote,
-                label = stringResource(R.string.play_action_convert_audio),
-                onClick = onConvertToAudio,
-                testTag = "action_convert_audio",
-            )
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.betterTubeColors.borderSubtle,
+                )
+
+                SheetActionRow(
+                    icon = Icons.Outlined.Share,
+                    label = stringResource(R.string.play_action_share),
+                    onClick = onShare,
+                    testTag = "action_share_file",
+                )
+
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.betterTubeColors.borderSubtle,
+                )
+
+                SheetActionRow(
+                    icon = Icons.Outlined.Delete,
+                    label = stringResource(R.string.play_action_delete_file),
+                    onClick = onDeleteFile,
+                    testTag = "action_delete_file",
+                    isDestructive = true,
+                )
+            }
         }
-
-        SheetActionRow(
-            icon = Icons.Outlined.Share,
-            label = stringResource(R.string.play_action_share),
-            onClick = onShare,
-            testTag = "action_share_file",
-        )
-
-        SheetActionRow(
-            icon = Icons.Outlined.Delete,
-            label = stringResource(R.string.play_action_delete_file),
-            onClick = onDeleteFile,
-            testTag = "action_delete_file",
-        )
     }
 }
 
@@ -477,27 +523,31 @@ private fun SheetActionRow(
     label: String,
     onClick: () -> Unit,
     testTag: String,
+    isDestructive: Boolean = false,
 ) {
+    val contentTint =
+        if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+
     Row(
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = 54.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = contentTint,
             modifier = Modifier.size(22.dp),
         )
-        Spacer(modifier = Modifier.width(18.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            color = contentTint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -518,11 +568,12 @@ fun RenameFileDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("rename_dialog"),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.betterTubeColors.surfaceCard,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
             tonalElevation = 0.dp,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp)) {
                 Text(
                     text = stringResource(R.string.play_rename_title),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -542,12 +593,14 @@ fun RenameFileDialog(
                     colors =
                         OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.betterTubeColors.accent,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            unfocusedBorderColor = MaterialTheme.betterTubeColors.borderSubtle,
+                            focusedContainerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                            unfocusedContainerColor = MaterialTheme.betterTubeColors.surfaceElevated,
                             focusedTextColor = MaterialTheme.colorScheme.onSurface,
                             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                             cursorColor = MaterialTheme.betterTubeColors.accent,
                         ),
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().testTag("rename_text_field"),
                 )
                 Spacer(modifier = Modifier.height(20.dp))
@@ -555,43 +608,29 @@ fun RenameFileDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Button(
+                    SecondaryPillButton(
+                        text = stringResource(R.string.cancel),
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(50),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        modifier =
-                            Modifier.weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("rename_cancel_button"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cancel),
-                            style =
-                                MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                        )
-                    }
+                        testTag = "rename_cancel_button",
+                        modifier = Modifier.weight(1f),
+                    )
                     Button(
                         onClick = { onConfirm(name) },
                         enabled = name.isNotBlank(),
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(999.dp),
                         colors =
                             ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.betterTubeColors.accent,
                                 contentColor = MaterialTheme.betterTubeColors.onAccent,
-                                disabledContainerColor = MaterialTheme.betterTubeColors.disabledContainer,
-                                disabledContentColor = MaterialTheme.betterTubeColors.disabledContent,
+                                disabledContainerColor =
+                                    MaterialTheme.betterTubeColors.disabledContainer,
+                                disabledContentColor =
+                                    MaterialTheme.betterTubeColors.disabledContent,
                             ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         modifier =
                             Modifier.weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 52.dp)
                                 .testTag("rename_save_button"),
                     ) {
                         Text(
@@ -612,7 +651,7 @@ fun RenameFileDialog(
 @Composable
 private fun DownloadTaskDetailSheetPreview() {
     BetterTubeTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        Surface(color = MaterialTheme.betterTubeColors.surfaceCard) {
             DownloadTaskDetailSheetContent(
                 item =
                     DownloadingUiItem(
@@ -639,7 +678,7 @@ private fun DownloadTaskDetailSheetPreview() {
 @Composable
 private fun ItemActionsSheetPreview() {
     BetterTubeTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        Surface(color = MaterialTheme.betterTubeColors.surfaceCard) {
             ItemActionsSheetContent(
                 item =
                     PlayLibraryItem(

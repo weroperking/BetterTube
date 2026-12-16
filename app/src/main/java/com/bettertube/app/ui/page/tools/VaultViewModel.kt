@@ -36,7 +36,6 @@ enum class VaultStage {
     OnboardingIntro,
     CreatePin,
     ConfirmCreatePin,
-    OnboardingEmail,
     EnterPin,
     Unlocked,
     SecuritySettings,
@@ -184,12 +183,13 @@ class VaultViewModel(
                 inOnboardingFlow = true
                 VaultStage.OnboardingIntro
             }
-            VaultSecurityUtil.isOnboardingPending() -> {
-                if (VaultSecurityUtil.isLockRequired()) VaultStage.EnterPin
-                else VaultStage.OnboardingEmail
-            }
             VaultSecurityUtil.isLockRequired() -> VaultStage.EnterPin
-            else -> VaultStage.Unlocked
+            else -> {
+                if (VaultSecurityUtil.isOnboardingPending()) {
+                    VaultSecurityUtil.setOnboardingCompleted(true)
+                }
+                VaultStage.Unlocked
+            }
         }
 
     fun startOnboardingPinSetup() {
@@ -199,23 +199,6 @@ class VaultViewModel(
         returnToSecurityAfterPin = false
         inOnboardingFlow = true
         _stage.value = VaultStage.CreatePin
-    }
-
-    fun completeOnboardingWithEmail(email: String) {
-        val cleaned = email.trim()
-        if (cleaned.isNotEmpty()) {
-            VaultSecurityUtil.setSecurityEmail(cleaned)
-            _messages.tryEmit(appContext.getString(R.string.vault_security_email_saved))
-        }
-        inOnboardingFlow = false
-        VaultSecurityUtil.setOnboardingCompleted(true)
-        _stage.value = VaultStage.Unlocked
-    }
-
-    fun skipOnboardingEmail() {
-        inOnboardingFlow = false
-        VaultSecurityUtil.setOnboardingCompleted(true)
-        _stage.value = VaultStage.Unlocked
     }
 
     fun markBiometricAutoPromptConsumed() {
@@ -254,20 +237,15 @@ class VaultViewModel(
                     _enteredPin.value = ""
                     _messages.tryEmit(appContext.getString(R.string.vault_pin_saved))
                     _stage.value =
-                        when {
-                            returnToSecurityAfterPin -> {
-                                returnToSecurityAfterPin = false
-                                inOnboardingFlow = false
-                                VaultSecurityUtil.setOnboardingCompleted(true)
-                                VaultStage.SecuritySettings
-                            }
-                            inOnboardingFlow -> {
-                                VaultStage.OnboardingEmail
-                            }
-                            else -> {
-                                VaultSecurityUtil.setOnboardingCompleted(true)
-                                VaultStage.Unlocked
-                            }
+                        if (returnToSecurityAfterPin) {
+                            returnToSecurityAfterPin = false
+                            inOnboardingFlow = false
+                            VaultSecurityUtil.setOnboardingCompleted(true)
+                            VaultStage.SecuritySettings
+                        } else {
+                            inOnboardingFlow = false
+                            VaultSecurityUtil.setOnboardingCompleted(true)
+                            VaultStage.Unlocked
                         }
                 } else {
                     pendingFirstPin = ""
@@ -281,12 +259,13 @@ class VaultViewModel(
                 if (VaultSecurityUtil.verifyPin(pin)) {
                     _enteredPin.value = ""
                     _pinError.value = null
+                    if (VaultSecurityUtil.isOnboardingPending()) {
+                        VaultSecurityUtil.setOnboardingCompleted(true)
+                    }
                     viewModelScope.launch {
                         MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
                     }
-                    _stage.value =
-                        if (VaultSecurityUtil.isOnboardingPending()) VaultStage.OnboardingEmail
-                        else VaultStage.Unlocked
+                    _stage.value = VaultStage.Unlocked
                 } else {
                     _enteredPin.value = ""
                     _pinError.value = appContext.getString(R.string.vault_pin_incorrect)
@@ -315,7 +294,6 @@ class VaultViewModel(
             }
 
             VaultStage.OnboardingIntro,
-            VaultStage.OnboardingEmail,
             VaultStage.Unlocked,
             VaultStage.SecuritySettings -> Unit
         }
@@ -325,12 +303,13 @@ class VaultViewModel(
         VaultSecurityUtil.onBiometricUnlocked()
         _enteredPin.value = ""
         _pinError.value = null
+        if (VaultSecurityUtil.isOnboardingPending()) {
+            VaultSecurityUtil.setOnboardingCompleted(true)
+        }
         viewModelScope.launch {
             MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
         }
-        _stage.value =
-            if (VaultSecurityUtil.isOnboardingPending()) VaultStage.OnboardingEmail
-            else VaultStage.Unlocked
+        _stage.value = VaultStage.Unlocked
     }
 
     fun onBiometricError(error: String) {
@@ -418,27 +397,6 @@ class VaultViewModel(
 
     fun setBiometricEnabled(enabled: Boolean) {
         VaultSecurityUtil.setBiometricEnabled(enabled)
-    }
-
-    fun saveSecurityEmail(email: String) {
-        VaultSecurityUtil.setSecurityEmail(email)
-        val msgRes =
-            if (email.isBlank()) R.string.vault_security_email_cleared
-            else R.string.vault_security_email_saved
-        _messages.tryEmit(appContext.getString(msgRes))
-    }
-
-    fun verifyRecoveryEmailAndStartReset(candidateEmail: String): Boolean {
-        if (!VaultSecurityUtil.matchesSecurityEmail(candidateEmail)) {
-            _messages.tryEmit(appContext.getString(R.string.vault_security_email_mismatch))
-            return false
-        }
-        _enteredPin.value = ""
-        _pinError.value = null
-        pendingFirstPin = ""
-        returnToSecurityAfterPin = false
-        _stage.value = VaultStage.CreatePin
-        return true
     }
 
     fun selectCategory(category: MediaItemCategory) {

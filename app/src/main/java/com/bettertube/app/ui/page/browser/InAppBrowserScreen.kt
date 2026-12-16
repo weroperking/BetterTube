@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -228,12 +229,12 @@ fun InAppBrowserScreen(
                     progress = { pageProgress / 100f },
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.betterTubeColors.accent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = MaterialTheme.betterTubeColors.surfaceElevated,
                 )
             } else {
                 HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.betterTubeColors.divider,
+                    thickness = 1.dp,
+                    color = MaterialTheme.betterTubeColors.borderSubtle,
                 )
             }
 
@@ -396,13 +397,15 @@ private fun BrowserTopBar(
     onReloadOrStop: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var isAddressFocused by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
             onClick = onClose,
-            modifier = Modifier.size(48.dp).testTag("browser_close_button"),
+            modifier = Modifier.testTag("browser_close_button"),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Close,
@@ -414,7 +417,7 @@ private fun BrowserTopBar(
         IconButton(
             onClick = onBack,
             enabled = canGoBack,
-            modifier = Modifier.size(48.dp).testTag("browser_back_button"),
+            modifier = Modifier.testTag("browser_back_button"),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -427,18 +430,27 @@ private fun BrowserTopBar(
 
         Surface(
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.betterTubeColors.surfaceCard,
+            border =
+                BorderStroke(
+                    width = if (isAddressFocused) 1.5.dp else 1.dp,
+                    color =
+                        if (isAddressFocused) MaterialTheme.betterTubeColors.accent
+                        else MaterialTheme.betterTubeColors.borderSubtle,
+                ),
+            tonalElevation = 0.dp,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Public,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint =
+                        if (isAddressFocused) MaterialTheme.betterTubeColors.accent
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -463,7 +475,10 @@ private fun BrowserTopBar(
                         cursorBrush = SolidColor(MaterialTheme.betterTubeColors.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { onSubmitAddress() }),
-                        modifier = Modifier.fillMaxWidth().testTag("browser_address_input"),
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .onFocusChanged { isAddressFocused = it.isFocused }
+                                .testTag("browser_address_input"),
                     )
                 }
             }
@@ -472,7 +487,7 @@ private fun BrowserTopBar(
         if (canGoForward) {
             IconButton(
                 onClick = onForward,
-                modifier = Modifier.size(48.dp).testTag("browser_forward_button"),
+                modifier = Modifier.testTag("browser_forward_button"),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
@@ -484,7 +499,7 @@ private fun BrowserTopBar(
 
         IconButton(
             onClick = onReloadOrStop,
-            modifier = Modifier.size(48.dp).testTag("browser_reload_button"),
+            modifier = Modifier.testTag("browser_reload_button"),
         ) {
             Icon(
                 imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
@@ -530,7 +545,7 @@ private fun BrowserDownloadFab(
         shape = CircleShape,
         containerColor =
             if (mediaCount > 0) MaterialTheme.betterTubeColors.accent
-            else MaterialTheme.colorScheme.surfaceVariant,
+            else MaterialTheme.betterTubeColors.surfaceElevated,
         contentColor =
             if (mediaCount > 0) MaterialTheme.betterTubeColors.onAccent
             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -585,7 +600,7 @@ private fun DetectedMediaBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
             )
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.betterTubeColors.divider)
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.betterTubeColors.borderSubtle)
 
             if (items.isEmpty()) {
                 Box(
@@ -631,12 +646,13 @@ private fun DetectedMediaRow(
             ?: stringResource(R.string.browser_media_unknown_size)
 
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        onClick = onChooseQuality,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.betterTubeColors.surfaceElevated,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
         modifier =
             Modifier.fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
-                .clickable(onClick = onChooseQuality)
                 .testTag("browser_media_item_${item.id.hashCode()}"),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -724,7 +740,13 @@ private fun DetectedMediaRow(
                 ) {
                     OutlinedButton(
                         onClick = onChooseQuality,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                        colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.betterTubeColors.surfaceCard,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                         modifier =
                             Modifier.weight(1f)
                                 .heightIn(min = 48.dp)
@@ -745,7 +767,7 @@ private fun DetectedMediaRow(
 
                     Button(
                         onClick = onDirectDownload,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(999.dp),
                         colors =
                             ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.betterTubeColors.accent,

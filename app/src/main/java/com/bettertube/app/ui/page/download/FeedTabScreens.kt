@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,14 +24,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileOpen
@@ -38,9 +40,8 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,10 +78,16 @@ import com.bettertube.app.data.MusicFeedContent
 import com.bettertube.app.data.MusicMoodCategory
 import com.bettertube.app.data.SubscribedChannel
 import com.bettertube.app.data.SubscriptionFeedContent
+import com.bettertube.app.ui.components.BetterPillChip
+import com.bettertube.app.ui.components.BetterTubeMascot
+import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.OfflineState
+import com.bettertube.app.ui.components.PaperclipCard
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.SongRow
 import com.bettertube.app.ui.components.VideoCard
+import com.bettertube.app.ui.components.rememberMascotGazeController
+import com.bettertube.app.ui.components.trackMascotGaze
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.PreferenceUtil
@@ -98,18 +105,22 @@ fun FeedErrorState(
     secondaryTestTag: String? = null,
 ) {
     Box(
-        modifier = modifier.fillMaxSize().padding(horizontal = 28.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.betterTubeColors.canvas)
+                .padding(horizontal = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.ErrorOutline,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(60.dp),
             )
             Text(
                 text = title,
@@ -137,8 +148,13 @@ fun FeedErrorState(
             if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
                 OutlinedButton(
                     onClick = onSecondaryAction,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.betterTubeColors.surfaceCard,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     modifier =
                         Modifier.widthIn(max = 220.dp)
                             .heightIn(min = 48.dp)
@@ -150,7 +166,6 @@ fun FeedErrorState(
                     Text(
                         text = secondaryActionLabel,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -169,6 +184,8 @@ fun YouTubeFeedTab(
     onVideoClick: (FeedVideoItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val gazeController = rememberMascotGazeController(initialX = 0f, initialY = 0.08f)
+
     LaunchedEffect(isOnline) {
         if (isOnline) {
             onEnsureLoaded()
@@ -180,43 +197,79 @@ fun YouTubeFeedTab(
         return
     }
 
-    when (state) {
-        FeedUiState.Idle,
-        FeedUiState.Loading -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.betterTubeColors.accent)
-            }
-        }
-
-        is FeedUiState.Error -> {
-            FeedErrorState(
-                title = stringResource(R.string.feed_error_youtube_title),
-                message = state.message,
-                onRetry = onRetry,
-                retryTestTag = "youtube_error_retry_button",
-                modifier = modifier,
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.betterTubeColors.canvas)
+                .trackMascotGaze(gazeController),
+    ) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(top = 4.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            BetterTubeMascot(
+                pose = MascotPose.Peeking,
+                gazeX = gazeController.targetX,
+                gazeY = gazeController.targetY,
+                contentDescription = stringResource(R.string.cd_mascot_hero),
+                modifier =
+                    Modifier.size(width = 92.dp, height = 44.dp)
+                        .offset(y = 3.dp)
+                        .testTag("youtube_mascot_header"),
+            )
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.betterTubeColors.borderSubtle,
             )
         }
 
-        is FeedUiState.Success -> {
-            if (state.data.isEmpty()) {
-                EmptyFeedMessage(onRefresh = onRetry, modifier = modifier)
-            } else {
-                LazyColumn(
-                    modifier = modifier.fillMaxSize().testTag("youtube_feed_list"),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+        when (state) {
+            FeedUiState.Idle,
+            FeedUiState.Loading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    items(items = state.data, key = { it.id }) { video ->
-                        VideoCard(
-                            title = video.title,
-                            channelName = video.channelName,
-                            durationText = video.durationText,
-                            thumbnailUrl = video.thumbnailUrl,
-                            avatarUrl = video.channelAvatarUrl,
-                            onClick = { onVideoClick(video) },
-                            onDownloadClick = { onVideoClick(video) },
-                            testTag = "youtube_video_${video.id}",
-                        )
+                    CircularProgressIndicator(color = MaterialTheme.betterTubeColors.accent)
+                }
+            }
+
+            is FeedUiState.Error -> {
+                FeedErrorState(
+                    title = stringResource(R.string.feed_error_youtube_title),
+                    message = state.message,
+                    onRetry = onRetry,
+                    retryTestTag = "youtube_error_retry_button",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            is FeedUiState.Success -> {
+                if (state.data.isEmpty()) {
+                    EmptyFeedMessage(onRefresh = onRetry, modifier = Modifier.weight(1f))
+                } else {
+                    LazyColumn(
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .weight(1f)
+                                .testTag("youtube_feed_list"),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+                    ) {
+                        items(items = state.data, key = { it.id }) { video ->
+                            VideoCard(
+                                title = video.title,
+                                channelName = video.channelName,
+                                durationText = video.durationText,
+                                thumbnailUrl = video.thumbnailUrl,
+                                avatarUrl = video.channelAvatarUrl,
+                                onClick = { onVideoClick(video) },
+                                onDownloadClick = { onVideoClick(video) },
+                                testTag = "youtube_video_${video.id}",
+                            )
+                        }
                     }
                 }
             }
@@ -246,6 +299,8 @@ fun MusicFeedTab(
     onOpenRegionSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val gazeController = rememberMascotGazeController(initialX = 0f, initialY = 0.1f)
+
     LaunchedEffect(isOnline) {
         if (isOnline) {
             onEnsureLoaded()
@@ -265,10 +320,18 @@ fun MusicFeedTab(
         }
     val availableMoods = (state as? FeedUiState.Success)?.data?.moods.orEmpty()
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.betterTubeColors.canvas)
+                .trackMascotGaze(gazeController)
+    ) {
         MusicDiscoveryHeader(
             query = musicSearchQuery,
             regionLabel = resolvedRegionLabel,
+            gazeX = gazeController.targetX,
+            gazeY = gazeController.targetY,
             onQueryChanged = onMusicQueryChanged,
             onSubmit = onSubmitMusicSearch,
             onClear = onClearMusicSearch,
@@ -328,7 +391,7 @@ fun MusicFeedTab(
                     val visibleMixes = if (mixesExpanded) mixes else mixes.take(4)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().weight(1f).testTag("music_feed_list"),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
                     ) {
                         if (onImportPlaylistClick != null) {
                             item(key = "import_playlist_card") {
@@ -437,8 +500,7 @@ fun MusicFeedTab(
                                     ) {
                                         IconButton(
                                             onClick = onToggleMixes,
-                                            modifier =
-                                                Modifier.size(48.dp).testTag("music_mixes_expand"),
+                                            modifier = Modifier.testTag("music_mixes_expand"),
                                         ) {
                                             Icon(
                                                 imageVector =
@@ -493,15 +555,29 @@ private fun SectionHeading(text: String) {
 private fun MusicDiscoveryHeader(
     query: String,
     regionLabel: String,
+    gazeX: Float,
+    gazeY: Float,
     onQueryChanged: (String) -> Unit,
     onSubmit: () -> Unit,
     onClear: () -> Unit,
     onRegionClick: (() -> Unit)?,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Mascot peeking directly over the Music Hub search bar (IMG-05 15 / Music Hub)
+        BetterTubeMascot(
+            pose = MascotPose.Peeking,
+            gazeX = gazeX,
+            gazeY = gazeY,
+            contentDescription = stringResource(R.string.cd_mascot_hero),
+            modifier =
+                Modifier.size(width = 92.dp, height = 44.dp)
+                    .offset(y = 3.dp)
+                    .testTag("music_mascot_header"),
+        )
+
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChanged,
@@ -509,12 +585,13 @@ private fun MusicDiscoveryHeader(
             placeholder = {
                 Text(
                     text = stringResource(R.string.music_search_hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(999.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             leadingIcon = {
@@ -529,7 +606,7 @@ private fun MusicDiscoveryHeader(
                     if (query.isNotEmpty()) {
                         IconButton(
                             onClick = onClear,
-                            modifier = Modifier.size(48.dp).testTag("music_search_clear"),
+                            modifier = Modifier.testTag("music_search_clear"),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Clear,
@@ -540,7 +617,7 @@ private fun MusicDiscoveryHeader(
                     }
                     IconButton(
                         onClick = onSubmit,
-                        modifier = Modifier.size(48.dp).testTag("music_search_submit"),
+                        modifier = Modifier.testTag("music_search_submit"),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Search,
@@ -552,28 +629,34 @@ private fun MusicDiscoveryHeader(
             },
             colors =
                 OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    cursorColor = MaterialTheme.betterTubeColors.accent,
                     focusedBorderColor = MaterialTheme.betterTubeColors.accent,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    unfocusedBorderColor = MaterialTheme.betterTubeColors.borderSubtle,
+                    focusedContainerColor = MaterialTheme.betterTubeColors.surfaceCard,
+                    unfocusedContainerColor = MaterialTheme.betterTubeColors.surfaceCard,
                 ),
         )
 
-        Row(
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Centered Region pill (IMG-05 15)
+        Box(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            contentAlignment = Alignment.Center,
         ) {
             Surface(
                 onClick = { onRegionClick?.invoke() },
                 enabled = onRegionClick != null,
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.betterTubeColors.surfaceCard,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                tonalElevation = 0.dp,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("music_region_chip"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -592,7 +675,7 @@ private fun MusicDiscoveryHeader(
                     )
                     if (onRegionClick != null) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
                             contentDescription = stringResource(R.string.cd_chevron_right),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -616,40 +699,19 @@ private fun MoodFilterChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "mood_all") {
-            FilterChip(
+            BetterPillChip(
+                label = stringResource(R.string.music_mood_all),
                 selected = selectedMoodId == null,
                 onClick = { onSelectMood(null) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.music_mood_all),
-                        maxLines = 1,
-                    )
-                },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("music_mood_all"),
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
-                        selectedLabelColor = MaterialTheme.betterTubeColors.accent,
-                    ),
             )
         }
         items(items = moods, key = { it.id }) { mood ->
-            FilterChip(
+            BetterPillChip(
+                label = mood.title,
                 selected = selectedMoodId == mood.id,
                 onClick = { onSelectMood(mood) },
-                label = {
-                    Text(
-                        text = mood.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("music_mood_${mood.id}"),
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
-                        selectedLabelColor = MaterialTheme.betterTubeColors.accent,
-                    ),
             )
         }
     }
@@ -714,7 +776,7 @@ private fun MusicSearchResultsBody(
             } else {
                 LazyColumn(
                     modifier = modifier.fillMaxSize().testTag("music_search_results_list"),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
                 ) {
                     if (moods.isNotEmpty() && selectedMoodId != null) {
                         item(key = "active_mood_chips") {
@@ -780,19 +842,20 @@ private fun PlaylistImportBanner(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().testTag("music_import_playlist_card"),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier =
                     Modifier.size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f)),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -806,7 +869,7 @@ private fun PlaylistImportBanner(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.playlist_import_action),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -821,10 +884,10 @@ private fun PlaylistImportBanner(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.cd_chevron_right),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                imageVector = Icons.Outlined.Add,
+                contentDescription = stringResource(R.string.playlist_import_action),
+                tint = MaterialTheme.betterTubeColors.accent,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
@@ -838,76 +901,77 @@ private fun LibraryPlaylistCollageCard(
     testTag: String = "music_library_card_${playlist.id}",
 ) {
     val thumbs = playlist.thumbnailUrls
-    Column(
-        modifier =
-            modifier
-                .width(156.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onClick)
-                .testTag(testTag)
+    PaperclipCard(
+        onClick = onClick,
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(10.dp),
+        modifier = modifier.width(166.dp).testTag(testTag),
     ) {
-        Box(
-            modifier =
-                Modifier.size(156.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    CollageTile(
-                        url = thumbs.getOrNull(0),
-                        modifier = Modifier.weight(1f).fillMaxSize(),
-                    )
-                    CollageTile(
-                        url = thumbs.getOrNull(1) ?: thumbs.getOrNull(0),
-                        modifier = Modifier.weight(1f).fillMaxSize(),
-                    )
-                }
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    CollageTile(
-                        url = thumbs.getOrNull(2) ?: thumbs.getOrNull(0),
-                        modifier = Modifier.weight(1f).fillMaxSize(),
-                    )
-                    CollageTile(
-                        url = thumbs.getOrNull(3) ?: thumbs.getOrNull(1) ?: thumbs.getOrNull(0),
-                        modifier = Modifier.weight(1f).fillMaxSize(),
-                    )
-                }
-            }
-
+        Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .height(54.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors =
-                                    listOf(
-                                        Color.Transparent,
-                                        MaterialTheme.betterTubeColors.scrim,
-                                    )
-                            )
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated)
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        CollageTile(
+                            url = thumbs.getOrNull(0),
+                            modifier = Modifier.weight(1f).fillMaxSize(),
                         )
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
-                contentDescription = playlist.title,
-                tint = MaterialTheme.betterTubeColors.badgeContent,
-                modifier =
-                    Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = 6.dp)
-                        .size(28.dp),
+                        CollageTile(
+                            url = thumbs.getOrNull(1) ?: thumbs.getOrNull(0),
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                        )
+                    }
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        CollageTile(
+                            url = thumbs.getOrNull(2) ?: thumbs.getOrNull(0),
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                        )
+                        CollageTile(
+                            url = thumbs.getOrNull(3) ?: thumbs.getOrNull(1) ?: thumbs.getOrNull(0),
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(48.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors =
+                                        listOf(
+                                            Color.Transparent,
+                                            MaterialTheme.betterTubeColors.scrim,
+                                        )
+                                )
+                            )
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                    contentDescription = playlist.title,
+                    tint = MaterialTheme.betterTubeColors.badgeContent,
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 8.dp, bottom = 6.dp)
+                            .size(26.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = playlist.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = playlist.title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -917,7 +981,7 @@ private fun CollageTile(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = modifier.background(MaterialTheme.betterTubeColors.surfaceElevated),
         contentAlignment = Alignment.Center,
     ) {
         if (!url.isNullOrBlank()) {
@@ -964,14 +1028,21 @@ fun SubFeedTab(
     when (state) {
         FeedUiState.Idle,
         FeedUiState.Loading -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = modifier.fillMaxSize().background(MaterialTheme.betterTubeColors.canvas),
+                contentAlignment = Alignment.Center,
+            ) {
                 CircularProgressIndicator(color = MaterialTheme.betterTubeColors.accent)
             }
         }
 
         is FeedUiState.Error -> {
             Box(
-                modifier = modifier.fillMaxSize().padding(horizontal = 28.dp),
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.betterTubeColors.canvas)
+                        .padding(horizontal = 28.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -1008,7 +1079,14 @@ fun SubFeedTab(
                     )
                     OutlinedButton(
                         onClick = onSignInClick,
-                        modifier = Modifier.testTag("sub_error_signin_button"),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                        colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.betterTubeColors.surfaceCard,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("sub_error_signin_button"),
                     ) {
                         Text(text = stringResource(R.string.account_switch_account))
                     }
@@ -1033,7 +1111,9 @@ fun SubFeedTab(
                     }
                 }
 
-            Column(modifier = modifier.fillMaxSize()) {
+            Column(
+                modifier = modifier.fillMaxSize().background(MaterialTheme.betterTubeColors.canvas)
+            ) {
                 SubscribedChannelAvatarRow(
                     channels = content.channels,
                     selectedChannelId = selectedChannelId,
@@ -1041,41 +1121,50 @@ fun SubFeedTab(
                 )
                 AnimatedVisibility(visible = content.requiresSignIn) {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.betterTubeColors.surfaceCard,
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AccountCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(72.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.sub_signin_title),
-                                style =
-                                    MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = stringResource(R.string.sub_signin_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            PrimaryButton(
-                                text = stringResource(R.string.account_sign_in),
-                                onClick = onSignInClick,
-                                modifier = Modifier.widthIn(max = 220.dp),
-                                testTag = "sub_signin_button",
-                            )
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.betterTubeColors.accent,
+                                    modifier = Modifier.size(64.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.sub_signin_title),
+                                    style =
+                                        MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = stringResource(R.string.sub_signin_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                PrimaryButton(
+                                    text = stringResource(R.string.account_sign_in),
+                                    onClick = onSignInClick,
+                                    modifier = Modifier.widthIn(max = 220.dp),
+                                    testTag = "sub_signin_button",
+                                )
+                            }
                         }
                     }
                 }
@@ -1085,7 +1174,7 @@ fun SubFeedTab(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().testTag("sub_feed_list"),
-                            contentPadding = PaddingValues(bottom = 16.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
                         ) {
                             items(items = visibleVideos, key = { it.id }) { video ->
                                 VideoCard(
@@ -1121,19 +1210,20 @@ private fun SubscribedChannelAvatarRow(
     ) {
         if (channels.isEmpty()) {
             items(6) {
-                Box(
-                    modifier =
-                        Modifier.size(54.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.betterTubeColors.surfaceCard,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    modifier = Modifier.size(56.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Person,
-                        contentDescription = stringResource(R.string.sub_channel_slot_label),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.size(24.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = stringResource(R.string.sub_channel_slot_label),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
         } else {
@@ -1141,21 +1231,24 @@ private fun SubscribedChannelAvatarRow(
                 val selected = channel.id == selectedChannelId
                 Column(
                     modifier =
-                        Modifier.width(64.dp)
+                        Modifier.width(66.dp)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable(role = Role.Button) { onChannelClick(channel) }
+                            .padding(vertical = 2.dp)
                             .testTag("sub_channel_${channel.id}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Surface(
-                        modifier = Modifier.size(54.dp),
+                        modifier = Modifier.size(56.dp),
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.betterTubeColors.surfaceCard,
                         border =
                             BorderStroke(
-                                width = if (selected) 2.dp else 1.dp,
+                                width = if (selected) 2.5.dp else 1.dp,
                                 color =
                                     if (selected) MaterialTheme.betterTubeColors.accent
-                                    else MaterialTheme.colorScheme.outlineVariant,
+                                    else MaterialTheme.betterTubeColors.borderSubtle,
                             ),
                     ) {
                         if (!channel.avatarUrl.isNullOrBlank()) {
@@ -1177,10 +1270,13 @@ private fun SubscribedChannelAvatarRow(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = channel.name,
-                        style = MaterialTheme.typography.labelSmall,
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
                         color =
                             if (selected) MaterialTheme.betterTubeColors.accent
                             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1200,7 +1296,11 @@ private fun EmptyFeedMessage(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.fillMaxSize().padding(32.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.betterTubeColors.canvas)
+                .padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1225,7 +1325,7 @@ private fun EmptyFeedMessage(
 @Composable
 private fun SubFeedSignInPreview() {
     BetterTubeTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
+        Surface(color = MaterialTheme.betterTubeColors.canvas) {
             SubFeedTab(
                 state =
                     FeedUiState.Success(

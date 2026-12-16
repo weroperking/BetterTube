@@ -2,6 +2,7 @@
 
 package com.bettertube.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.bettertube.app.R
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -53,19 +56,63 @@ fun BetterBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    mascotPose: MascotPose? = MascotPose.GrippingSheet,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        modifier = modifier.testTag("better_bottom_sheet"),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        scrimColor = MaterialTheme.betterTubeColors.scrim,
-        dragHandle = { BetterSheetDragHandle() },
-        content = content,
-    )
+    if (mascotPose == null) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = sheetState,
+            modifier = modifier.testTag("better_bottom_sheet"),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = MaterialTheme.betterTubeColors.surfaceCard,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            scrimColor = MaterialTheme.betterTubeColors.scrim,
+            tonalElevation = 0.dp,
+            dragHandle = { BetterSheetDragHandle() },
+            content = content,
+        )
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = sheetState,
+            modifier = modifier.testTag("better_bottom_sheet"),
+            shape = RoundedCornerShape(0.dp),
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            scrimColor = MaterialTheme.betterTubeColors.scrim,
+            tonalElevation = 0.dp,
+            dragHandle = null,
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceCard,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 44.dp),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BetterSheetDragHandle()
+                        }
+                        content()
+                    }
+                }
+                BetterTubeMascot(
+                    pose = mascotPose,
+                    contentDescription = stringResource(R.string.cd_mascot_hero),
+                    modifier =
+                        Modifier.align(Alignment.TopCenter)
+                            .zIndex(1f)
+                            .size(width = 112.dp, height = 52.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -76,7 +123,7 @@ fun BetterSheetDragHandle(modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier =
-                Modifier.width(36.dp)
+                Modifier.width(38.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
@@ -95,6 +142,7 @@ fun BetterDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     message: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -109,6 +157,7 @@ fun BetterDialog(
             onSecondaryClick = onSecondaryClick,
             modifier = modifier.padding(horizontal = 24.dp),
             message = message,
+            headerContent = headerContent,
         )
     }
 }
@@ -123,30 +172,36 @@ internal fun BetterDialogCard(
     onSecondaryClick: () -> Unit,
     modifier: Modifier = Modifier,
     message: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("better_dialog"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                modifier =
-                    Modifier.size(56.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.betterTubeColors.accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = stringResource(R.string.cd_dialog_icon),
-                    tint = MaterialTheme.betterTubeColors.onAccent,
-                    modifier = Modifier.size(28.dp),
-                )
+            if (headerContent != null) {
+                headerContent()
+            } else {
+                Box(
+                    modifier =
+                        Modifier.size(56.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.betterTubeColors.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = stringResource(R.string.cd_dialog_icon),
+                        tint = MaterialTheme.betterTubeColors.onAccent,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
@@ -171,10 +226,10 @@ internal fun BetterDialogCard(
             ) {
                 Button(
                     onClick = onSecondaryClick,
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(999.dp),
                     colors =
                         ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -195,7 +250,7 @@ internal fun BetterDialogCard(
                 }
                 Button(
                     onClick = onPrimaryClick,
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(999.dp),
                     colors =
                         ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.betterTubeColors.accent,

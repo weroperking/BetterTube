@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.bettertube.app.App
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.RadioRow
+import com.bettertube.app.ui.components.SettingsGroupCard
+import com.bettertube.app.ui.components.SettingsGroupDivider
 import com.bettertube.app.ui.components.ToggleRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -131,49 +134,48 @@ fun DownloadSettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
             item {
-                DownloadSettingDetailRow(
-                    title = stringResource(R.string.download_path),
-                    subtitle = currentPath,
-                    onClick = {
-                        val initialUri =
-                            DOWNLOAD_TREE_URI.getString().takeIf { it.isNotBlank() }?.let(Uri::parse)
-                        folderPickerLauncher.launch(initialUri)
-                    },
-                    testTag = "download_path_row",
-                )
-            }
-            item {
-                DownloadSettingDetailRow(
-                    title = stringResource(R.string.max_download_tasks),
-                    subtitle =
-                        stringResource(
-                            R.string.max_download_tasks_summary,
-                            appSettings.maxWifiTasks,
-                            appSettings.maxMobileTasks,
-                        ),
-                    onClick = { showMaxTasksDialog = true },
-                    testTag = "max_download_tasks_row",
-                )
-            }
-            item {
-                DownloadSettingDetailRow(
-                    title = stringResource(R.string.download_speed_limit),
-                    subtitle = speedLimitSummary,
-                    onClick = { showSpeedLimitDialog = true },
-                    testTag = "download_speed_limit_row",
-                )
-            }
-            item {
-                ToggleRow(
-                    title = stringResource(R.string.download_via_mobile_data),
-                    subtitle = stringResource(R.string.download_via_mobile_data_desc),
-                    checked = appSettings.cellularDownload,
-                    onCheckedChange = { PreferenceUtil.modifyCellularDownload(it) },
-                    testTag = "download_mobile_data_toggle",
-                )
+                SettingsGroupCard {
+                    DownloadSettingDetailRow(
+                        title = stringResource(R.string.download_path),
+                        subtitle = currentPath,
+                        onClick = {
+                            val initialUri =
+                                DOWNLOAD_TREE_URI.getString().takeIf { it.isNotBlank() }?.let(Uri::parse)
+                            folderPickerLauncher.launch(initialUri)
+                        },
+                        testTag = "download_path_row",
+                    )
+                    SettingsGroupDivider()
+                    DownloadSettingDetailRow(
+                        title = stringResource(R.string.max_download_tasks),
+                        subtitle =
+                            stringResource(
+                                R.string.max_download_tasks_summary,
+                                appSettings.maxWifiTasks,
+                                appSettings.maxMobileTasks,
+                            ),
+                        onClick = { showMaxTasksDialog = true },
+                        testTag = "max_download_tasks_row",
+                    )
+                    SettingsGroupDivider()
+                    DownloadSettingDetailRow(
+                        title = stringResource(R.string.download_speed_limit),
+                        subtitle = speedLimitSummary,
+                        onClick = { showSpeedLimitDialog = true },
+                        testTag = "download_speed_limit_row",
+                    )
+                    SettingsGroupDivider()
+                    ToggleRow(
+                        title = stringResource(R.string.download_via_mobile_data),
+                        subtitle = stringResource(R.string.download_via_mobile_data_desc),
+                        checked = appSettings.cellularDownload,
+                        onCheckedChange = { PreferenceUtil.modifyCellularDownload(it) },
+                        testTag = "download_mobile_data_toggle",
+                    )
+                }
             }
         }
     }
@@ -215,7 +217,7 @@ private fun DownloadSettingDetailRow(
             Modifier.fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -261,8 +263,9 @@ private fun MaxDownloadTasksDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("max_tasks_dialog"),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.betterTubeColors.surfaceCard,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -294,10 +297,10 @@ private fun MaxDownloadTasksDialog(
                 ) {
                     Button(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(999.dp),
                         colors =
                             ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
                             ),
                         modifier =
@@ -313,7 +316,7 @@ private fun MaxDownloadTasksDialog(
                     }
                     Button(
                         onClick = { onConfirm(wifiCount, mobileCount) },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(999.dp),
                         colors =
                             ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.betterTubeColors.accent,
@@ -356,12 +359,13 @@ private fun TaskStepperRow(
         )
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         ) {
             IconButton(
                 onClick = onDecrease,
                 enabled = value > 1,
-                modifier = Modifier.size(48.dp).testTag("${testTagPrefix}_decrease"),
+                modifier = Modifier.testTag("${testTagPrefix}_decrease"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Remove,
@@ -381,12 +385,13 @@ private fun TaskStepperRow(
         )
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         ) {
             IconButton(
                 onClick = onIncrease,
                 enabled = value < 10,
-                modifier = Modifier.size(48.dp).testTag("${testTagPrefix}_increase"),
+                modifier = Modifier.testTag("${testTagPrefix}_increase"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Add,
@@ -413,8 +418,9 @@ private fun SpeedLimitDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("speed_limit_dialog"),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.betterTubeColors.surfaceCard,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.padding(vertical = 18.dp)) {
@@ -424,7 +430,7 @@ private fun SpeedLimitDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
-                speedLimitPresets.forEach { preset ->
+                speedLimitPresets.forEachIndexed { index, preset ->
                     val selected =
                         if (!preset.rateLimitEnabled) !rateLimitEnabled
                         else rateLimitEnabled && currentMaxRate == preset.maxRateKbps
@@ -434,6 +440,9 @@ private fun SpeedLimitDialog(
                         onClick = { onSelect(preset.rateLimitEnabled, preset.maxRateKbps) },
                         testTag = preset.testTag,
                     )
+                    if (index < speedLimitPresets.lastIndex) {
+                        SettingsGroupDivider()
+                    }
                 }
             }
         }

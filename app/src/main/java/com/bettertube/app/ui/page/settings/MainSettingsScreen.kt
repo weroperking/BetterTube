@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,11 +29,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AltRoute
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Brightness2
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Email
@@ -40,6 +43,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Share
@@ -50,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -68,12 +74,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.bettertube.app.R
 import com.bettertube.app.ui.common.LocalDarkTheme
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.components.BetterTubeBadge
+import com.bettertube.app.ui.components.BetterTubeMascot
+import com.bettertube.app.ui.components.MascotPose
+import com.bettertube.app.ui.components.SettingsGroupCard
+import com.bettertube.app.ui.components.SettingsGroupDivider
 import com.bettertube.app.ui.components.SettingsRow
-import com.bettertube.app.ui.components.UserJotFooterLinksRow
 import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -92,156 +102,277 @@ fun MainSettingsScreen(
     onOpenShareSheet: () -> Unit,
     modifier: Modifier = Modifier,
     contentRegion: String = "",
+    accountAvatarUrl: String? = null,
+    isAccountSignedIn: Boolean = false,
 ) {
     val context = LocalContext.current
     val currentThemeDesc = LocalDarkTheme.current.getDarkThemeDesc()
     val currentLanguageName = remember { getCurrentAppLocale() }.toDisplayName()
     val currentRegionName = regionPreferenceDisplayName(contentRegion)
+    val accentColor = MaterialTheme.betterTubeColors.accent
 
     LazyColumn(
         modifier = modifier.fillMaxSize().statusBarsPadding().testTag("settings_main_list"),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Text(
                 text = stringResource(R.string.settings),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
             )
         }
 
-        // Section: General
-        item { SettingsSectionHeader(title = stringResource(R.string.general_settings)) }
+        // Group 1: General (with mascot peeking behind top edge of the card)
         item {
-            SettingsRow(
-                icon = Icons.Outlined.Download,
-                title = stringResource(R.string.settings_download_settings),
-                onClick = { onNavigate(SettingsRoute.DownloadSettings) },
-                testTag = "settings_download_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Notifications,
-                title = stringResource(R.string.settings_notification_settings),
-                onClick = { onNavigate(SettingsRoute.NotificationSettings) },
-                testTag = "settings_notifications_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Brightness2,
-                title = stringResource(R.string.theme),
-                value = currentThemeDesc,
-                onClick = { onNavigate(SettingsRoute.Theme) },
-                testTag = "settings_theme_row",
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(8.dp)) }
-
-        // Section: Download tools (Recover deleted files, Vault)
-        item {
-            SettingsSectionHeader(title = stringResource(R.string.settings_section_download_tools))
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.RestoreFromTrash,
-                title = stringResource(R.string.settings_recover_deleted),
-                value = if (trashedCount > 0) trashedCount.toString() else null,
-                onClick = { onNavigate(SettingsRoute.RecoverDeleted) },
-                testTag = "settings_recover_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Lock,
-                title = stringResource(R.string.settings_vault),
-                value = null,
-                onClick = { onNavigate(SettingsRoute.Vault) },
-                testTag = "settings_vault_row",
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BetterTubeMascot(
+                    pose = MascotPose.Peeking,
+                    contentDescription = stringResource(R.string.cd_mascot_hero),
+                    modifier =
+                        Modifier.align(Alignment.TopEnd)
+                            .padding(end = 20.dp)
+                            .size(width = 86.dp, height = 50.dp),
+                )
+                SettingsGroupCard(modifier = Modifier.padding(top = 34.dp)) {
+                    SettingsCardHeader(title = stringResource(R.string.general_settings))
+                    SettingsRow(
+                        icon = Icons.Outlined.Download,
+                        iconTint = accentColor,
+                        title = stringResource(R.string.settings_download_settings),
+                        onClick = { onNavigate(SettingsRoute.DownloadSettings) },
+                        testTag = "settings_download_row",
+                    )
+                    SettingsGroupDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Notifications,
+                        iconTint = accentColor,
+                        title = stringResource(R.string.settings_notification_settings),
+                        onClick = { onNavigate(SettingsRoute.NotificationSettings) },
+                        testTag = "settings_notifications_row",
+                    )
+                    SettingsGroupDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Brightness2,
+                        iconTint = accentColor,
+                        title = stringResource(R.string.theme),
+                        value = currentThemeDesc,
+                        trailingContent = {
+                            Box(
+                                modifier =
+                                    Modifier.size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor)
+                            )
+                        },
+                        onClick = { onNavigate(SettingsRoute.Theme) },
+                        testTag = "settings_theme_row",
+                    )
+                }
+            }
         }
 
-        item { Spacer(modifier = Modifier.height(8.dp)) }
+        // Group 2: Download tools (Recover deleted files with orange badge, Vault)
+        item {
+            SettingsGroupCard {
+                SettingsCardHeader(title = stringResource(R.string.settings_section_download_tools))
+                SettingsRow(
+                    icon = Icons.Outlined.RestoreFromTrash,
+                    iconTint = accentColor,
+                    title = stringResource(R.string.settings_recover_deleted),
+                    value = null,
+                    trailingContent =
+                        if (trashedCount > 0) {
+                            {
+                                Box(
+                                    modifier =
+                                        Modifier.size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = trashedCount.toString(),
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                        color = MaterialTheme.betterTubeColors.onAccent,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    onClick = { onNavigate(SettingsRoute.RecoverDeleted) },
+                    testTag = "settings_recover_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Lock,
+                    iconTint = accentColor,
+                    title = stringResource(R.string.settings_vault),
+                    value = if (vaultedCount > 0) vaultedCount.toString() else null,
+                    onClick = { onNavigate(SettingsRoute.Vault) },
+                    testTag = "settings_vault_row",
+                )
+            }
+        }
 
-        // Section: Info
-        item { SettingsSectionHeader(title = stringResource(R.string.settings_section_info)) }
+        // Group 3: Info (Profile/Account + Language + Region + Feedback/Roadmap/Updates + Share + About)
         item {
-            SettingsRow(
-                icon = Icons.Outlined.AccountCircle,
-                title = stringResource(R.string.account_title),
-                value = accountLabel,
-                onClick = { onNavigate(SettingsRoute.Account) },
-                testTag = "settings_account_row",
+            SettingsGroupCard {
+                SettingsCardHeader(title = stringResource(R.string.settings_section_info))
+                SettingsAccountSummaryRow(
+                    accountLabel = accountLabel,
+                    avatarUrl = accountAvatarUrl,
+                    isSignedIn = isAccountSignedIn,
+                    onClick = { onNavigate(SettingsRoute.Account) },
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Language,
+                    title = stringResource(R.string.settings_language),
+                    value = currentLanguageName,
+                    onClick = { onNavigate(SettingsRoute.Language) },
+                    testTag = "settings_language_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Public,
+                    title = stringResource(R.string.settings_region),
+                    value = currentRegionName,
+                    onClick = { onNavigate(SettingsRoute.Region) },
+                    testTag = "settings_region_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                    title = stringResource(R.string.settings_feedback),
+                    onClick = { onNavigate(SettingsRoute.SendFeedback) },
+                    testTag = "settings_feedback_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.AltRoute,
+                    title = stringResource(R.string.userjot_roadmap_title),
+                    onClick = { UserJotManager.openRoadmap(context) },
+                    testTag = "settings_roadmap_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Campaign,
+                    title = stringResource(R.string.userjot_updates_title),
+                    onClick = { UserJotManager.openUpdates(context) },
+                    testTag = "settings_updates_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Share,
+                    title = stringResource(R.string.settings_share_app),
+                    onClick = onOpenShareSheet,
+                    testTag = "settings_share_app_row",
+                )
+                SettingsGroupDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Info,
+                    title = stringResource(R.string.settings_about),
+                    onClick = { onNavigate(SettingsRoute.About) },
+                    testTag = "settings_about_row",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCardHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsAccountSummaryRow(
+    accountLabel: String,
+    avatarUrl: String?,
+    isSignedIn: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .testTag("settings_account_row"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            modifier = Modifier.size(36.dp),
+        ) {
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = stringResource(R.string.cd_account_avatar),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector =
+                            if (isSignedIn) Icons.Outlined.Person
+                            else Icons.Outlined.AccountCircle,
+                        contentDescription = null,
+                        tint =
+                            if (isSignedIn) MaterialTheme.betterTubeColors.accent
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text =
+                    if (isSignedIn) accountLabel
+                    else stringResource(R.string.account_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text =
+                    if (isSignedIn) stringResource(R.string.account_active_user)
+                    else accountLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Language,
-                title = stringResource(R.string.settings_language),
-                value = currentLanguageName,
-                onClick = { onNavigate(SettingsRoute.Language) },
-                testTag = "settings_language_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Public,
-                title = stringResource(R.string.settings_region),
-                value = currentRegionName,
-                onClick = { onNavigate(SettingsRoute.Region) },
-                testTag = "settings_region_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                title = stringResource(R.string.settings_feedback),
-                onClick = { onNavigate(SettingsRoute.SendFeedback) },
-                testTag = "settings_feedback_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.AltRoute,
-                title = stringResource(R.string.userjot_roadmap_title),
-                onClick = { UserJotManager.openRoadmap(context) },
-                testTag = "settings_roadmap_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Campaign,
-                title = stringResource(R.string.userjot_updates_title),
-                onClick = { UserJotManager.openUpdates(context) },
-                testTag = "settings_updates_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Share,
-                title = stringResource(R.string.settings_share_app),
-                onClick = onOpenShareSheet,
-                testTag = "settings_share_app_row",
-            )
-        }
-        item {
-            SettingsRow(
-                icon = Icons.Outlined.Info,
-                title = stringResource(R.string.settings_about),
-                onClick = { onNavigate(SettingsRoute.About) },
-                testTag = "settings_about_row",
-            )
-        }
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-            UserJotFooterLinksRow(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                onOpenFeedback = { onNavigate(SettingsRoute.SendFeedback) },
-            )
-        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = stringResource(R.string.cd_chevron_right),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -328,7 +459,7 @@ fun ShareAppBottomSheet(
             ShareAppTarget(
                 labelRes = R.string.share_target_copy_link,
                 icon = Icons.Outlined.ContentCopy,
-                badgeColor = MaterialTheme.colorScheme.surfaceVariant,
+                badgeColor = MaterialTheme.betterTubeColors.surfaceElevated,
                 iconTint = MaterialTheme.colorScheme.onSurface,
                 testTag = "share_target_copy_link",
                 onClick = {
@@ -386,15 +517,16 @@ fun ShareAppBottomSheet(
                         color = MaterialTheme.betterTubeColors.link,
                         textDecoration = TextDecoration.Underline,
                         modifier =
-                            Modifier.clip(RoundedCornerShape(6.dp))
+                            Modifier.minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { uriHandler.openUri(projectUrl) }
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 4.dp),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.betterTubeColors.divider)
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.betterTubeColors.borderSubtle)
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
@@ -415,7 +547,7 @@ fun ShareAppBottomSheet(
                         Column(
                             modifier =
                                 Modifier.weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable(role = Role.Button, onClick = target.onClick)
                                     .padding(vertical = 6.dp)
                                     .testTag(target.testTag),

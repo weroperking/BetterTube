@@ -1,6 +1,7 @@
 package com.bettertube.app.ui.components.player
 
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.bettertube.app.R
+import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.VaultMediaStreaming
 import java.io.File
@@ -92,7 +93,7 @@ fun ImageViewerContent(
     Box(
         modifier =
             Modifier.fillMaxSize()
-                .background(Color.Black)
+                .background(MaterialTheme.colorScheme.background)
                 .pointerInput(isCurrentPage) {
                     detectTapGestures(
                         onDoubleTap = {
@@ -154,13 +155,16 @@ fun ImageViewerContent(
                     ),
         )
 
-        // Top Gradient Bar
         Row(
             modifier =
                 Modifier.fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
+                            colors =
+                                listOf(
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
+                                    Color.Transparent,
+                                )
                         )
                     )
                     .statusBarsPadding()
@@ -169,12 +173,12 @@ fun ImageViewerContent(
         ) {
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp).testTag("image_viewer_close_button"),
+                modifier = Modifier.testTag("image_viewer_close_button"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
 
@@ -183,15 +187,16 @@ fun ImageViewerContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(R.string.player_image_viewer),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -199,39 +204,43 @@ fun ImageViewerContent(
 
             if (pageCounterLabel != null) {
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.16f),
-                    modifier = Modifier.padding(horizontal = 4.dp).testTag("media_viewer_counter_badge"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceCard,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    modifier =
+                        Modifier.padding(horizontal = 4.dp).testTag("media_viewer_counter_badge"),
                 ) {
                     Text(
                         text = pageCounterLabel,
                         style =
-                            MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
             }
 
             IconButton(
                 onClick = onShareMedia,
-                modifier = Modifier.size(48.dp).testTag("image_viewer_share_button"),
+                modifier = Modifier.testTag("image_viewer_share_button"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Share,
                     contentDescription = stringResource(R.string.player_share_media),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
 
             IconButton(
                 onClick = { FileUtil.openFile(mediaPath, hintTitle = title) {} },
-                modifier = Modifier.size(48.dp).testTag("image_viewer_external_button"),
+                modifier = Modifier.testTag("image_viewer_external_button"),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                     contentDescription = stringResource(R.string.player_open_external),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

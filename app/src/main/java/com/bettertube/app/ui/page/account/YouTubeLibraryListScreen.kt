@@ -1,7 +1,7 @@
 package com.bettertube.app.ui.page.account
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Download
@@ -28,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +48,7 @@ import coil.compose.AsyncImage
 import com.bettertube.app.R
 import com.bettertube.app.data.FeedPlaylistItem
 import com.bettertube.app.data.FeedVideoItem
+import com.bettertube.app.ui.components.PaperclipCard
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.VideoCard
 import com.bettertube.app.ui.page.download.FeedUiState
@@ -83,7 +85,7 @@ fun YouTubeLibraryListScreen(
             trailingContent = {
                 IconButton(
                     onClick = onRefresh,
-                    modifier = Modifier.size(48.dp).testTag("yt_library_refresh_button"),
+                    modifier = Modifier.testTag("yt_library_refresh_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
@@ -178,7 +180,8 @@ private fun PlaylistsBody(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().testTag("yt_library_playlist_list"),
-                    contentPadding = PaddingValues(vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(items = state.data, key = { it.id }) { playlist ->
                         PlaylistRow(
@@ -198,70 +201,73 @@ private fun PlaylistRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("yt_library_playlist_${item.id}"),
-        verticalAlignment = Alignment.CenterVertically,
+    PaperclipCard(
+        onClick = onClick,
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(12.dp),
+        modifier = modifier.fillMaxWidth().testTag("yt_library_playlist_${item.id}"),
     ) {
-        Box(
-            modifier =
-                Modifier.size(width = 112.dp, height = 64.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!item.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
-                )
+            Surface(
+                modifier = Modifier.size(width = 106.dp, height = 60.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.betterTubeColors.surfaceElevated,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (!item.thumbnailUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = item.thumbnailUrl,
+                            contentDescription = stringResource(R.string.cd_video_thumbnail),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (item.subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (item.subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
 
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.size(48.dp).testTag("yt_library_playlist_download_${item.id}"),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Download,
-                contentDescription = stringResource(R.string.cd_download_action),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier.testTag("yt_library_playlist_download_${item.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = stringResource(R.string.cd_download_action),
+                    tint = MaterialTheme.betterTubeColors.accent,
+                )
+            }
         }
     }
 }

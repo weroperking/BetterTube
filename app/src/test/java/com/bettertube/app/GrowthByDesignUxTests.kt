@@ -297,7 +297,7 @@ class GrowthByDesignUxTests {
     }
 
     @Test
-    fun welcomeScreen_exposesPlatformSummaryAndIconContentDescriptions() {
+    fun welcomeScreen_exposesHandwrittenSubtitleTaglineAndMascotContentDescription() {
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
                 WelcomeScreen(onGetStarted = {})
@@ -305,8 +305,9 @@ class GrowthByDesignUxTests {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("welcome_platforms_summary").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("YouTube").assertExists()
+        composeTestRule.onNodeWithTag("welcome_handwritten_subtitle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_footer_tagline").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("BetterTube mascot").assertExists()
     }
 
     @Test

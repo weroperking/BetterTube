@@ -39,11 +39,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -76,10 +78,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bettertube.app.R
 import com.bettertube.app.data.FeedVideoItem
+import com.bettertube.app.ui.components.BetterTubeMascot
 import com.bettertube.app.ui.components.BetterTubeWordmark
+import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.OfflineState
-import com.bettertube.app.ui.components.SearchBackgroundMosaic
 import com.bettertube.app.ui.components.VideoCard
+import com.bettertube.app.ui.components.rememberMascotGazeController
+import com.bettertube.app.ui.components.trackMascotGaze
 import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -111,6 +116,7 @@ fun SearchTabScreen(
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val gazeController = rememberMascotGazeController(initialX = 0f, initialY = 0.1f)
     val submitAction = {
         keyboardController?.hide()
         onSubmitQuery()
@@ -149,14 +155,16 @@ fun SearchTabScreen(
     }
 
     if (!isSearchActive && searchState is SearchUiState.Idle) {
-        // Hero Home View (idle)
-        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // IMG-04 (11 / Home Hub): Pure OLED canvas + docked mascot above wordmark + pill search + quick chips
+        BoxWithConstraints(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.betterTubeColors.canvas)
+                    .trackMascotGaze(gazeController)
+        ) {
             val topHeroPadding =
-                if (maxHeight > 520.dp) (maxHeight * 0.19f).coerceIn(72.dp, 148.dp) else 24.dp
-
-            SearchBackgroundMosaic(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
-            )
+                if (maxHeight > 540.dp) (maxHeight * 0.15f).coerceIn(56.dp, 128.dp) else 20.dp
 
             Column(
                 modifier =
@@ -171,8 +179,15 @@ fun SearchTabScreen(
                         ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                BetterTubeMascot(
+                    pose = MascotPose.Peeking,
+                    gazeX = gazeController.targetX,
+                    gazeY = gazeController.targetY,
+                    modifier = Modifier.size(width = 112.dp, height = 64.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 BetterTubeWordmark()
-                Spacer(modifier = Modifier.height(30.dp))
+                Spacer(modifier = Modifier.height(26.dp))
                 SearchPillBar(
                     query = query,
                     onQueryChange = {
@@ -190,7 +205,7 @@ fun SearchTabScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.testTag("search_hero_quick_actions"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HeroQuickChip(
@@ -212,14 +227,14 @@ fun SearchTabScreen(
                             url = url,
                             onDownload = onAcceptClipboardBanner,
                             onDismiss = onDismissClipboardBanner,
-                            modifier = Modifier.padding(top = 14.dp),
+                            modifier = Modifier.padding(top = 16.dp),
                         )
                     }
                 }
             }
         }
     } else {
-        // Dedicated Search Layout (matching screenshot 2)
+        // IMG-04 (12 / Active Search): Orange-focused pill search bar + Hot searches + View sites
         BackHandler(enabled = true) {
             onDeactivateSearch()
         }
@@ -228,9 +243,9 @@ fun SearchTabScreen(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(MaterialTheme.betterTubeColors.canvas)
+                    .trackMascotGaze(gazeController)
         ) {
-            // Top Bar with back arrow + "Search to download"
             DedicatedSearchTopBar(
                 query = query,
                 onQueryChange = onQueryChange,
@@ -238,7 +253,7 @@ fun SearchTabScreen(
                 onClear = onClearSearch,
                 onBack = onDeactivateSearch,
                 onSubmit = submitAction,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
 
             AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
@@ -254,7 +269,6 @@ fun SearchTabScreen(
 
             when (searchState) {
                 is SearchUiState.Idle -> {
-                    // Hub view: Instant Suggestions (when typing), "Hot searches" and "View sites"
                     Column(
                         modifier =
                             Modifier.fillMaxSize()
@@ -262,37 +276,45 @@ fun SearchTabScreen(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         if (query.isNotBlank() && searchSuggestions.isNotEmpty()) {
-                            searchSuggestions.forEach { suggestion ->
-                                Row(
-                                    modifier =
-                                        Modifier.fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                keyboardController?.hide()
-                                                onSelectSuggestion(suggestion)
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 10.dp)
-                                            .testTag("search_suggestion_${suggestion.hashCode()}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = suggestion,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.betterTubeColors.surfaceCard,
+                                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                            ) {
+                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                    searchSuggestions.forEach { suggestion ->
+                                        Row(
+                                            modifier =
+                                                Modifier.fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        keyboardController?.hide()
+                                                        onSelectSuggestion(suggestion)
+                                                    }
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                    .testTag("search_suggestion_${suggestion.hashCode()}"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Search,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.betterTubeColors.accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(
+                                                text = suggestion,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
                         }
 
                         if (hotSearches.isNotEmpty()) {
@@ -363,7 +385,7 @@ fun SearchTabScreen(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().testTag("search_results_list"),
-                            contentPadding = PaddingValues(bottom = 16.dp),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
                         ) {
                             items(
                                 items = searchState.items,
@@ -407,23 +429,25 @@ private fun DedicatedSearchTopBar(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = modifier.fillMaxWidth().heightIn(min = 54.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.5.dp, MaterialTheme.betterTubeColors.accent),
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(48.dp).testTag("search_back_button"),
+                modifier = Modifier.testTag("search_back_button"),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.search_navigate_back),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -461,7 +485,7 @@ private fun DedicatedSearchTopBar(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = onClear,
-                    modifier = Modifier.size(48.dp).testTag("search_clear_button"),
+                    modifier = Modifier.testTag("search_clear_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
@@ -473,7 +497,7 @@ private fun DedicatedSearchTopBar(
             } else {
                 IconButton(
                     onClick = onPasteClick,
-                    modifier = Modifier.size(48.dp).testTag("search_paste_button"),
+                    modifier = Modifier.testTag("search_paste_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentPaste,
@@ -486,12 +510,12 @@ private fun DedicatedSearchTopBar(
 
             IconButton(
                 onClick = onSubmit,
-                modifier = Modifier.size(48.dp).testTag("search_submit_button"),
+                modifier = Modifier.testTag("search_submit_button"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = stringResource(R.string.cd_search_button),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.betterTubeColors.accent,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -507,36 +531,56 @@ private fun HotSearchesSection(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.search_hot_searches),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 12.dp),
-        )
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.LocalFireDepartment,
+                contentDescription = null,
+                tint = MaterialTheme.betterTubeColors.accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(R.string.search_hot_searches),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             hotSearches.forEach { search ->
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    onClick = { onSelectSearch(search) },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceCard,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                     modifier =
                         Modifier.heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onSelectSearch(search) }
                             .testTag("hot_search_chip_$search"),
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocalOffer,
+                            contentDescription = null,
+                            tint = MaterialTheme.betterTubeColors.accent,
+                            modifier = Modifier.size(14.dp),
+                        )
                         Text(
                             text = search,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -554,7 +598,7 @@ private fun ViewSitesSection(
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.search_view_sites),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp),
         )
@@ -609,8 +653,8 @@ private fun ViewSitesSection(
 
             SiteCircleShortcut(
                 name = stringResource(R.string.site_view_all),
-                backgroundColor = BetterTubeColors.SiteViewAllAmber,
-                icon = Icons.Filled.MoreHoriz,
+                backgroundColor = MaterialTheme.betterTubeColors.accent,
+                icon = Icons.Outlined.GridView,
                 onClick = onViewAll,
                 testTag = "site_shortcut_view_all",
                 modifier = Modifier.weight(1f),
@@ -633,6 +677,7 @@ private fun SiteCircleShortcut(
     Column(
         modifier =
             modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
                 .padding(vertical = 4.dp)
@@ -658,7 +703,7 @@ private fun SiteCircleShortcut(
                     imageVector = icon,
                     contentDescription = name,
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(25.dp),
                 )
             } else if (!letterGlyph.isNullOrBlank()) {
                 Text(
@@ -666,7 +711,7 @@ private fun SiteCircleShortcut(
                     color = Color.White,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontFamily = FontFamily.SansSerif,
                 )
             }
         }
@@ -695,22 +740,19 @@ private fun SearchPillBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onClick),
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Download,
+                imageVector = Icons.Filled.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -739,7 +781,7 @@ private fun SearchPillBar(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = onClear,
-                    modifier = Modifier.size(48.dp).testTag("search_clear_button"),
+                    modifier = Modifier.testTag("search_clear_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
@@ -751,7 +793,7 @@ private fun SearchPillBar(
             }
             IconButton(
                 onClick = onOpenBrowser,
-                modifier = Modifier.size(48.dp).testTag("search_open_browser_button"),
+                modifier = Modifier.testTag("search_open_browser_button"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Public,
@@ -760,21 +802,24 @@ private fun SearchPillBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Box(
-                modifier =
-                    Modifier.size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.betterTubeColors.accent)
-                        .clickable(onClick = onSubmit)
-                        .testTag("search_submit_button"),
-                contentAlignment = Alignment.Center,
+            IconButton(
+                onClick = onSubmit,
+                modifier = Modifier.testTag("search_submit_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.cd_search_button),
-                    tint = MaterialTheme.betterTubeColors.onAccent,
-                    modifier = Modifier.size(22.dp),
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.betterTubeColors.accent,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.cd_search_button),
+                            tint = MaterialTheme.betterTubeColors.onAccent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -788,17 +833,15 @@ private fun HeroQuickChip(
     testTag: String,
 ) {
     Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier =
-            Modifier.heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onClick)
-                .testTag(testTag),
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
+        modifier = Modifier.heightIn(min = 48.dp).testTag(testTag),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -828,14 +871,15 @@ private fun ClipboardDownloadBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("clipboard_banner"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.5.dp, MaterialTheme.betterTubeColors.accent.copy(alpha = 0.55f)),
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -844,11 +888,11 @@ private fun ClipboardDownloadBanner(
                 tint = MaterialTheme.betterTubeColors.accent,
                 modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.clipboard_banner_title),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
@@ -861,16 +905,15 @@ private fun ClipboardDownloadBanner(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                shape = RoundedCornerShape(50),
+                onClick = onDownload,
+                shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.betterTubeColors.accent,
                 modifier =
-                    Modifier.heightIn(min = 36.dp)
-                        .clip(RoundedCornerShape(50))
-                        .clickable(onClick = onDownload)
+                    Modifier.heightIn(min = 48.dp)
                         .testTag("clipboard_banner_download"),
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -883,7 +926,7 @@ private fun ClipboardDownloadBanner(
             }
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp).testTag("clipboard_banner_dismiss"),
+                modifier = Modifier.testTag("clipboard_banner_dismiss"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
@@ -900,7 +943,7 @@ private fun ClipboardDownloadBanner(
 @Composable
 private fun SearchTabHomePreview() {
     BetterTubeTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
+        Surface(color = MaterialTheme.betterTubeColors.canvas) {
             SearchTabScreen(
                 query = "",
                 searchState = SearchUiState.Idle,

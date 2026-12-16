@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import com.bettertube.app.R
+import com.bettertube.app.ui.components.GroupedCardSlice
 import com.bettertube.app.ui.components.RadioRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.util.LocaleLanguageCodeMap
@@ -69,39 +70,45 @@ fun LanguageSettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f).testTag("language_list"),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            item {
-                SettingsSectionHeader(title = stringResource(R.string.language_suggested))
-            }
-            items(
+            itemsIndexed(
                 items = suggestedLocales,
-                key = { it?.toLanguageTag() ?: "system_default" },
-            ) { locale ->
+                key = { _, locale -> locale?.toLanguageTag() ?: "system_default" },
+            ) { index, locale ->
                 val tag = locale?.toLanguageTag() ?: "system"
-                RadioRow(
-                    title = locale.toDisplayName(),
-                    selected = localesMatch(selectedLocale, locale),
-                    onClick = { selectLocale(locale) },
-                    testTag = "language_option_$tag",
-                )
+                GroupedCardSlice(
+                    isFirst = index == 0,
+                    isLast = index == suggestedLocales.lastIndex,
+                    headerLabel = if (index == 0) stringResource(R.string.language_suggested) else null,
+                ) {
+                    RadioRow(
+                        title = locale.toDisplayName(),
+                        selected = localesMatch(selectedLocale, locale),
+                        onClick = { selectLocale(locale) },
+                        testTag = "language_option_$tag",
+                    )
+                }
             }
 
-            item { Spacer(modifier = Modifier.height(8.dp)) }
+            item { Spacer(modifier = Modifier.height(12.dp)) }
 
-            item {
-                SettingsSectionHeader(title = stringResource(R.string.language_all))
-            }
-            items(
+            itemsIndexed(
                 items = otherLocales,
-                key = { it.toLanguageTag() },
-            ) { locale ->
-                RadioRow(
-                    title = locale.toDisplayName(),
-                    selected = localesMatch(selectedLocale, locale),
-                    onClick = { selectLocale(locale) },
-                    testTag = "language_option_${locale.toLanguageTag()}",
-                )
+                key = { _, locale -> locale.toLanguageTag() },
+            ) { index, locale ->
+                GroupedCardSlice(
+                    isFirst = index == 0,
+                    isLast = index == otherLocales.lastIndex,
+                    headerLabel = if (index == 0) stringResource(R.string.language_all) else null,
+                ) {
+                    RadioRow(
+                        title = locale.toDisplayName(),
+                        selected = localesMatch(selectedLocale, locale),
+                        onClick = { selectLocale(locale) },
+                        testTag = "language_option_${locale.toLanguageTag()}",
+                    )
+                }
             }
         }
     }

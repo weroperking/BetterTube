@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/bettertube_icon_fg_1796303488493"
+        android:drawable="@drawable/bettertube_mascot_icon"
         android:gravity="center" />
 </layer-list>

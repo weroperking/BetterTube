@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterTubeBadge
+import com.bettertube.app.ui.components.BetterTubeMascot
 import com.bettertube.app.ui.components.BugReportChoiceDialog
+import com.bettertube.app.ui.components.MascotPose
+import com.bettertube.app.ui.components.NotchedHeroCard
 import com.bettertube.app.ui.components.UserJotFooterLinksRow
 import com.bettertube.app.ui.components.UserJotWidgetView
 import com.bettertube.app.ui.theme.BetterTubeTheme
@@ -84,38 +88,36 @@ fun SendFeedbackScreen(
                 Modifier.fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Hero Hub Card
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth().testTag("userjot_hub_hero_card"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            // Hero Notched Hub Card with Mascot peeking behind right shoulder
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BetterTubeMascot(
+                    pose = MascotPose.Peeking,
+                    contentDescription = stringResource(R.string.cd_mascot_hero),
+                    modifier =
+                        Modifier.align(Alignment.TopEnd)
+                            .padding(end = 18.dp, top = 8.dp)
+                            .size(width = 90.dp, height = 52.dp),
+                )
+                NotchedHeroCard(
+                    badgeContent = {
+                        BetterTubeBadge(modifier = Modifier.size(34.dp))
+                    },
+                    modifier = Modifier.testTag("userjot_hub_hero_card"),
                 ) {
-                    BetterTubeBadge(modifier = Modifier.size(52.dp))
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.userjot_hub_title),
-                            style =
-                                MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.userjot_hub_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.userjot_hub_title),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.userjot_hub_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -151,12 +153,12 @@ fun SendFeedbackScreen(
 
             // Bug reporting card
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.08f),
                 border = BorderStroke(1.5.dp, MaterialTheme.betterTubeColors.accent),
                 modifier =
                     Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable(role = Role.Button, onClick = { showBugDialog = true })
                         .testTag("feedback_report_bug_button"),
             ) {
@@ -166,7 +168,7 @@ fun SendFeedbackScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.22f),
+                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.20f),
                         modifier = Modifier.size(42.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -191,7 +193,7 @@ fun SendFeedbackScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(999.dp),
                                 color = MaterialTheme.betterTubeColors.accent,
                             ) {
                                 Text(
@@ -201,7 +203,7 @@ fun SendFeedbackScreen(
                                             fontWeight = FontWeight.ExtraBold
                                         ),
                                     color = MaterialTheme.betterTubeColors.onAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                         }
@@ -217,9 +219,10 @@ fun SendFeedbackScreen(
 
             // Embedded UserJot Widget
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.betterTubeColors.surfaceCard,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                tonalElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth().testTag("userjot_embedded_widget_card"),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -239,9 +242,12 @@ fun SendFeedbackScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier =
-                                Modifier.clip(RoundedCornerShape(8.dp))
-                                    .clickable { UserJotManager.openFeedback(context) }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                Modifier.minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) {
+                                        UserJotManager.openFeedback(context)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.userjot_widget_open),
@@ -267,19 +273,26 @@ fun SendFeedbackScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    UserJotWidgetView(
-                        accountState = accountState,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .height(320.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .testTag("userjot_widget_webview"),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.betterTubeColors.surfaceElevated,
+                        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        UserJotWidgetView(
+                            accountState = accountState,
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .height(320.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .testTag("userjot_widget_webview"),
+                        )
+                    }
                 }
             }
 
             // Footer Links Row (Feedback, Roadmap, Updates)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             UserJotFooterLinksRow(
                 modifier = Modifier.testTag("userjot_feedback_screen_footer"),
             )
@@ -288,6 +301,7 @@ fun SendFeedbackScreen(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun UserJotActionCard(
     title: String,
@@ -300,9 +314,10 @@ private fun UserJotActionCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
         modifier = modifier.fillMaxWidth().testTag(testTag),
     ) {
         Row(
@@ -311,7 +326,8 @@ private fun UserJotActionCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.betterTubeColors.surfaceElevated,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                 modifier = Modifier.size(42.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -319,7 +335,7 @@ private fun UserJotActionCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.betterTubeColors.accent,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }

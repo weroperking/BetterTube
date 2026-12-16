@@ -185,6 +185,8 @@ fun SettingsTabRoot(
                 vaultedCount = vaultedCount,
                 accountLabel = accountLabel,
                 contentRegion = appSettings.contentRegion,
+                accountAvatarUrl = accountState.avatarUrl,
+                isAccountSignedIn = accountState.isSignedIn,
                 onNavigate = { route -> currentRoute = route },
                 onOpenShareSheet = { showShareSheet = true },
                 modifier = modifier,

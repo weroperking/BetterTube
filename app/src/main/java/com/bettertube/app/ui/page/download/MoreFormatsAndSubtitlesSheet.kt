@@ -1,5 +1,6 @@
 package com.bettertube.app.ui.page.download
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -87,84 +87,124 @@ fun MoreFormatsPageContent(
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("more_formats_list"),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "section_music") {
                 Text(
                     text = stringResource(R.string.quality_section_music),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
-            items(items = musicOptions, key = { it.id }) { option ->
-                val estimatedBytes = FormatCatalog.estimateAudioBytes(info, option)
-                FormatDetailRadioRow(
-                    icon = Icons.Outlined.MusicNote,
-                    title = stringResource(option.titleRes),
-                    description = stringResource(option.descriptionRes),
-                    badge = option.badge?.let { stringResource(it.labelRes) },
-                    sizeText = estimatedBytes?.toFileSizeText(),
-                    selected = selectedOption.id == option.id,
-                    onClick = { onSelectOption(option) },
-                    testTag = "more_format_${option.id}",
-                )
+            item(key = "music_options_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        musicOptions.forEachIndexed { index, option ->
+                            val estimatedBytes = FormatCatalog.estimateAudioBytes(info, option)
+                            FormatDetailRadioRow(
+                                icon = Icons.Outlined.MusicNote,
+                                title = stringResource(option.titleRes),
+                                description = stringResource(option.descriptionRes),
+                                badge = option.badge?.let { stringResource(it.labelRes) },
+                                sizeText = estimatedBytes?.toFileSizeText(),
+                                selected = selectedOption.id == option.id,
+                                onClick = { onSelectOption(option) },
+                                testTag = "more_format_${option.id}",
+                            )
+                            if (index < musicOptions.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.betterTubeColors.borderSubtle,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             item(key = "divider_video") {
-                HorizontalDivider(
-                    color = MaterialTheme.betterTubeColors.divider,
-                    thickness = 0.5.dp,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
                 Text(
                     text = stringResource(R.string.quality_section_video),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
 
-            items(items = videoOptions, key = { it.id }) { option ->
-                FormatDetailRadioRow(
-                    icon = Icons.Outlined.SmartDisplay,
-                    title = stringResource(option.titleRes),
-                    description = stringResource(option.descriptionRes),
-                    badge = option.badge?.let { stringResource(it.labelRes) },
-                    sizeText = option.estimatedBytes?.toFileSizeText(),
-                    selected = selectedOption.id == option.id,
-                    onClick = { onSelectOption(option) },
-                    testTag = "more_format_${option.id}",
-                )
+            item(key = "video_options_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        videoOptions.forEachIndexed { index, option ->
+                            FormatDetailRadioRow(
+                                icon = Icons.Outlined.SmartDisplay,
+                                title = stringResource(option.titleRes),
+                                description = stringResource(option.descriptionRes),
+                                badge = option.badge?.let { stringResource(it.labelRes) },
+                                sizeText = option.estimatedBytes?.toFileSizeText(),
+                                selected = selectedOption.id == option.id,
+                                onClick = { onSelectOption(option) },
+                                testTag = "more_format_${option.id}",
+                            )
+                            if (index < videoOptions.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.betterTubeColors.borderSubtle,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (showSubtitlesRow) {
                 item(key = "row_subtitles") {
-                    HorizontalDivider(
-                        color = MaterialTheme.betterTubeColors.divider,
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    SubtitlesEntryRow(
-                        selectedCount = selectedSubtitlesCount,
-                        subtitleHint = subtitlesHint,
-                        onClick = onOpenSubtitles,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.betterTubeColors.surfaceElevated,
+                        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    ) {
+                        SubtitlesEntryRow(
+                            selectedCount = selectedSubtitlesCount,
+                            subtitleHint = subtitlesHint,
+                            onClick = onOpenSubtitles,
+                        )
+                    }
                 }
             }
         }
 
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            Box(
-                modifier =
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                PrimaryButton(
-                    text = stringResource(R.string.download),
-                    onClick = onDownloadClick,
-                    testTag = "more_formats_download_button",
+        Surface(color = MaterialTheme.betterTubeColors.surfaceCard, tonalElevation = 0.dp) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    color = MaterialTheme.betterTubeColors.borderSubtle,
+                    thickness = 1.dp,
                 )
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    PrimaryButton(
+                        text = stringResource(R.string.download),
+                        onClick = onDownloadClick,
+                        testTag = "more_formats_download_button",
+                    )
+                }
             }
         }
     }
@@ -184,19 +224,21 @@ private fun FormatDetailRadioRow(
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 68.dp)
+                .heightIn(min = 66.dp)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint =
+                if (selected) MaterialTheme.betterTubeColors.accent
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -212,16 +254,16 @@ private fun FormatDetailRadioRow(
                 )
                 if (!badge.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
                     ) {
                         Text(
                             text = badge,
                             style =
                                 MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.betterTubeColors.accent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -258,9 +300,9 @@ internal fun SubtitlesEntryRow(
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 58.dp)
+                .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
                 .testTag("more_formats_subtitles_row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -270,7 +312,7 @@ internal fun SubtitlesEntryRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.subtitles_cc),
@@ -328,7 +370,8 @@ fun SubtitlesPickerPageContent(
                 if (selectedCodes.isNotEmpty()) {
                     TextButton(
                         onClick = onClearAll,
-                        modifier = Modifier.testTag("subtitles_clear_button"),
+                        modifier =
+                            Modifier.heightIn(min = 48.dp).testTag("subtitles_clear_button"),
                     ) {
                         Text(
                             text = stringResource(R.string.search_clear),
@@ -354,30 +397,54 @@ fun SubtitlesPickerPageContent(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("subtitles_picker_list"),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (catalog.availableLanguages.isNotEmpty()) {
                     item(key = "header_available_subs") {
                         Text(
                             text = stringResource(R.string.subtitles_cc),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            style =
+                                MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    items(items = catalog.availableLanguages, key = { "avail_${it.code}" }) { item ->
-                        val label =
-                            if (item.isAutoGenerated) {
-                                stringResource(R.string.subtitles_auto_generated, item.displayName)
-                            } else {
-                                item.displayName
+                    item(key = "available_subs_card") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.betterTubeColors.surfaceElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                catalog.availableLanguages.forEachIndexed { index, item ->
+                                    val label =
+                                        if (item.isAutoGenerated) {
+                                            stringResource(
+                                                R.string.subtitles_auto_generated,
+                                                item.displayName,
+                                            )
+                                        } else {
+                                            item.displayName
+                                        }
+                                    SubtitleCheckRow(
+                                        label = label,
+                                        checked = item.code in selectedCodes,
+                                        onClick = { onToggleLanguage(item.code) },
+                                        testTag = "subtitle_lang_${item.code}",
+                                    )
+                                    if (index < catalog.availableLanguages.lastIndex) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.betterTubeColors.borderSubtle,
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                }
                             }
-                        SubtitleCheckRow(
-                            label = label,
-                            checked = item.code in selectedCodes,
-                            onClick = { onToggleLanguage(item.code) },
-                            testTag = "subtitle_lang_${item.code}",
-                        )
+                        }
                     }
                 }
 
@@ -385,22 +452,39 @@ fun SubtitlesPickerPageContent(
                     item(key = "header_auto_translate") {
                         Text(
                             text = stringResource(R.string.subtitles_auto_translate),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier =
-                                Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
+                            style =
+                                MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    items(
-                        items = catalog.autoTranslateLanguages,
-                        key = { "trans_${it.code}" },
-                    ) { item ->
-                        SubtitleCheckRow(
-                            label = item.displayName,
-                            checked = item.code in selectedCodes,
-                            onClick = { onToggleLanguage(item.code) },
-                            testTag = "subtitle_auto_lang_${item.code}",
-                        )
+                    item(key = "auto_translate_card") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.betterTubeColors.surfaceElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                catalog.autoTranslateLanguages.forEachIndexed { index, item ->
+                                    SubtitleCheckRow(
+                                        label = item.displayName,
+                                        checked = item.code in selectedCodes,
+                                        onClick = { onToggleLanguage(item.code) },
+                                        testTag = "subtitle_auto_lang_${item.code}",
+                                    )
+                                    if (index < catalog.autoTranslateLanguages.lastIndex) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.betterTubeColors.borderSubtle,
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -420,7 +504,7 @@ private fun SubtitleCheckRow(
             Modifier.fillMaxWidth()
                 .heightIn(min = 54.dp)
                 .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -450,7 +534,7 @@ private fun SheetSubPageTopBar(
     ) {
         IconButton(
             onClick = onBack,
-            modifier = Modifier.size(48.dp).testTag(backTestTag),
+            modifier = Modifier.testTag(backTestTag),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,

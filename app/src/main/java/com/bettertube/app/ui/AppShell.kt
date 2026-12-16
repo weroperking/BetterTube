@@ -118,6 +118,7 @@ import com.bettertube.app.ui.page.download.YouTubeFeedTab
 import com.bettertube.app.ui.page.play.PlayTabScreen
 import com.bettertube.app.ui.page.settings.RegionSettingsScreen
 import com.bettertube.app.ui.page.settings.SettingsTabRoot
+import com.bettertube.app.ui.components.AppOpenMascotOverlay
 import com.bettertube.app.ui.components.FirstLaunchWelcomeDialog
 import com.bettertube.app.ui.components.OtaUpdateDialog
 import com.bettertube.app.ui.components.UserJotWidgetView
@@ -196,6 +197,7 @@ fun BetterTubeAppShell(
     var showYouTubeSignIn by rememberSaveable { mutableStateOf(false) }
     var signInClearExisting by rememberSaveable { mutableStateOf(false) }
     var showWelcomeDialog by rememberSaveable { mutableStateOf(WELCOME_DIALOG.getInt(1) == 1) }
+    var showAppOpenSplash by rememberSaveable { mutableStateOf(requestedUrl == null) }
 
     val mandatoryUpdateState by UpdateUtil.mandatoryUpdateState.collectAsStateWithLifecycle()
     val isMandatoryUpdateBlocking =
@@ -212,6 +214,7 @@ fun BetterTubeAppShell(
         if (!isMandatoryUpdateBlocking) {
             val target = requestedUrl?.trim().orEmpty()
             if (target.isNotEmpty()) {
+                showAppOpenSplash = false
                 downloadTabViewModel.fetchAndOpenQualitySheet(target)
                 onRequestedUrlConsumed()
             }
@@ -220,6 +223,7 @@ fun BetterTubeAppShell(
 
     LaunchedEffect(
         windowInfo.isWindowFocused,
+        showAppOpenSplash,
         showWelcomeDialog,
         showYouTubeSignIn,
         isMandatoryUpdateBlocking,
@@ -229,6 +233,7 @@ fun BetterTubeAppShell(
         if (
             windowInfo.isWindowFocused &&
                 !isMandatoryUpdateBlocking &&
+                !showAppOpenSplash &&
                 !showWelcomeDialog &&
                 !showYouTubeSignIn &&
                 qualitySheetState is QualitySheetState.Hidden &&
@@ -263,6 +268,7 @@ fun BetterTubeAppShell(
                             UpdateUtil.MandatoryUpdateUiState.Available)
                 val canAutoPrompt =
                     !blocking &&
+                        !showAppOpenSplash &&
                         !showWelcomeDialog &&
                         !showYouTubeSignIn &&
                         downloadTabViewModel.qualitySheetState.value is QualitySheetState.Hidden &&
@@ -355,9 +361,12 @@ fun BetterTubeAppShell(
         requestedVaultCategory = requestedVaultCategory,
         onRequestedVaultConsumed = onRequestedVaultConsumed,
         showWelcomeDialog = showWelcomeDialog,
+        showAppOpenSplash = showAppOpenSplash && !showWelcomeDialog && !isMandatoryUpdateBlocking,
+        onFinishAppOpenSplash = { showAppOpenSplash = false },
         onDismissWelcomeDialog = {
             WELCOME_DIALOG.updateInt(0)
             showWelcomeDialog = false
+            showAppOpenSplash = false
         },
         mandatoryUpdateState = mandatoryUpdateState,
         onStartMandatoryUpdate = { UpdateUtil.startMandatoryApkDownload(context) },
@@ -550,6 +559,8 @@ private fun BetterTubeShellContent(
     requestedVaultCategory: MediaItemCategory? = null,
     onRequestedVaultConsumed: () -> Unit = {},
     showWelcomeDialog: Boolean = false,
+    showAppOpenSplash: Boolean = false,
+    onFinishAppOpenSplash: () -> Unit = {},
     onDismissWelcomeDialog: () -> Unit = {},
     mandatoryUpdateState: UpdateUtil.MandatoryUpdateUiState =
         UpdateUtil.MandatoryUpdateUiState.Hidden,
@@ -812,6 +823,12 @@ private fun BetterTubeShellContent(
             onInstallOrGrantPermission = onInstallMandatoryUpdate,
         )
     }
+
+    AppOpenMascotOverlay(
+        visible = showAppOpenSplash,
+        onFinished = onFinishAppOpenSplash,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable
@@ -822,22 +839,22 @@ private fun BetterTubeBottomBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.background,
+        color = MaterialTheme.betterTubeColors.canvas,
         tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
             HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.betterTubeColors.divider,
+                thickness = 1.dp,
+                color = MaterialTheme.betterTubeColors.borderSubtle,
             )
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomTab.entries.forEach { tab ->
                     val selected = tab == selectedTab
                     val tint =
-                        if (selected) MaterialTheme.colorScheme.onSurface
+                        if (selected) MaterialTheme.betterTubeColors.accent
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     Column(
                         modifier =
@@ -866,7 +883,7 @@ private fun BetterTubeBottomBar(
                             style =
                                 MaterialTheme.typography.labelSmall.copy(
                                     fontWeight =
-                                        if (selected) FontWeight.Bold else FontWeight.Normal
+                                        if (selected) FontWeight.Bold else FontWeight.Medium
                                 ),
                             color = tint,
                             maxLines = 1,
@@ -894,7 +911,7 @@ private fun BetterTubeNavRail(
         BottomTab.entries.forEach { tab ->
             val selected = tab == selectedTab
             val tint =
-                if (selected) MaterialTheme.colorScheme.onSurface
+                if (selected) MaterialTheme.betterTubeColors.accent
                 else MaterialTheme.colorScheme.onSurfaceVariant
             NavigationRailItem(
                 selected = selected,
@@ -902,9 +919,9 @@ private fun BetterTubeNavRail(
                 modifier = Modifier.testTag(tab.testTag),
                 colors =
                     NavigationRailItemDefaults.colors(
-                        indicatorColor = Color.Transparent,
-                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f),
+                        selectedIconColor = MaterialTheme.betterTubeColors.accent,
+                        selectedTextColor = MaterialTheme.betterTubeColors.accent,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
@@ -918,7 +935,7 @@ private fun BetterTubeNavRail(
                     Text(
                         text = stringResource(tab.labelRes),
                         color = tint,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
                 },
             )
@@ -926,8 +943,8 @@ private fun BetterTubeNavRail(
         Spacer(modifier = Modifier.weight(1f))
         HorizontalDivider(
             modifier = Modifier.width(40.dp).padding(vertical = 8.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.betterTubeColors.divider,
+            thickness = 1.dp,
+            color = MaterialTheme.betterTubeColors.borderSubtle,
         )
         NavigationRailItem(
             selected = false,
@@ -1247,9 +1264,9 @@ private fun DownloadTopTabRow(
                 Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier =
-                        Modifier.width(28.dp)
-                            .height(2.5.dp)
-                            .clip(RoundedCornerShape(50))
+                        Modifier.width(32.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(999.dp))
                             .background(
                                 if (selected) MaterialTheme.betterTubeColors.accent
                                 else Color.Transparent

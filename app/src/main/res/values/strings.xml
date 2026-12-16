@@ -507,6 +507,7 @@
     <string name="vault_security_email_mismatch">Email does not match your saved security email</string>
     <string name="vault_onboarding_title">Welcome to Vault</string>
     <string name="vault_onboarding_subtitle">Keep private videos, music, and photos locked in private storage, hidden from your Play library and gallery.</string>
+    <string name="vault_onboarding_pin_only_title">Set a 4-digit PIN</string>
     <string name="vault_onboarding_step_pin_title">1. Set a 4-digit PIN</string>
     <string name="vault_onboarding_step_pin_desc">Create a passcode (or enable biometrics) to protect your Vault.</string>
     <string name="vault_onboarding_step_email_title">2. Add a security email</string>
@@ -655,6 +656,11 @@
     <string name="welcome_platforms_ready_badge">28+ native platforms ready</string>
     <string name="welcome_trust_line">Fast native extraction · Ready out of the box</string>
     <string name="welcome_get_started">Get started</string>
+    <string name="welcome_sticker_top">Save media</string>
+    <string name="welcome_sticker_bottom">right here</string>
+    <string name="welcome_handwritten_subtitle">Grab videos &amp; audio\nwithout switching apps.</string>
+    <string name="welcome_footer_tagline">28+ platforms · Native speed · Encrypted Vault</string>
+    <string name="cd_mascot_hero">BetterTube mascot</string>
 
     <!-- Mandatory & Full-Screen OTA updates -->
     <string name="ota_no_apk_asset_error">No compatible APK file was found for this release.</string>
@@ -808,5 +814,13 @@
         <item quantity="one">%1$d selected file will be permanently removed from your device and cannot be recovered.</item>
         <item quantity="other">%1$d selected files will be permanently removed from your device and cannot be recovered.</item>
     </plurals>
+
+    <!-- Batch 5 OLED Redesign Strings -->
+    <string name="settings_profile_title">Profile</string>
+    <string name="account_active_user">Active User</string>
+    <string name="account_verified_badge">Verified account</string>
+    <string name="theme_oled_dark_desc">True #000000 OLED black with tangerine accents</string>
+    <string name="vault_search_hint">Search inside vault…</string>
+    <string name="cd_vault_locked_badge">Encrypted in Vault</string>
 </resources>
 

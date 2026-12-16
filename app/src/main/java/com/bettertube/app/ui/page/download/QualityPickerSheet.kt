@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GifBox
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -82,10 +85,14 @@ import coil.request.ImageRequest
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.components.BetterDialog
+import com.bettertube.app.ui.components.BetterTubeMascot
 import com.bettertube.app.ui.components.BugReportChoiceDialog
+import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.OfflineState
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.RadioRow
+import com.bettertube.app.ui.components.WireframePaperclip
+import com.bettertube.app.ui.theme.BetterTubeHandwriting
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.BrokenSiteReportUtil
@@ -152,7 +159,8 @@ fun QualityPickerSheet(
             if (!onNavigateBackInSheet()) {
                 onDismiss()
             }
-        }
+        },
+        mascotPose = MascotPose.GrippingSheet,
     ) {
         BackHandler(enabled = currentStep != QualitySheetStep.Quick) {
             onNavigateBackInSheet()
@@ -164,37 +172,52 @@ fun QualityPickerSheet(
                     modifier =
                         Modifier.fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    CircularProgressIndicator(color = MaterialTheme.betterTubeColors.accent)
-                    Text(
-                        text = stringResource(R.string.quality_fetching_metadata),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    CircularProgressIndicator(
+                        color = MaterialTheme.betterTubeColors.accent,
+                        strokeWidth = 3.5.dp,
+                        modifier = Modifier.size(44.dp),
                     )
                     Text(
-                        text = stringResource(R.string.quality_fetching_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(R.string.quality_fetching_metadata),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = state.url,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = stringResource(R.string.quality_fetching_hint),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.betterTubeColors.surfaceElevated,
+                        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = state.url,
+                            style = BetterTubeHandwriting.Annotation,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
                     TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("quality_cancel_loading"),
+                        modifier =
+                            Modifier.heightIn(min = 48.dp).testTag("quality_cancel_loading"),
                     ) {
                         Text(
                             text = stringResource(R.string.cancel),
-                            color = MaterialTheme.betterTubeColors.warningOrange,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.betterTubeColors.accent,
                         )
                     }
                 }
@@ -388,12 +411,12 @@ private fun ImageGallerySheetContent(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = gallery.title.ifBlank { gallery.sourceUrl },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = BetterTubeHandwriting.Subtitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text =
                         stringResource(
@@ -401,7 +424,7 @@ private fun ImageGallerySheetContent(
                             state.selectedIds.size,
                             gallery.items.size,
                         ),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.betterTubeColors.accent,
                 )
             }
@@ -426,11 +449,17 @@ private fun ImageGallerySheetContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(
+            color = MaterialTheme.betterTubeColors.borderSubtle,
+            thickness = 1.dp,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(modifier = Modifier.height(14.dp))
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().testTag("gallery_horizontal_strip"),
         ) {
             itemsIndexed(
@@ -450,92 +479,121 @@ private fun ImageGallerySheetContent(
 
         if (hasMotionGifs || hasOptionalAudio) {
             Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = MaterialTheme.betterTubeColors.divider, thickness = 0.5.dp)
-        }
-
-        if (hasMotionGifs) {
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .toggleable(
-                            value = state.convertMotionToGif,
-                            role = Role.Switch,
-                            onValueChange = { onToggleConvertToGif() },
-                        )
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                        .testTag("gallery_convert_gif_row"),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.betterTubeColors.surfaceElevated,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.GifBox,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.gallery_convert_gif_toggle),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.gallery_convert_gif_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (hasMotionGifs) {
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .toggleable(
+                                        value = state.convertMotionToGif,
+                                        role = Role.Switch,
+                                        onValueChange = { onToggleConvertToGif() },
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .testTag("gallery_convert_gif_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.GifBox,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.gallery_convert_gif_toggle),
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.gallery_convert_gif_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = state.convertMotionToGif,
+                                onCheckedChange = { onToggleConvertToGif() },
+                                colors =
+                                    SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = MaterialTheme.betterTubeColors.accent,
+                                        checkedBorderColor = Color.Transparent,
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = MaterialTheme.betterTubeColors.surfaceCard,
+                                        uncheckedBorderColor = MaterialTheme.betterTubeColors.borderSubtle,
+                                    ),
+                            )
+                        }
+                    }
+
+                    if (hasMotionGifs && hasOptionalAudio) {
+                        HorizontalDivider(
+                            color = MaterialTheme.betterTubeColors.borderSubtle,
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+
+                    if (hasOptionalAudio) {
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .toggleable(
+                                        value = state.includeAudio,
+                                        role = Role.Switch,
+                                        onValueChange = { onToggleIncludeAudio() },
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .testTag("gallery_include_audio_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.gallery_include_audio_toggle),
+                                style =
+                                    MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = state.includeAudio,
+                                onCheckedChange = { onToggleIncludeAudio() },
+                                colors =
+                                    SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = MaterialTheme.betterTubeColors.accent,
+                                        checkedBorderColor = Color.Transparent,
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = MaterialTheme.betterTubeColors.surfaceCard,
+                                        uncheckedBorderColor = MaterialTheme.betterTubeColors.borderSubtle,
+                                    ),
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Switch(
-                    checked = state.convertMotionToGif,
-                    onCheckedChange = { onToggleConvertToGif() },
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.betterTubeColors.onAccent,
-                            checkedTrackColor = MaterialTheme.betterTubeColors.accent,
-                        ),
-                )
-            }
-        }
-
-        if (hasOptionalAudio) {
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .toggleable(
-                            value = state.includeAudio,
-                            role = Role.Switch,
-                            onValueChange = { onToggleIncludeAudio() },
-                        )
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .testTag("gallery_include_audio_row"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.gallery_include_audio_toggle),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Switch(
-                    checked = state.includeAudio,
-                    onCheckedChange = { onToggleIncludeAudio() },
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.betterTubeColors.onAccent,
-                            checkedTrackColor = MaterialTheme.betterTubeColors.accent,
-                        ),
-                )
             }
         }
 
@@ -578,21 +636,21 @@ private fun GalleryThumbnailCard(
                 .build()
         }
 
-    val shape = MaterialTheme.shapes.medium
+    val shape = RoundedCornerShape(18.dp)
     val borderStroke =
         if (selected) {
             BorderStroke(2.dp, MaterialTheme.betterTubeColors.accent)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle)
         }
 
     Box(
         modifier =
-            Modifier.width(124.dp)
-                .height(168.dp)
+            Modifier.width(126.dp)
+                .height(164.dp)
                 .clip(shape)
                 .border(borderStroke, shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.betterTubeColors.surfaceElevated)
                 .toggleable(
                     value = selected,
                     role = Role.Checkbox,
@@ -607,6 +665,22 @@ private fun GalleryThumbnailCard(
             modifier = Modifier.fillMaxSize(),
         )
 
+        // Top-right wireframe paperclip accent (IMG-02 05)
+        Box(
+            modifier =
+                Modifier.align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.betterTubeColors.badgeOverlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            WireframePaperclip(
+                tint = Color.White,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+
         val badgeLabel =
             when {
                 item.isGif -> stringResource(R.string.gallery_badge_gif)
@@ -615,22 +689,24 @@ private fun GalleryThumbnailCard(
                 else -> item.fileExtension.uppercase()
             }
 
+        // Bottom-left format badge pill (IMG-02 05)
         Surface(
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.betterTubeColors.badgeOverlay,
-            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
         ) {
             Text(
                 text = badgeLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.betterTubeColors.badgeContent,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             )
         }
 
+        // Bottom-right selection checkmark circle (IMG-02 05)
         Box(
             modifier =
-                Modifier.align(Alignment.TopEnd)
+                Modifier.align(Alignment.BottomEnd)
                     .padding(8.dp)
                     .size(24.dp)
                     .clip(CircleShape)
@@ -652,7 +728,7 @@ private fun GalleryThumbnailCard(
                     imageVector = Icons.Filled.Check,
                     contentDescription = stringResource(R.string.cd_selected),
                     tint = MaterialTheme.betterTubeColors.onAccent,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
@@ -682,11 +758,11 @@ private fun QuickQualitySheetContent(
             Modifier.fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp)
+                .padding(bottom = 18.dp)
     ) {
         val previewThumbnail = remember(info) { info?.resolveBestThumbnailUrl()?.takeIf { it.isNotBlank() } }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -694,8 +770,13 @@ private fun QuickQualitySheetContent(
                 Box(
                     modifier =
                         Modifier.size(width = 88.dp, height = 56.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(
+                                1.dp,
+                                MaterialTheme.betterTubeColors.borderSubtle,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .background(MaterialTheme.betterTubeColors.surfaceElevated),
                     contentAlignment = Alignment.Center,
                 ) {
                     AsyncImage(
@@ -708,15 +789,29 @@ private fun QuickQualitySheetContent(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().testTag("quality_sheet_thumbnail"),
                     )
+                    Box(
+                        modifier =
+                            Modifier.size(26.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.betterTubeColors.badgeOverlay),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.quality_sheet_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
@@ -725,40 +820,117 @@ private fun QuickQualitySheetContent(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
+                        border =
+                            BorderStroke(
+                                1.dp,
+                                MaterialTheme.betterTubeColors.accent.copy(alpha = 0.40f),
+                            ),
+                    ) {
+                        Text(
+                            text = subtitle,
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                            color = MaterialTheme.betterTubeColors.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (hasPartialFormatWarning) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.betterTubeColors.surfaceElevated,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .testTag("quality_partial_format_notice"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.betterTubeColors.warningOrange,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
-                        text = subtitle,
+                        text = stringResource(R.string.warning_partial_formats_notice),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.betterTubeColors.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-            if (hasPartialFormatWarning) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth().testTag("quality_partial_format_notice"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.betterTubeColors.warningOrange,
-                            modifier = Modifier.size(16.dp),
+
+        Spacer(modifier = Modifier.height(8.dp))
+        QualitySectionHeader(title = stringResource(R.string.quality_section_music))
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                quickMusic.forEachIndexed { index, option ->
+                    val estimatedSize =
+                        FormatCatalog.estimateAudioBytes(info, option)?.toFileSizeText()
+                    RadioRow(
+                        title = stringResource(option.quickTitleRes ?: option.titleRes),
+                        trailingText = estimatedSize,
+                        leadingIcon = Icons.Outlined.MusicNote,
+                        selected = selectedOption.id == option.id,
+                        onClick = { onSelectOption(option) },
+                        testTag = "quality_preset_${option.id}",
+                    )
+                    if (index < quickMusic.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.betterTubeColors.borderSubtle,
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-                        Text(
-                            text = stringResource(R.string.warning_partial_formats_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        QualitySectionHeader(title = stringResource(R.string.quality_section_video))
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                quickVideo.forEachIndexed { index, option ->
+                    RadioRow(
+                        title = stringResource(option.titleRes),
+                        trailingText = option.estimatedBytes?.toFileSizeText(),
+                        leadingIcon = Icons.Outlined.SmartDisplay,
+                        selected = selectedOption.id == option.id,
+                        onClick = { onSelectOption(option) },
+                        testTag = "quality_preset_${option.id}",
+                    )
+                    if (index < quickVideo.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.betterTubeColors.borderSubtle,
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 }
@@ -766,73 +938,56 @@ private fun QuickQualitySheetContent(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        QualitySectionHeader(title = stringResource(R.string.quality_section_music))
-
-        quickMusic.forEach { option ->
-            val estimatedSize = FormatCatalog.estimateAudioBytes(info, option)?.toFileSizeText()
-            RadioRow(
-                title = stringResource(option.quickTitleRes ?: option.titleRes),
-                trailingText = estimatedSize,
-                leadingIcon = Icons.Outlined.MusicNote,
-                selected = selectedOption.id == option.id,
-                onClick = { onSelectOption(option) },
-                testTag = "quality_preset_${option.id}",
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-        QualitySectionHeader(title = stringResource(R.string.quality_section_video))
-
-        quickVideo.forEach { option ->
-            RadioRow(
-                title = stringResource(option.titleRes),
-                trailingText = option.estimatedBytes?.toFileSizeText(),
-                leadingIcon = Icons.Outlined.SmartDisplay,
-                selected = selectedOption.id == option.id,
-                onClick = { onSelectOption(option) },
-                testTag = "quality_preset_${option.id}",
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-        HorizontalDivider(color = MaterialTheme.betterTubeColors.divider, thickness = 0.5.dp)
-
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button, onClick = onMoreFormatsClick)
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-                    .testTag("quality_more_formats_row"),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         ) {
-            Text(
-                text = stringResource(R.string.more_formats),
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.more_formats_all),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.cd_chevron_right),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable(role = Role.Button, onClick = onMoreFormatsClick)
+                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .testTag("quality_more_formats_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_formats),
+                        style =
+                            MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.more_formats_all),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.cd_chevron_right),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
 
-        if (showSubtitlesRow) {
-            HorizontalDivider(color = MaterialTheme.betterTubeColors.divider, thickness = 0.5.dp)
-            SubtitlesEntryRow(
-                selectedCount = selectedSubtitlesCount,
-                subtitleHint = subtitlesHint,
-                onClick = onOpenSubtitles,
-            )
+                if (showSubtitlesRow) {
+                    HorizontalDivider(
+                        color = MaterialTheme.betterTubeColors.borderSubtle,
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    SubtitlesEntryRow(
+                        selectedCount = selectedSubtitlesCount,
+                        subtitleHint = subtitlesHint,
+                        onClick = onOpenSubtitles,
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -902,8 +1057,9 @@ private fun ExtractionErrorSheetContent(
         )
         Spacer(modifier = Modifier.height(10.dp))
         Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
             modifier = Modifier.fillMaxWidth().testTag("quality_error_message_box"),
         ) {
             Text(
@@ -925,7 +1081,13 @@ private fun ExtractionErrorSheetContent(
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
                 onClick = onOpenInBrowser,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                 modifier =
                     Modifier.fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -946,7 +1108,13 @@ private fun ExtractionErrorSheetContent(
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedButton(
             onClick = onReportBrokenSite,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
             modifier =
                 Modifier.fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -1003,8 +1171,9 @@ private fun DrmProtectedSheetContent(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         ) {
             Text(
                 text = platformName,
@@ -1015,8 +1184,9 @@ private fun DrmProtectedSheetContent(
         }
         Spacer(modifier = Modifier.height(12.dp))
         Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.betterTubeColors.surfaceElevated,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
             modifier = Modifier.fillMaxWidth().testTag("quality_drm_message_box"),
         ) {
             Text(
@@ -1040,9 +1210,9 @@ private fun DrmProtectedSheetContent(
 private fun QualitySectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
     )
 }
 
@@ -1060,6 +1230,13 @@ fun DownloadStartedDialog(
         onPrimaryClick = onViewDownloads,
         onSecondaryClick = onDismiss,
         onDismissRequest = onDismiss,
+        headerContent = {
+            BetterTubeMascot(
+                pose = MascotPose.DownloadBadge,
+                contentDescription = stringResource(R.string.cd_mascot_hero),
+                modifier = Modifier.size(92.dp),
+            )
+        },
     )
 }
 

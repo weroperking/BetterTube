@@ -24,13 +24,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
@@ -84,10 +87,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.bettertube.app.R
 import com.bettertube.app.database.objects.DownloadedVideoInfo
 import com.bettertube.app.download.Task
+import com.bettertube.app.ui.components.BetterTubeMascot
+import com.bettertube.app.ui.components.MascotPose
+import com.bettertube.app.ui.components.PaperclipCard
 import com.bettertube.app.ui.components.PrimaryButton
 import com.bettertube.app.ui.components.SelectionCircle
 import com.bettertube.app.ui.theme.BetterTubeTheme
@@ -336,15 +341,22 @@ internal fun PlayTabContent(
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceCard)
+                        .border(
+                            1.dp,
+                            MaterialTheme.betterTubeColors.borderSubtle,
+                            RoundedCornerShape(14.dp),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 LinearProgressIndicator(
-                    modifier = Modifier.weight(1f).height(3.dp),
+                    modifier = Modifier.weight(1f).height(4.dp),
                     color = MaterialTheme.betterTubeColors.accent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = MaterialTheme.betterTubeColors.borderSubtle,
                     strokeCap = StrokeCap.Round,
                 )
                 Text(
@@ -365,19 +377,36 @@ internal fun PlayTabContent(
         ) {
             if (!isMultiSelectMode && downloadingItems.isNotEmpty()) {
                 item(key = "downloading_header") {
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.play_downloading_header,
-                                downloadingItems.size,
-                            ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Box(
                         modifier =
                             Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .testTag("play_downloading_header"),
-                    )
+                                .padding(start = 16.dp, end = 24.dp, top = 8.dp),
+                    ) {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.play_downloading_header,
+                                    downloadingItems.size,
+                                ),
+                            style =
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier =
+                                Modifier.align(Alignment.BottomStart)
+                                    .padding(bottom = 8.dp)
+                                    .testTag("play_downloading_header"),
+                        )
+                        BetterTubeMascot(
+                            pose = MascotPose.Peeking,
+                            contentDescription = stringResource(R.string.cd_mascot_hero),
+                            modifier =
+                                Modifier.align(Alignment.BottomEnd)
+                                    .offset(y = 3.dp)
+                                    .size(width = 88.dp, height = 42.dp),
+                        )
+                    }
                 }
 
                 items(
@@ -406,6 +435,7 @@ internal fun PlayTabContent(
                         activeFilter = activeFilter,
                         isSearchExpanded = isSearchExpanded,
                         canTrash = totalLibraryCount > 0,
+                        showPeekingMascot = downloadingItems.isEmpty(),
                         onFilterSelected = onFilterSelected,
                         onRestoreFolderClick = onRestoreFolderClick,
                         onEnterMultiSelect = onEnterMultiSelect,
@@ -433,8 +463,8 @@ internal fun PlayTabContent(
                         modifier =
                             Modifier.fillMaxWidth()
                                 .fillParentMaxHeight(
-                                    if (downloadingItems.isEmpty() && !isSearchExpanded) 0.78f
-                                    else 0.55f
+                                    if (downloadingItems.isEmpty() && !isSearchExpanded) 0.72f
+                                    else 0.52f
                                 ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -455,10 +485,12 @@ internal fun PlayTabContent(
                     key = { "lib_${it.info.id}" },
                 ) { item ->
                     val isSelected = item.info.id in selectedItemIds
+                    val isQueryActive = isSearchExpanded && searchQuery.isNotBlank()
                     DownloadedLibraryRow(
                         item = item,
                         isMultiSelectMode = isMultiSelectMode,
                         isSelected = isSelected,
+                        isSearchHighlighted = isQueryActive,
                         onClick = {
                             if (isMultiSelectMode) onToggleItemSelection(item)
                             else onLibraryItemClick(item)
@@ -470,11 +502,14 @@ internal fun PlayTabContent(
         }
 
         if (isMultiSelectMode) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background),
             ) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.betterTubeColors.borderSubtle,
+                )
                 PrimaryButton(
                     text = stringResource(R.string.play_delete_selected, selectedItemIds.size),
                     onClick = onDeleteSelected,
@@ -494,124 +529,142 @@ private fun DownloadingTaskRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
                 .testTag("downloading_row_${item.task.id}"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val context = LocalContext.current
-        val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
-
-        Box(
-            modifier =
-                Modifier.size(56.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.PlayCircle,
-                contentDescription = stringResource(R.string.cd_video_thumbnail),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
-            )
-            if (!item.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    imageLoader = imageLoader,
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
+            val context = LocalContext.current
+            val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
 
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            val progressColor =
-                when (item.status) {
-                    DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
-                    DownloadingTaskStatus.Paused -> MaterialTheme.betterTubeColors.warningOrange
-                    else -> MaterialTheme.betterTubeColors.progressBlue
-                }
-            if (item.progress < 0f) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = progressColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round,
-                )
-            } else {
-                LinearProgressIndicator(
-                    progress = { item.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = progressColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round,
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier =
+                    Modifier.size(width = 72.dp, height = 52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = item.speedText.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color =
-                        when (item.status) {
-                            DownloadingTaskStatus.Running ->
-                                MaterialTheme.betterTubeColors.progressBlue
-                            DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
-                            DownloadingTaskStatus.Paused ->
-                                MaterialTheme.betterTubeColors.warningOrange
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 1,
-                )
-                Text(
-                    text = item.percentText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                if (!item.thumbnailUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = item.thumbnailUrl,
+                        imageLoader = imageLoader,
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier.size(28.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.betterTubeColors.badgeOverlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PlayCircle,
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
-            if (item.status == DownloadingTaskStatus.Failed && !item.errorMessage.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = item.errorMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("downloading_error_${item.task.id}"),
-                )
-            }
-        }
 
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.size(48.dp).testTag("downloading_chevron_${item.task.id}"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.cd_chevron_right),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style =
+                        MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val progressColor =
+                    when (item.status) {
+                        DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
+                        DownloadingTaskStatus.Paused -> MaterialTheme.betterTubeColors.warningOrange
+                        else -> MaterialTheme.betterTubeColors.accent
+                    }
+                if (item.progress < 0f) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                        color = progressColor,
+                        trackColor = MaterialTheme.betterTubeColors.borderSubtle,
+                        strokeCap = StrokeCap.Round,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { item.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                        color = progressColor,
+                        trackColor = MaterialTheme.betterTubeColors.borderSubtle,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = item.speedText.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color =
+                            when (item.status) {
+                                DownloadingTaskStatus.Running -> MaterialTheme.betterTubeColors.accent
+                                DownloadingTaskStatus.Failed -> MaterialTheme.colorScheme.error
+                                DownloadingTaskStatus.Paused ->
+                                    MaterialTheme.betterTubeColors.warningOrange
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = item.percentText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                if (item.status == DownloadingTaskStatus.Failed && !item.errorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = item.errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("downloading_error_${item.task.id}"),
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier.testTag("downloading_chevron_${item.task.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.cd_chevron_right),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -621,6 +674,7 @@ private fun DownloadedSectionHeader(
     activeFilter: LibraryMediaFilter,
     isSearchExpanded: Boolean,
     canTrash: Boolean,
+    showPeekingMascot: Boolean,
     onFilterSelected: (LibraryMediaFilter) -> Unit,
     onRestoreFolderClick: () -> Unit,
     onEnterMultiSelect: () -> Unit,
@@ -628,115 +682,175 @@ private fun DownloadedSectionHeader(
 ) {
     var filterMenuExpanded by remember { mutableStateOf(false) }
 
-    Row(
+    Column(
         modifier =
             Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.play_downloaded_header),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.play_downloaded_header),
+                style =
+                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier =
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(bottom = if (showPeekingMascot) 10.dp else 8.dp),
+            )
+            if (showPeekingMascot) {
+                BetterTubeMascot(
+                    pose = MascotPose.Peeking,
+                    contentDescription = stringResource(R.string.cd_mascot_hero),
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 16.dp)
+                            .offset(y = 4.dp)
+                            .size(width = 88.dp, height = 42.dp),
+                )
+            }
+        }
 
-        IconButton(
-            onClick = onRestoreFolderClick,
-            modifier = Modifier.size(48.dp).testTag("play_restore_folder_button"),
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.FolderOpen,
+            HeaderActionSquircle(
+                icon = Icons.Outlined.FolderOpen,
                 contentDescription = stringResource(R.string.play_restore_folder_cd),
-                tint = MaterialTheme.colorScheme.onSurface,
+                active = false,
+                enabled = true,
+                testTag = "play_restore_folder_button",
+                onClick = onRestoreFolderClick,
+                modifier = Modifier.weight(1f),
             )
-        }
 
-        Box {
-            IconButton(
-                onClick = { filterMenuExpanded = true },
-                modifier = Modifier.size(48.dp).testTag("play_filter_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.FilterList,
+            Box(modifier = Modifier.weight(1f)) {
+                HeaderActionSquircle(
+                    icon = Icons.Outlined.FilterList,
                     contentDescription = stringResource(R.string.cd_filter),
-                    tint =
-                        if (activeFilter != LibraryMediaFilter.All) {
-                            MaterialTheme.betterTubeColors.accent
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
+                    active = activeFilter != LibraryMediaFilter.All || filterMenuExpanded,
+                    enabled = true,
+                    testTag = "play_filter_button",
+                    onClick = { filterMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                DropdownMenu(
+                    expanded = filterMenuExpanded,
+                    onDismissRequest = { filterMenuExpanded = false },
+                    containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    FilterDropdownOption(
+                        label = stringResource(R.string.play_filter_all),
+                        icon = Icons.Outlined.VideoLibrary,
+                        selected = activeFilter == LibraryMediaFilter.All,
+                        testTag = "play_filter_all",
+                        onClick = {
+                            filterMenuExpanded = false
+                            onFilterSelected(LibraryMediaFilter.All)
                         },
-                )
+                    )
+                    FilterDropdownOption(
+                        label = stringResource(R.string.play_filter_music),
+                        icon = Icons.Outlined.MusicNote,
+                        selected = activeFilter == LibraryMediaFilter.MusicOnly,
+                        testTag = "play_filter_music",
+                        onClick = {
+                            filterMenuExpanded = false
+                            onFilterSelected(LibraryMediaFilter.MusicOnly)
+                        },
+                    )
+                    FilterDropdownOption(
+                        label = stringResource(R.string.play_filter_video),
+                        icon = Icons.Outlined.PlayCircle,
+                        selected = activeFilter == LibraryMediaFilter.VideoOnly,
+                        testTag = "play_filter_video",
+                        onClick = {
+                            filterMenuExpanded = false
+                            onFilterSelected(LibraryMediaFilter.VideoOnly)
+                        },
+                    )
+                    FilterDropdownOption(
+                        label = stringResource(R.string.play_filter_picture),
+                        icon = Icons.Outlined.Image,
+                        selected = activeFilter == LibraryMediaFilter.PictureEtc,
+                        testTag = "play_filter_picture",
+                        onClick = {
+                            filterMenuExpanded = false
+                            onFilterSelected(LibraryMediaFilter.PictureEtc)
+                        },
+                    )
+                }
             }
 
-            DropdownMenu(
-                expanded = filterMenuExpanded,
-                onDismissRequest = { filterMenuExpanded = false },
-                containerColor = MaterialTheme.colorScheme.surface,
-            ) {
-                FilterDropdownOption(
-                    label = stringResource(R.string.play_filter_all),
-                    selected = activeFilter == LibraryMediaFilter.All,
-                    testTag = "play_filter_all",
-                    onClick = {
-                        filterMenuExpanded = false
-                        onFilterSelected(LibraryMediaFilter.All)
-                    },
-                )
-                FilterDropdownOption(
-                    label = stringResource(R.string.play_filter_music),
-                    selected = activeFilter == LibraryMediaFilter.MusicOnly,
-                    testTag = "play_filter_music",
-                    onClick = {
-                        filterMenuExpanded = false
-                        onFilterSelected(LibraryMediaFilter.MusicOnly)
-                    },
-                )
-                FilterDropdownOption(
-                    label = stringResource(R.string.play_filter_video),
-                    selected = activeFilter == LibraryMediaFilter.VideoOnly,
-                    testTag = "play_filter_video",
-                    onClick = {
-                        filterMenuExpanded = false
-                        onFilterSelected(LibraryMediaFilter.VideoOnly)
-                    },
-                )
-                FilterDropdownOption(
-                    label = stringResource(R.string.play_filter_picture),
-                    selected = activeFilter == LibraryMediaFilter.PictureEtc,
-                    testTag = "play_filter_picture",
-                    onClick = {
-                        filterMenuExpanded = false
-                        onFilterSelected(LibraryMediaFilter.PictureEtc)
-                    },
-                )
-            }
-        }
-
-        IconButton(
-            onClick = onEnterMultiSelect,
-            enabled = canTrash,
-            modifier = Modifier.size(48.dp).testTag("play_trash_mode_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Delete,
+            HeaderActionSquircle(
+                icon = Icons.Outlined.Delete,
                 contentDescription = stringResource(R.string.cd_trash_mode),
-                tint =
-                    if (canTrash) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                active = false,
+                enabled = canTrash,
+                testTag = "play_trash_mode_button",
+                onClick = onEnterMultiSelect,
+                modifier = Modifier.weight(1f),
+            )
+
+            HeaderActionSquircle(
+                icon = Icons.Outlined.Search,
+                contentDescription = stringResource(R.string.cd_search_button),
+                active = isSearchExpanded,
+                enabled = true,
+                testTag = "play_search_toggle_button",
+                onClick = onToggleSearch,
+                modifier = Modifier.weight(1f),
             )
         }
+    }
+}
 
-        IconButton(
-            onClick = onToggleSearch,
-            modifier = Modifier.size(48.dp).testTag("play_search_toggle_button"),
-        ) {
+@Composable
+private fun HeaderActionSquircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    enabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor =
+        when {
+            active -> MaterialTheme.betterTubeColors.accent
+            else -> MaterialTheme.betterTubeColors.surfaceCard
+        }
+    val iconTint =
+        when {
+            active -> MaterialTheme.betterTubeColors.onAccent
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    val border =
+        if (active) null
+        else BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle)
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = border,
+        tonalElevation = 0.dp,
+        modifier = modifier.heightIn(min = 48.dp).testTag(testTag),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = stringResource(R.string.cd_search_button),
-                tint =
-                    if (isSearchExpanded) MaterialTheme.betterTubeColors.accent
-                    else MaterialTheme.colorScheme.onSurface,
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(21.dp),
             )
         }
     }
@@ -745,25 +859,57 @@ private fun DownloadedSectionHeader(
 @Composable
 private fun FilterDropdownOption(
     label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
     testTag: String,
     onClick: () -> Unit,
 ) {
+    val contentColor =
+        if (selected) MaterialTheme.betterTubeColors.onAccent
+        else MaterialTheme.colorScheme.onSurface
+
     DropdownMenuItem(
         text = {
-            Text(
-                text = label,
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                    ),
-                color =
-                    if (selected) MaterialTheme.betterTubeColors.accent
-                    else MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = label,
+                    style =
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                    color = contentColor,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
         },
+        trailingIcon =
+            if (selected) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = stringResource(R.string.cd_selected),
+                        tint = MaterialTheme.betterTubeColors.onAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else null,
         onClick = onClick,
-        modifier = Modifier.testTag(testTag),
+        modifier =
+            Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (selected) MaterialTheme.betterTubeColors.accent else Color.Transparent
+                )
+                .testTag(testTag),
     )
 }
 
@@ -777,13 +923,13 @@ private fun MultiSelectHeaderBar(
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp)
                 .testTag("play_multiselect_header"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
             onClick = onClose,
-            modifier = Modifier.size(48.dp).testTag("play_multiselect_close"),
+            modifier = Modifier.testTag("play_multiselect_close"),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Close,
@@ -794,7 +940,7 @@ private fun MultiSelectHeaderBar(
 
         Text(
             text = stringResource(R.string.play_select_files_title, selectedCount),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
@@ -802,6 +948,7 @@ private fun MultiSelectHeaderBar(
         Box(
             modifier =
                 Modifier.size(48.dp)
+                    .clip(RoundedCornerShape(50))
                     .clickable(onClick = onToggleSelectAll)
                     .testTag("play_multiselect_select_all"),
             contentAlignment = Alignment.Center,
@@ -818,22 +965,35 @@ private fun LibrarySearchField(
     onClearOrClose: () -> Unit,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    var isFocused by remember { mutableStateOf(false) }
+    val activeBorder = isFocused || query.isNotBlank()
 
     Surface(
         modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border =
+            BorderStroke(
+                width = if (activeBorder) 1.5.dp else 1.dp,
+                color =
+                    if (activeBorder) MaterialTheme.betterTubeColors.accent
+                    else MaterialTheme.betterTubeColors.borderSubtle,
+            ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = stringResource(R.string.cd_search_button),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint =
+                    if (activeBorder) MaterialTheme.betterTubeColors.accent
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -857,12 +1017,15 @@ private fun LibrarySearchField(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions =
                         KeyboardActions(onSearch = { keyboardController?.hide() }),
-                    modifier = Modifier.fillMaxWidth().testTag("play_search_input"),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .onFocusChanged { isFocused = it.isFocused }
+                            .testTag("play_search_input"),
                 )
             }
             IconButton(
                 onClick = onClearOrClose,
-                modifier = Modifier.size(48.dp).testTag("play_search_clear"),
+                modifier = Modifier.testTag("play_search_clear"),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
@@ -880,101 +1043,81 @@ private fun DownloadedLibraryRow(
     item: PlayLibraryItem,
     isMultiSelectMode: Boolean,
     isSelected: Boolean,
+    isSearchHighlighted: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    PaperclipCard(
+        onClick = onClick,
+        isSearchHighlighted = isSearchHighlighted || isSelected,
+        showPaperclip = !isMultiSelectMode,
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 5.dp)
                 .testTag("play_library_row_${item.info.id}"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isMultiSelectMode) {
-            SelectionCircle(selected = isSelected)
-            Spacer(modifier = Modifier.width(12.dp))
-        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isMultiSelectMode) {
+                SelectionCircle(selected = isSelected)
+                Spacer(modifier = Modifier.width(12.dp))
+            }
 
-        val context = LocalContext.current
-        val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
-        val resolvedThumbModel: Any? =
-            remember(item.info.thumbnailUrl, item.info.videoPath, item.category) {
-                val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
-                val localPath = item.info.videoPath.trim()
-                val localFile =
-                    localPath.takeIf { it.isNotBlank() }?.let { p ->
-                        if (p.startsWith("content://")) Uri.parse(p) else File(p)
-                    }
+            val context = LocalContext.current
+            val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
+            val resolvedThumbModel: Any? =
+                remember(item.info.thumbnailUrl, item.info.videoPath, item.category) {
+                    val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
+                    val localPath = item.info.videoPath.trim()
+                    val localFile =
+                        localPath.takeIf { it.isNotBlank() }?.let { p ->
+                            if (p.startsWith("content://")) Uri.parse(p) else File(p)
+                        }
 
-                when (item.category) {
-                    MediaItemCategory.Picture -> {
-                        if (localFile != null && ((localFile is File && localFile.exists()) || localFile is Uri)) {
-                            localFile
-                        } else {
-                            remoteUrl
+                    when (item.category) {
+                        MediaItemCategory.Picture -> {
+                            if (
+                                localFile != null &&
+                                    ((localFile is File && localFile.exists()) || localFile is Uri)
+                            ) {
+                                localFile
+                            } else {
+                                remoteUrl
+                            }
                         }
-                    }
-                    MediaItemCategory.Video -> {
-                        val videoKey = localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
-                        val localVideoFile = localPath.takeIf { it.isNotBlank() }?.let { File(it) }
-                        if (localVideoFile != null && localVideoFile.exists() && localVideoFile.length() > 0L) {
-                            videoKey
-                        } else {
-                            remoteUrl ?: videoKey
+                        MediaItemCategory.Video -> {
+                            val videoKey =
+                                localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
+                            val localVideoFile =
+                                localPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                            if (
+                                localVideoFile != null &&
+                                    localVideoFile.exists() &&
+                                    localVideoFile.length() > 0L
+                            ) {
+                                videoKey
+                            } else {
+                                remoteUrl ?: videoKey
+                            }
                         }
-                    }
-                    MediaItemCategory.Music -> {
-                        remoteUrl ?: localFile
+                        MediaItemCategory.Music -> {
+                            remoteUrl ?: localFile
+                        }
                     }
                 }
-            }
 
-        Box(
-            modifier =
-                Modifier.size(60.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector =
-                    when (item.category) {
-                        MediaItemCategory.Music -> Icons.Outlined.MusicNote
-                        MediaItemCategory.Picture -> Icons.Outlined.Image
-                        MediaItemCategory.Video -> Icons.Outlined.PlayCircle
-                    },
-                contentDescription = stringResource(R.string.cd_video_thumbnail),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(26.dp),
-            )
-
-            if (resolvedThumbModel != null) {
-                AsyncImage(
-                    model = resolvedThumbModel,
-                    imageLoader = imageLoader,
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            MiddleEllipsisTaggedTitle(
-                title = item.info.videoTitle,
-                qualityTag = item.qualityTag,
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                modifier =
+                    Modifier.size(width = 76.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector =
@@ -983,65 +1126,104 @@ private fun DownloadedLibraryRow(
                             MediaItemCategory.Picture -> Icons.Outlined.Image
                             MediaItemCategory.Video -> Icons.Outlined.PlayCircle
                         },
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(26.dp),
                 )
 
-                val metaParts = buildList {
-                    if (item.category != MediaItemCategory.Picture && item.durationSeconds > 0) {
-                        add(MediaLibraryActions.formatDurationText(item.durationSeconds))
-                    }
-                    if (item.fileSizeBytes > 0L) {
-                        add(MediaLibraryActions.formatFileSizeText(item.fileSizeBytes))
-                    }
-                }
-                if (metaParts.isNotEmpty()) {
-                    Text(
-                        text = metaParts.joinToString(separator = "  |  "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (resolvedThumbModel != null) {
+                    AsyncImage(
+                        model = resolvedThumbModel,
+                        imageLoader = imageLoader,
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
+            }
 
-                if (item.hasSubtitles) {
-                    Box(
-                        modifier =
-                            Modifier.clip(RoundedCornerShape(4.dp))
-                                .border(
-                                    BorderStroke(
-                                        width = 1.dp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    shape = RoundedCornerShape(4.dp),
-                                )
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                MiddleEllipsisTaggedTitle(
+                    title = item.info.videoTitle,
+                    qualityTag = item.qualityTag,
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector =
+                            when (item.category) {
+                                MediaItemCategory.Music -> Icons.Outlined.MusicNote
+                                MediaItemCategory.Picture -> Icons.Outlined.Image
+                                MediaItemCategory.Video -> Icons.Outlined.PlayCircle
+                            },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+
+                    val metaParts = buildList {
+                        if (item.category != MediaItemCategory.Picture && item.durationSeconds > 0) {
+                            add(MediaLibraryActions.formatDurationText(item.durationSeconds))
+                        }
+                        if (item.fileSizeBytes > 0L) {
+                            add(MediaLibraryActions.formatFileSizeText(item.fileSizeBytes))
+                        }
+                    }
+                    if (metaParts.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.play_cc_badge),
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
+                            text = metaParts.joinToString(separator = "  •  "),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                    }
+
+                    if (item.hasSubtitles) {
+                        Box(
+                            modifier =
+                                Modifier.clip(RoundedCornerShape(6.dp))
+                                    .border(
+                                        BorderStroke(
+                                            width = 1.dp,
+                                            color = MaterialTheme.betterTubeColors.borderSubtle,
+                                        ),
+                                        shape = RoundedCornerShape(6.dp),
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.play_cc_badge),
+                                style =
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (!isMultiSelectMode) {
-            IconButton(
-                onClick = onMoreClick,
-                modifier = Modifier.size(48.dp).testTag("play_item_more_${item.info.id}"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = stringResource(R.string.cd_more_options),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (!isMultiSelectMode) {
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier =
+                        Modifier.padding(top = 12.dp).testTag("play_item_more_${item.info.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.cd_more_options),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -1053,7 +1235,7 @@ private fun MiddleEllipsisTaggedTitle(
     qualityTag: String,
     modifier: Modifier = Modifier,
 ) {
-    val textStyle = MaterialTheme.typography.titleSmall
+    val textStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
     val suffix = remember(qualityTag) { if (qualityTag.isNotBlank()) " ($qualityTag)" else "" }
     val fullText = remember(title, suffix) { "$title$suffix" }
     val textMeasurer = rememberTextMeasurer()
@@ -1119,84 +1301,111 @@ private fun LibraryEmptyState(
     onDiscoverAndDownload: () -> Unit = {},
     onResetFilters: () -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
     ) {
-        Icon(
-            imageVector =
-                if (isFilteredOrSearching) Icons.Outlined.Search else Icons.Outlined.VideoLibrary,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(44.dp),
-        )
-        Text(
-            text =
-                stringResource(
-                    if (isFilteredOrSearching) R.string.play_search_empty_title
-                    else R.string.play_empty_title
-                ),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text =
-                stringResource(
-                    if (isFilteredOrSearching) R.string.play_search_empty_subtitle
-                    else R.string.play_empty_subtitle
-                ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        if (isFilteredOrSearching) {
-            OutlinedButton(
-                onClick = onResetFilters,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
-                colors =
-                    ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.betterTubeColors.accent
-                    ),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("play_empty_reset_filter_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.play_reset_filters_cta),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            }
-        } else {
-            PrimaryButton(
-                text = stringResource(R.string.play_empty_discover_cta),
-                onClick = onDiscoverAndDownload,
-                leadingIcon = Icons.Outlined.Search,
-                modifier = Modifier.width(240.dp),
-                testTag = "play_empty_discover_button",
-            )
-            OutlinedButton(
-                onClick = onRestoreFolderClick,
-                enabled = !isRestoring,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
-                colors =
-                    ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.betterTubeColors.accent
-                    ),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("play_empty_restore_button"),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.FolderOpen,
+                    imageVector =
+                        if (isFilteredOrSearching) Icons.Outlined.Search
+                        else Icons.Outlined.VideoLibrary,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.betterTubeColors.accent,
+                    modifier = Modifier.size(28.dp),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.play_restore_folder_cta),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            }
+            Text(
+                text =
+                    stringResource(
+                        if (isFilteredOrSearching) R.string.play_search_empty_title
+                        else R.string.play_empty_title
+                    ),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text =
+                    stringResource(
+                        if (isFilteredOrSearching) R.string.play_search_empty_subtitle
+                        else R.string.play_empty_subtitle
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            if (isFilteredOrSearching) {
+                OutlinedButton(
+                    onClick = onResetFilters,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.betterTubeColors.accent
+                        ),
+                    modifier =
+                        Modifier.heightIn(min = 48.dp).testTag("play_empty_reset_filter_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.play_reset_filters_cta),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                    )
+                }
+            } else {
+                PrimaryButton(
+                    text = stringResource(R.string.play_empty_discover_cta),
+                    onClick = onDiscoverAndDownload,
+                    leadingIcon = Icons.Outlined.Search,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "play_empty_discover_button",
                 )
+                OutlinedButton(
+                    onClick = onRestoreFolderClick,
+                    enabled = !isRestoring,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("play_empty_restore_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.play_restore_folder_cta),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                    )
+                }
             }
         }
     }

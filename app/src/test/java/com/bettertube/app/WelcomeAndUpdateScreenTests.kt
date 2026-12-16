@@ -143,7 +143,7 @@ class WelcomeAndUpdateScreenTests {
     }
 
     @Test
-    fun welcomeScreen_rendersHeroPillarsPlatformsAndTriggersGetStarted() {
+    fun welcomeScreen_rendersHeroStickersMascotAndTriggersGetStarted() {
         var clicks = 0
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
@@ -153,7 +153,9 @@ class WelcomeAndUpdateScreenTests {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("first_launch_welcome_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("welcome_platforms_strip").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_sticker_top").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_sticker_bottom").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_mascot_hero").assertIsDisplayed()
         composeTestRule.onNodeWithTag("welcome_get_started_button").performClick()
 
         assertEquals(1, clicks)

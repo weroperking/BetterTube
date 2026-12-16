@@ -1,7 +1,6 @@
 package com.bettertube.app.ui.components
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -10,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,20 +27,20 @@ import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.bettertube.app.R
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.AccountSessionState
@@ -57,8 +59,8 @@ import com.bettertube.app.util.UserJotManager
 
 /**
  * Dialog presenting the two bug reporting options:
- * 1) UserJot bug feedback (Recommended) - Styled with a comment card, border, and RECOMMENDED badge
- * 2) GitHub issues (Developer) - Styled with terminal/code icon for technical contributors
+ * 1) UserJot bug feedback (Recommended) - Styled with a comment card, #FF5A00 border, and RECOMMENDED badge
+ * 2) GitHub issues (Developer) - Styled with terminal icon for technical contributors
  */
 @Composable
 fun BugReportChoiceDialog(
@@ -70,35 +72,44 @@ fun BugReportChoiceDialog(
 ) {
     val context = LocalContext.current
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Text(
-                text = stringResource(R.string.bug_report_dialog_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.betterTubeColors.surfaceCard,
+            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+            tonalElevation = 0.dp,
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                Text(
+                    text = stringResource(R.string.bug_report_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
                 Text(
                     text = stringResource(R.string.bug_report_dialog_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                // Option 1: UserJot Bug Feedback (Recommended - default choice)
+                // Option 1: UserJot Bug Feedback (Recommended)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.08f),
                     border = BorderStroke(1.5.dp, MaterialTheme.betterTubeColors.accent),
                     modifier =
                         Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(
                                 role = Role.Button,
                                 onClick = {
@@ -125,7 +136,7 @@ fun BugReportChoiceDialog(
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.22f),
-                                modifier = Modifier.size(38.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -146,8 +157,9 @@ fun BugReportChoiceDialog(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(999.dp),
                                 color = MaterialTheme.betterTubeColors.accent,
                             ) {
                                 Text(
@@ -172,12 +184,12 @@ fun BugReportChoiceDialog(
 
                 // Option 2: GitHub Issues (Developer)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                     modifier =
                         Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(
                                 role = Role.Button,
                                 onClick = {
@@ -202,8 +214,9 @@ fun BugReportChoiceDialog(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.size(38.dp),
+                                color = MaterialTheme.betterTubeColors.surfaceCard,
+                                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -224,10 +237,11 @@ fun BugReportChoiceDialog(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.betterTubeColors.surfaceCard,
+                                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                             ) {
                                 Text(
                                     text = stringResource(R.string.bug_report_developer_badge),
@@ -248,21 +262,30 @@ fun BugReportChoiceDialog(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(999.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("bug_report_cancel_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dialog_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("bug_report_cancel_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.dialog_cancel),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {},
-    )
+        }
+    }
 }
 
 /**
@@ -321,16 +344,17 @@ fun UserJotFooterLinksRow(
 @Composable
 private fun UserJotPillButton(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = "",
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
         modifier = modifier.heightIn(min = 48.dp).testTag(testTag),
     ) {
         Row(
@@ -382,6 +406,7 @@ fun UserJotWidgetView(
         factory = { ctx ->
             WebView(ctx).apply {
                 webViewRef[0] = this
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true

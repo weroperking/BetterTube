@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,20 +26,23 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bettertube.app.R
+import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.theme.betterTubeColors
 import java.util.Locale
 
@@ -62,12 +66,9 @@ fun PlayerSettingsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    BetterBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = null,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             modifier =
@@ -76,11 +77,10 @@ fun PlayerSettingsSheet(
                     .navigationBarsPadding()
                     .padding(bottom = 24.dp)
         ) {
-            // Header
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 12.dp),
+                        .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -92,7 +92,7 @@ fun PlayerSettingsSheet(
                 )
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(48.dp).testTag("player_settings_close_button"),
+                    modifier = Modifier.testTag("player_settings_close_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
@@ -103,11 +103,10 @@ fun PlayerSettingsSheet(
             }
 
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = MaterialTheme.betterTubeColors.borderSubtle,
                 thickness = 1.dp,
             )
 
-            // Playback Speed
             SectionHeader(title = stringResource(R.string.player_speed_label))
             Row(
                 modifier =
@@ -127,7 +126,6 @@ fun PlayerSettingsSheet(
                 }
             }
 
-            // Aspect Ratio (Video only)
             if (isVideo) {
                 Spacer(modifier = Modifier.height(16.dp))
                 SectionHeader(title = stringResource(R.string.player_aspect_mode_label))
@@ -149,7 +147,6 @@ fun PlayerSettingsSheet(
                 }
             }
 
-            // Repeat Mode
             Spacer(modifier = Modifier.height(16.dp))
             SectionHeader(title = stringResource(R.string.player_repeat_label))
             Row(
@@ -169,7 +166,6 @@ fun PlayerSettingsSheet(
                 }
             }
 
-            // Sleep Timer
             Spacer(modifier = Modifier.height(16.dp))
             SectionHeader(title = stringResource(R.string.player_sleep_timer_label))
             Row(
@@ -191,14 +187,14 @@ fun PlayerSettingsSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = MaterialTheme.betterTubeColors.borderSubtle,
                 thickness = 1.dp,
             )
 
-            // Keep screen awake toggle
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
+                        .heightIn(min = 56.dp)
                         .clickable { onToggleKeepScreenOn(!keepScreenOn) }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -214,17 +210,21 @@ fun PlayerSettingsSheet(
                     onCheckedChange = onToggleKeepScreenOn,
                     colors =
                         SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.betterTubeColors.onAccent,
+                            checkedThumbColor = Color.White,
                             checkedTrackColor = MaterialTheme.betterTubeColors.accent,
+                            checkedBorderColor = Color.Transparent,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                            uncheckedBorderColor = MaterialTheme.betterTubeColors.borderSubtle,
                         ),
                     modifier = Modifier.testTag("player_settings_keep_screen_on_switch"),
                 )
             }
 
-            // Open External
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
+                        .heightIn(min = 52.dp)
                         .clickable(onClick = onOpenExternal)
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .testTag("player_settings_open_external_row"),
@@ -244,10 +244,10 @@ fun PlayerSettingsSheet(
                 )
             }
 
-            // Share media
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
+                        .heightIn(min = 52.dp)
                         .clickable(onClick = onShareMedia)
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .testTag("player_settings_share_row"),
@@ -291,13 +291,15 @@ private fun SelectableChip(
     val accent = MaterialTheme.betterTubeColors.accent
     val onAccent = MaterialTheme.betterTubeColors.onAccent
     Surface(
-        shape = RoundedCornerShape(50),
-        color = if (selected) accent else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) accent else MaterialTheme.betterTubeColors.surfaceElevated,
         border =
             if (selected) null
-            else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            else BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         modifier =
-            Modifier.clickable(onClick = onClick)
+            Modifier.minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(onClick = onClick)
                 .testTag(testTag),
     ) {
         Text(

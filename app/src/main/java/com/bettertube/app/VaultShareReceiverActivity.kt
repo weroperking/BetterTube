@@ -12,9 +12,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -39,6 +42,8 @@ import com.bettertube.app.ui.BottomTab
 import com.bettertube.app.ui.common.LocalDarkTheme
 import com.bettertube.app.ui.common.SettingsProvider
 import com.bettertube.app.ui.components.BetterDialog
+import com.bettertube.app.ui.components.BetterTubeMascot
+import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.MediaItemCategory
@@ -98,21 +103,31 @@ class VaultShareReceiverActivity : AppCompatActivity() {
                                     color = MaterialTheme.colorScheme.surface,
                                     tonalElevation = 0.dp,
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(28.dp),
-                                            color = MaterialTheme.betterTubeColors.accent,
-                                            strokeWidth = 3.dp,
+                                        BetterTubeMascot(
+                                            pose = MascotPose.EyesCovered,
+                                            contentDescription = stringResource(R.string.cd_vault_locked_badge),
+                                            modifier = Modifier.size(92.dp),
                                         )
-                                        Text(
-                                            text = stringResource(R.string.vault_share_locking_progress),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(24.dp),
+                                                color = MaterialTheme.betterTubeColors.accent,
+                                                strokeWidth = 3.dp,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.vault_share_locking_progress),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -133,6 +148,13 @@ class VaultShareReceiverActivity : AppCompatActivity() {
                                     onPrimaryClick = { openVaultInMainApp(current.primaryCategory) },
                                     onSecondaryClick = { finish() },
                                     onDismissRequest = { finish() },
+                                    headerContent = {
+                                        BetterTubeMascot(
+                                            pose = MascotPose.EyesCovered,
+                                            contentDescription = stringResource(R.string.cd_vault_locked_badge),
+                                            modifier = Modifier.size(96.dp),
+                                        )
+                                    },
                                     modifier = Modifier.widthIn(max = 420.dp),
                                 )
                             }

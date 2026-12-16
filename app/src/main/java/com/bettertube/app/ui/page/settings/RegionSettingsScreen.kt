@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bettertube.app.R
+import com.bettertube.app.ui.components.GroupedCardSlice
 import com.bettertube.app.ui.components.RadioRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.util.ContentRegionOption
@@ -57,39 +58,45 @@ fun RegionSettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f).testTag("region_list"),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            item {
-                SettingsSectionHeader(title = stringResource(R.string.region_suggested))
-            }
-            items(
+            itemsIndexed(
                 items = suggestedCodes,
-                key = { it.ifEmpty { "auto_system" } },
-            ) { code ->
+                key = { _, code -> code.ifEmpty { "auto_system" } },
+            ) { index, code ->
                 val tagSuffix = code.ifEmpty { "auto" }.lowercase(Locale.US)
-                RadioRow(
-                    title = regionPreferenceDisplayName(code),
-                    selected = selectedCode.equals(code, ignoreCase = true),
-                    onClick = { PreferenceUtil.modifyContentRegion(code) },
-                    testTag = "region_option_$tagSuffix",
-                )
+                GroupedCardSlice(
+                    isFirst = index == 0,
+                    isLast = index == suggestedCodes.lastIndex,
+                    headerLabel = if (index == 0) stringResource(R.string.region_suggested) else null,
+                ) {
+                    RadioRow(
+                        title = regionPreferenceDisplayName(code),
+                        selected = selectedCode.equals(code, ignoreCase = true),
+                        onClick = { PreferenceUtil.modifyContentRegion(code) },
+                        testTag = "region_option_$tagSuffix",
+                    )
+                }
             }
 
-            item { Spacer(modifier = Modifier.height(8.dp)) }
+            item { Spacer(modifier = Modifier.height(12.dp)) }
 
-            item {
-                SettingsSectionHeader(title = stringResource(R.string.region_all))
-            }
-            items(
+            itemsIndexed(
                 items = otherRegions,
-                key = { it.code },
-            ) { region: ContentRegionOption ->
-                RadioRow(
-                    title = regionPreferenceDisplayName(region.code),
-                    selected = selectedCode.equals(region.code, ignoreCase = true),
-                    onClick = { PreferenceUtil.modifyContentRegion(region.code) },
-                    testTag = "region_option_${region.code.lowercase(Locale.US)}",
-                )
+                key = { _, region -> region.code },
+            ) { index, region: ContentRegionOption ->
+                GroupedCardSlice(
+                    isFirst = index == 0,
+                    isLast = index == otherRegions.lastIndex,
+                    headerLabel = if (index == 0) stringResource(R.string.region_all) else null,
+                ) {
+                    RadioRow(
+                        title = regionPreferenceDisplayName(region.code),
+                        selected = selectedCode.equals(region.code, ignoreCase = true),
+                        onClick = { PreferenceUtil.modifyContentRegion(region.code) },
+                        testTag = "region_option_${region.code.lowercase(Locale.US)}",
+                    )
+                }
             }
         }
     }

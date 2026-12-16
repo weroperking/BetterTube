@@ -17,11 +17,11 @@ android {
     val ciVersionName =
         (project.findProperty("RELEASE_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
             ?: System.getenv("RELEASE_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.2.5"
+            ?: "1.4.5"
     val ciVersionCode =
         ((project.findProperty("RELEASE_VERSION_CODE") as String?)?.toIntOrNull()
             ?: System.getenv("RELEASE_VERSION_CODE")?.toIntOrNull())
-            ?: 10205
+            ?: 10405
 
     applicationId = "com.aistudio.bettertube.nrgsnb"
     minSdk = 24

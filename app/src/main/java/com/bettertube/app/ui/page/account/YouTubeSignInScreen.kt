@@ -271,12 +271,12 @@ fun YouTubeSignInScreen(
                     progress = { pageProgress / 100f },
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.betterTubeColors.accent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = MaterialTheme.betterTubeColors.surfaceElevated,
                 )
             } else {
                 HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.betterTubeColors.divider,
+                    thickness = 1.dp,
+                    color = MaterialTheme.betterTubeColors.borderSubtle,
                 )
             }
 
@@ -316,7 +316,7 @@ fun YouTubeSignInScreen(
                                 completionDispatched = false
                                 webViewGeneration++
                             },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(999.dp),
                             colors =
                                 ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.betterTubeColors.accent,

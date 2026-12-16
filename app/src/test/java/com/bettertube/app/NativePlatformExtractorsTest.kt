@@ -452,7 +452,7 @@ class NativePlatformExtractorsTest {
     }
 
     @Test
-    fun morePlatformsTab_rendersAll28PlatformsAndFiltersByCategory() {
+    fun morePlatformsTab_rendersAll28PlatformsWithMascotHeader() {
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
                 MorePlatformsTab(
@@ -461,13 +461,16 @@ class NativePlatformExtractorsTest {
                 )
             }
         }
-        composeTestRule.onNodeWithTag("more_filter_all").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("more_filter_music").performClick()
-        composeTestRule.onNodeWithTag("platform_card_bandcamp").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("platform_card_mixcloud").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("platform_card_youtube").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("more_platforms_mascot_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("more_filter_all").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("more_filter_music").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("more_filter_video_live").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("platform_card_youtube").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("more_filter_video_live").performClick()
+        composeTestRule.onNodeWithTag("more_platforms_list").performScrollToNode(hasTestTag("platform_card_bandcamp"))
+        composeTestRule.onNodeWithTag("platform_card_bandcamp").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("more_platforms_list").performScrollToNode(hasTestTag("platform_card_mixcloud"))
+        composeTestRule.onNodeWithTag("platform_card_mixcloud").assertIsDisplayed()
         composeTestRule.onNodeWithTag("more_platforms_list").performScrollToNode(hasTestTag("platform_card_castr"))
         composeTestRule.onNodeWithTag("platform_card_castr").assertIsDisplayed()
         composeTestRule.onNodeWithTag("more_platforms_list").performScrollToNode(hasTestTag("platform_card_kick"))

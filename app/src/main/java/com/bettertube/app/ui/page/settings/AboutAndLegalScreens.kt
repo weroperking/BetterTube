@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterTubeBadge
 import com.bettertube.app.ui.components.OtaUpdateDialog
 import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.SettingsGroupDivider
 import com.bettertube.app.ui.components.UserJotFooterLinksRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -105,7 +107,7 @@ fun AboutScreen(
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-        val name = pkg.versionName ?: "1.2.5"
+        val name = pkg.versionName ?: "1.4.5"
         val code =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.longVersionCode
             else @Suppress("DEPRECATION") pkg.versionCode.toLong()
@@ -124,14 +126,15 @@ fun AboutScreen(
                 Modifier.fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Hero Brand Card
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.betterTubeColors.surfaceCard,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                tonalElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -147,7 +150,7 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(999.dp),
                         color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
                     ) {
                         Text(
@@ -176,7 +179,13 @@ fun AboutScreen(
                     ) {
                         OutlinedButton(
                             onClick = { uriHandler.openUri(UpdateUtil.PROJECT_REPO_URL) },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("about_project_link"),
                         ) {
                             Icon(
@@ -193,7 +202,7 @@ fun AboutScreen(
                         }
                         Button(
                             onClick = onShareApk,
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(999.dp),
                             colors =
                                 ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.betterTubeColors.accent,
@@ -240,14 +249,15 @@ fun AboutScreen(
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.betterTubeColors.surfaceCard,
                 border =
                     BorderStroke(
-                        width = 1.dp,
+                        width = if (isUpdateAvailable) 1.5.dp else 1.dp,
                         color =
-                            if (isUpdateAvailable) MaterialTheme.betterTubeColors.accent.copy(alpha = 0.65f)
-                            else MaterialTheme.colorScheme.outlineVariant,
+                            if (isUpdateAvailable) MaterialTheme.betterTubeColors.accent
+                            else MaterialTheme.betterTubeColors.borderSubtle,
                     ),
+                tonalElevation = 0.dp,
                 modifier =
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
@@ -271,8 +281,11 @@ fun AboutScreen(
                                 if (isUpdateAvailable) {
                                     MaterialTheme.betterTubeColors.accent.copy(alpha = 0.18f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
+                                    MaterialTheme.betterTubeColors.surfaceElevated
                                 },
+                            border =
+                                if (isUpdateAvailable) null
+                                else BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                             modifier = Modifier.size(42.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -325,7 +338,13 @@ fun AboutScreen(
                                 else onCheckForUpdates()
                             },
                             enabled = !isCheckingUpdates,
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(
@@ -358,7 +377,8 @@ fun AboutScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                color = MaterialTheme.betterTubeColors.surfaceElevated,
+                                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
@@ -376,20 +396,20 @@ fun AboutScreen(
             }
 
             // Download & Extraction Engines Card
-            Text(
-                text = stringResource(R.string.about_engine_section_title),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.betterTubeColors.surfaceCard,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                tonalElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.about_engine_section_title),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp),
+                    )
                     // Primary: Native Kotlin Engine
                     Row(
                         modifier =
@@ -428,11 +448,7 @@ fun AboutScreen(
                         }
                     }
 
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.betterTubeColors.divider,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    SettingsGroupDivider()
 
                     // Fallback & Reference: yt-dlp
                     Row(
@@ -445,7 +461,8 @@ fun AboutScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.betterTubeColors.surfaceElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
                             modifier = Modifier.size(40.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -478,7 +495,13 @@ fun AboutScreen(
                         OutlinedButton(
                             onClick = onUpdateYtDlp,
                             enabled = !isUpdatingYtDlp,
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("about_update_ytdlp_button"),
                         ) {
                             if (isUpdatingYtDlp) {
@@ -520,11 +543,11 @@ fun AboutScreen(
             modifier =
                 Modifier.fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             UserJotFooterLinksRow(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -535,9 +558,10 @@ fun AboutScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.betterTubeColors.link,
                     modifier =
-                        Modifier.clip(RoundedCornerShape(6.dp))
+                        Modifier.minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button, onClick = onOpenPolicies)
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 12.dp)
                             .testTag("about_policies_button"),
                 )
                 Text(
@@ -550,9 +574,10 @@ fun AboutScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.betterTubeColors.link,
                     modifier =
-                        Modifier.clip(RoundedCornerShape(6.dp))
+                        Modifier.minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button, onClick = onOpenCredits)
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 12.dp)
                             .testTag("about_credits_button"),
                 )
             }
@@ -608,8 +633,8 @@ fun PoliciesScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 PolicyInfoCard(
@@ -640,8 +665,10 @@ private fun PolicyInfoCard(
     body: String,
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
             Text(
@@ -713,7 +740,7 @@ fun CreditsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -721,14 +748,16 @@ fun CreditsScreen(
                     text = stringResource(R.string.credits_intro),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 )
             }
             items(creditEntries, key = { it.name }) { entry ->
                 Surface(
                     onClick = { uriHandler.openUri(entry.url) },
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceCard,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {

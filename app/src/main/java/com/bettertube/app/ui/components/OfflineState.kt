@@ -65,7 +65,7 @@ fun OfflineState(
         ) {
             Text(
                 text = stringResource(R.string.retry),
-                color = MaterialTheme.betterTubeColors.warningOrange,
+                color = MaterialTheme.betterTubeColors.accent,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp,
                 style = MaterialTheme.typography.labelLarge,

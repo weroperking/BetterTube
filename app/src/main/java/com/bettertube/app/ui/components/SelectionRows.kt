@@ -1,11 +1,13 @@
 package com.bettertube.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -60,7 +66,7 @@ fun RadioRow(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -71,7 +77,7 @@ fun RadioRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -99,7 +105,7 @@ fun RadioRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         val accent = MaterialTheme.betterTubeColors.accent
         val onAccent = MaterialTheme.betterTubeColors.onAccent
         val outline = MaterialTheme.colorScheme.onSurfaceVariant
@@ -150,7 +156,7 @@ fun ToggleRow(
                     role = Role.Switch,
                     onValueChange = onCheckedChange,
                 )
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -159,9 +165,9 @@ fun ToggleRow(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(22.dp),
             )
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
         }
         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
             Text(
@@ -187,12 +193,12 @@ fun ToggleRow(
             enabled = enabled,
             colors =
                 SwitchDefaults.colors(
-                    checkedThumbColor = accent,
-                    checkedTrackColor = accent.copy(alpha = 0.35f),
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = accent,
                     checkedBorderColor = Color.Transparent,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    uncheckedBorderColor = Color.Transparent,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                    uncheckedBorderColor = MaterialTheme.betterTubeColors.borderSubtle,
                 ),
             modifier = Modifier.testTag("${testTag}_switch"),
         )
@@ -207,6 +213,9 @@ fun SettingsRow(
     modifier: Modifier = Modifier,
     value: String? = null,
     showChevron: Boolean = true,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    trailingContent: (@Composable () -> Unit)? = null,
     testTag: String = "settings_row",
 ) {
     Row(
@@ -215,27 +224,27 @@ fun SettingsRow(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            tint = iconTint,
+            modifier = Modifier.size(22.dp),
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (!value.isNullOrBlank()) {
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
@@ -243,6 +252,10 @@ fun SettingsRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (trailingContent != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            trailingContent()
         }
         if (showChevron) {
             Spacer(modifier = Modifier.width(8.dp))
@@ -252,6 +265,103 @@ fun SettingsRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
+        }
+    }
+}
+
+@Composable
+fun SettingsGroupCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+        tonalElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+fun SettingsGroupDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = MaterialTheme.betterTubeColors.borderSubtle,
+        modifier = modifier.padding(horizontal = 18.dp),
+    )
+}
+
+@Composable
+fun GroupedCardSlice(
+    isFirst: Boolean,
+    isLast: Boolean,
+    modifier: Modifier = Modifier,
+    headerLabel: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val borderColor = MaterialTheme.betterTubeColors.borderSubtle
+    val shape =
+        RoundedCornerShape(
+            topStart = if (isFirst) 20.dp else 0.dp,
+            topEnd = if (isFirst) 20.dp else 0.dp,
+            bottomStart = if (isLast) 20.dp else 0.dp,
+            bottomEnd = if (isLast) 20.dp else 0.dp,
+        )
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .drawBehind {
+                    val strokePx = 1.dp.toPx()
+                    if (isFirst && isLast) {
+                        // Top, bottom, left, right drawn cleanly by border below if needed,
+                        // or handled here for uniform slices:
+                        drawLine(borderColor, Offset(0f, 0f), Offset(size.width, 0f), strokePx)
+                        drawLine(
+                            borderColor,
+                            Offset(0f, size.height),
+                            Offset(size.width, size.height),
+                            strokePx,
+                        )
+                    } else if (isFirst) {
+                        drawLine(borderColor, Offset(0f, 0f), Offset(size.width, 0f), strokePx)
+                    } else if (isLast) {
+                        drawLine(
+                            borderColor,
+                            Offset(0f, size.height),
+                            Offset(size.width, size.height),
+                            strokePx,
+                        )
+                    }
+                    drawLine(borderColor, Offset(0f, 0f), Offset(0f, size.height), strokePx)
+                    drawLine(
+                        borderColor,
+                        Offset(size.width, 0f),
+                        Offset(size.width, size.height),
+                        strokePx,
+                    )
+                },
+        shape = shape,
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        tonalElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (!headerLabel.isNullOrBlank()) {
+                Text(
+                    text = headerLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp),
+                )
+            }
+            content()
+            if (!isLast) {
+                SettingsGroupDivider()
+            }
         }
     }
 }

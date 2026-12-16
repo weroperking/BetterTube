@@ -1,7 +1,7 @@
 package com.bettertube.app.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,16 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,47 +85,12 @@ fun BetterTubeWordmark(modifier: Modifier = Modifier) {
 
 @Composable
 fun BetterTubeBadge(modifier: Modifier = Modifier) {
-    val accent = MaterialTheme.betterTubeColors.accent
-    val onAccent = MaterialTheme.betterTubeColors.onAccent
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        drawRoundRect(
-            color = accent,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = CornerRadius(w * 0.28f, h * 0.28f),
-        )
-        // Downward arrow shaft + arrowhead inside play silhouette
-        val path =
-            Path().apply {
-                moveTo(w * 0.30f, h * 0.26f)
-                lineTo(w * 0.78f, h * 0.50f)
-                lineTo(w * 0.30f, h * 0.74f)
-                close()
-            }
-        drawPath(path = path, color = onAccent)
-
-        val arrowX = w * 0.46f
-        drawLine(
-            color = accent,
-            start = Offset(arrowX, h * 0.38f),
-            end = Offset(arrowX, h * 0.57f),
-            strokeWidth = w * 0.085f,
-            cap = StrokeCap.Round,
-        )
-        val chevron =
-            Path().apply {
-                moveTo(w * 0.38f, h * 0.51f)
-                lineTo(arrowX, h * 0.60f)
-                lineTo(w * 0.54f, h * 0.51f)
-            }
-        drawPath(
-            path = chevron,
-            color = accent,
-            style = Stroke(width = w * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    }
+    BetterTubeMascot(
+        pose = MascotPose.SmirkBadge,
+        playEntranceChoreography = false,
+        contentDescription = null,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -409,7 +368,7 @@ private fun StepOneIllustration(platformName: String) {
                 Text(
                     text = stringResource(R.string.illust_follow),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
+                    color = BetterTubeColors.CanvasBlack,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -564,67 +523,29 @@ private fun ShareTargetDot(color: Color, label: String) {
 @Composable
 fun VaultEmptyIllustration(modifier: Modifier = Modifier) {
     val accent = MaterialTheme.betterTubeColors.accent
-    val shieldBlue = MaterialTheme.betterTubeColors.progressBlue
-    val onShield = Color.White
-    val folderBack = accent.copy(alpha = 0.72f)
-    Canvas(modifier = modifier.size(116.dp)) {
-        val w = size.width
-        val h = size.height
-
-        // Folder back tab
-        val tabPath =
-            Path().apply {
-                moveTo(w * 0.08f, h * 0.24f)
-                quadraticTo(w * 0.08f, h * 0.16f, w * 0.16f, h * 0.16f)
-                lineTo(w * 0.40f, h * 0.16f)
-                lineTo(w * 0.48f, h * 0.26f)
-                lineTo(w * 0.84f, h * 0.26f)
-                quadraticTo(w * 0.92f, h * 0.26f, w * 0.92f, h * 0.34f)
-                lineTo(w * 0.92f, h * 0.78f)
-                quadraticTo(w * 0.92f, h * 0.86f, w * 0.84f, h * 0.86f)
-                lineTo(w * 0.16f, h * 0.86f)
-                quadraticTo(w * 0.08f, h * 0.86f, w * 0.08f, h * 0.78f)
-                close()
-            }
-        drawPath(path = tabPath, color = folderBack)
-
-        // Folder front body
-        drawRoundRect(
-            color = accent,
-            topLeft = Offset(w * 0.08f, h * 0.31f),
-            size = Size(w * 0.84f, h * 0.55f),
-            cornerRadius = CornerRadius(w * 0.09f, w * 0.09f),
-        )
-
-        // Blue security shield in bottom-right
-        val shield =
-            Path().apply {
-                moveTo(w * 0.67f, h * 0.46f)
-                lineTo(w * 0.84f, h * 0.52f)
-                lineTo(w * 0.84f, h * 0.66f)
-                cubicTo(w * 0.84f, h * 0.78f, w * 0.74f, h * 0.85f, w * 0.67f, h * 0.88f)
-                cubicTo(w * 0.60f, h * 0.85f, w * 0.50f, h * 0.78f, w * 0.50f, h * 0.66f)
-                lineTo(w * 0.50f, h * 0.52f)
-                close()
-            }
-        drawPath(path = shield, color = shieldBlue)
-
-        // Tiny white padlock inside shield
-        drawArc(
-            color = onShield,
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(w * 0.61f, h * 0.57f),
-            size = Size(w * 0.12f, h * 0.11f),
-            style = Stroke(width = w * 0.025f, cap = StrokeCap.Round),
-        )
-        drawRoundRect(
-            color = onShield,
-            topLeft = Offset(w * 0.59f, h * 0.63f),
-            size = Size(w * 0.16f, h * 0.12f),
-            cornerRadius = CornerRadius(w * 0.03f, w * 0.03f),
-        )
+    Surface(
+        modifier = modifier.size(134.dp),
+        shape = CircleShape,
+        color = MaterialTheme.betterTubeColors.surfaceCard,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        tonalElevation = 0.dp,
+    ) {
+        Box(
+            modifier =
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent)
+                        )
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            BetterTubeMascot(
+                pose = MascotPose.EyesCovered,
+                contentDescription = stringResource(R.string.cd_vault_locked_badge),
+                modifier = Modifier.size(106.dp),
+            )
+        }
     }
 }
 
