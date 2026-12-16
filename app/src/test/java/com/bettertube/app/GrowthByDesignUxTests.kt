@@ -256,7 +256,11 @@ class GrowthByDesignUxTests {
         composeTestRule
             .onNodeWithTag("play_tab_list")
             .performScrollToNode(hasTestTag("play_empty_reset_filter_button"))
-        composeTestRule.onNodeWithTag("play_empty_reset_filter_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithTag("play_empty_reset_filter_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         assertEquals(1, resetClicks)
     }
 
