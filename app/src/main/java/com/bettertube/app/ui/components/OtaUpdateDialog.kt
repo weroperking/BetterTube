@@ -22,9 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -42,18 +40,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -108,8 +107,8 @@ fun OtaUpdateScreen(
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
     val fallbackReleaseNotes = stringResource(R.string.ota_default_release_notes)
+    var mascotTapCount by remember { mutableIntStateOf(0) }
     val formattedNotes =
         remember(state.release, fallbackReleaseNotes) {
             UpdateNotesFormatter.format(
@@ -190,24 +189,61 @@ fun OtaUpdateScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-                // Editorial full-screen headline
-                Text(
-                    text =
-                        stringResource(
-                            R.string.ota_discover_version_headline,
-                            state.latestVersion,
-                        ),
-                    style =
-                        MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 32.sp,
-                            lineHeight = 38.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                // Interactive mascot + clean "New update" headline (no GitHub commit clutter)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f),
+                        border =
+                            BorderStroke(
+                                1.dp,
+                                MaterialTheme.betterTubeColors.accent.copy(alpha = 0.3f),
+                            ),
+                        modifier = Modifier.size(92.dp).testTag("ota_mascot_badge"),
+                    ) {
+                        BetterTubeMascot(
+                            pose = MascotPose.SmirkBadge,
+                            interactive = true,
+                            reactionTrigger = mascotTapCount,
+                            onTap = { mascotTapCount++ },
+                            contentDescription = stringResource(R.string.cd_mascot_hero),
+                            modifier = Modifier.fillMaxSize().padding(6.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.ota_new_update_eyebrow),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
+                                ),
+                            color = MaterialTheme.betterTubeColors.accent,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.ota_discover_version_headline,
+                                    state.latestVersion,
+                                ),
+                            style =
+                                MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 28.sp,
+                                    lineHeight = 32.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.5).sp,
+                                ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(26.dp))
 
@@ -244,59 +280,6 @@ fun OtaUpdateScreen(
                     ) {
                         formattedNotes.highlights.forEach { highlight ->
                             OtaHighlightRow(highlight = highlight)
-                        }
-                    }
-
-                    val githubUrl = formattedNotes.githubUrl
-                    if (!githubUrl.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(22.dp))
-                        Surface(
-                            onClick = { uriHandler.openUri(githubUrl) },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                            border =
-                                BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                ),
-                            modifier =
-                                Modifier.heightIn(min = 48.dp)
-                                    .testTag("ota_github_release_pill"),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Code,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.betterTubeColors.accent,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text =
-                                        stringResource(
-                                            R.string.ota_view_github_release,
-                                            formattedNotes.githubPillLabel ?: state.latestVersion,
-                                        ),
-                                    style =
-                                        MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
                         }
                     }
 
@@ -390,6 +373,21 @@ fun OtaUpdateScreen(
                                     },
                                 modifier = Modifier.testTag("ota_install_status_hint"),
                             )
+                            val downloadsFileName = state.downloadsFileName
+                            if (!downloadsFileName.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.ota_saved_to_downloads,
+                                            downloadsFileName,
+                                        ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier =
+                                        Modifier.testTag("ota_downloads_saved_hint"),
+                                )
+                            }
                         }
                     }
                 }

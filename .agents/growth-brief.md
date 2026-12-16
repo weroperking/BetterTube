@@ -1,9 +1,9 @@
 # Growth brief: BetterTube
 
-Version: 2 | Updated: 2026-12-14
+Version: 3 | Updated: 2026-12-16
 
 ## Product
-BetterTube (`v1.2.5`) is an open-source, ad-free Android media downloader and offline player built in Kotlin + Jetpack Compose + Material 3 (Room, Koin, Media3, Coil, `youtubedl-android` / FFmpeg / aria2c). Supports 28+ platforms via native extraction, YouTube/Music/Subscription discovery, an in-app turbo browser with media sniffer, playlist import (MetroList), a PIN/biometric encrypted Vault, and a 30-day Recover Deleted trash. Free / open-source utility (no paywalls or ads).
+BetterTube (`v1.4.6`) is an open-source, ad-free Android media downloader and offline player built in Kotlin + Jetpack Compose + Material 3 (Room, Koin, Media3, Coil, `youtubedl-android` / FFmpeg / aria2c). Supports 28+ platforms via native extraction, YouTube/Music/Subscription discovery, an in-app turbo browser with media sniffer, playlist import (MetroList), a PIN/biometric encrypted Vault, a 30-day Recover Deleted trash, interactive mascot welcome/update flows, and update APKs saved to public Downloads. Free / open-source utility (no paywalls or ads).
 
 ## People and jobs
 1. **Quick link saver (daily utility):** "When I copy a video or music link from YouTube, Instagram, TikTok, or X, help me pick quality/audio fast and save it offline without ads or broken redirects."
@@ -16,10 +16,10 @@ BetterTube (`v1.2.5`) is an open-source, ad-free Android media downloader and of
 - **Guardrails:** Metadata/download failure recovery rate, accidental permanent deletion prevention, zero misleading offline states when online, >=48dp interactive touch targets and full TalkBack selection semantics.
 
 ## Identity
-- **Palette:** Dark-first surface system (`#161616` background, `#1E1E1E` surface, `#262626` variant, `#FFFFFF` / `#9E9E9E` text, `#FFCC1F` warm gold accent, `#2F6FEB` progress blue, `#22C55E` success green, `#FFA000` warning orange, `#EF4444` error red) with harmonized light mode. Tokens live in `app/src/main/java/com/bettertube/app/ui/theme/Theme.kt`.
+- **Palette:** Dark-first surface system (`#000000` canvas, `#161618` surface card, `#1E1E22` elevated surface, `#FF5A00` BetterTube orange accent, `#F5A623` amber secondary accent, `#22C55E` success green, `#F5A623` warning, `#FF453A` error red). Tokens in `app/src/main/java/com/bettertube/app/ui/theme/Theme.kt` are the source of truth.
 - **Shape & Components:** 50% rounded pill CTAs (`PrimaryButton`), `RoundedCornerShape(14-20.dp)` sheets/dialogs, `RadioRow`, `ToggleRow`, `SettingsRow`, 3-destination `BetterTubeBottomBar` / `BetterTubeNavRail` (`Download`, `Play`, `Settings`).
 - **Tone:** Direct, honest, ad-free technical utility — never pushy, never fake urgency, never shame copy.
-- **Invariants:** Keep `#161616` / `#FFCC1F` identity, 3-tab structure, all existing `Modifier.testTag(...)` contracts, and localized strings in `app/src/main/res/values/strings.xml`.
+- **Invariants:** Keep the orange/amber BetterTube identity from `Theme.kt`, 3-tab structure, all existing `Modifier.testTag(...)` contracts, localized strings in `app/src/main/res/values/strings.xml`, and the public Downloads update-APK fallback.
 
 ## Language and layout
 - LTR base (`LocalLayoutDirection provides LayoutDirection.Ltr` in `Theme.kt`), localized across 40+ `res/values-*` resource folders; source strings live in `app/src/main/res/values/strings.xml`.

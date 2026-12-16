@@ -442,8 +442,10 @@ class NativePlatformExtractorsTest {
                 )
             }
         }
-        composeTestRule.onNodeWithTag("about_share_apk_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_check_updates_row").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_components_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_share_apk_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_native_engine_row").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_ytdlp_row").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("about_update_ytdlp_button").performScrollTo().performClick()

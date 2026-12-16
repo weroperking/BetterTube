@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/weroperking/BetterTube/security/advisories/new
+    about: Please report security issues privately instead of opening a public issue.
+  - name: Feedback, roadmap, and updates
+    url: https://bettertube.userjot.com/feedback
+    about: Share feedback, vote on features, and follow product updates on UserJot.
+  - name: Supported platforms guide
+    url: https://github.com/weroperking/BetterTube#supported-platforms
+    about: Check the README for supported platforms and usage help before filing an issue.

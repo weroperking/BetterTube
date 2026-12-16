@@ -37,8 +37,8 @@ class VaultShareAndMediaViewerTests {
 
     @Test
     fun versionBaseline_is1_4_5() {
-        assertEquals("1.4.5", BuildConfig.VERSION_NAME)
-        assertEquals(10405, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.6", BuildConfig.VERSION_NAME)
+        assertEquals(10406, BuildConfig.VERSION_CODE)
     }
 
     @Test

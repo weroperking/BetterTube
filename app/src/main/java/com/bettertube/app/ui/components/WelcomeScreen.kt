@@ -83,8 +83,18 @@ fun FirstLaunchWelcomeDialog(
     onGetStarted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var isFinishing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isFinishing) {
+        if (isFinishing) {
+            // Let the mascot glide + platform burst sequence finish before dismissing the dialog.
+            delay(1400L)
+            onGetStarted()
+        }
+    }
+
     Dialog(
-        onDismissRequest = onGetStarted,
+        onDismissRequest = { if (!isFinishing) onGetStarted() },
         properties =
             DialogProperties(
                 dismissOnBackPress = true,
@@ -94,7 +104,7 @@ fun FirstLaunchWelcomeDialog(
             ),
     ) {
         WelcomeScreen(
-            onGetStarted = onGetStarted,
+            onGetStarted = { if (!isFinishing) isFinishing = true },
             modifier = modifier,
         )
     }

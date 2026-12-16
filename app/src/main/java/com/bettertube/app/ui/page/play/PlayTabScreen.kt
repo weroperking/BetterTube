@@ -371,132 +371,135 @@ internal fun PlayTabContent(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("play_tab_list"),
-            contentPadding = PaddingValues(bottom = 24.dp),
-        ) {
-            if (!isMultiSelectMode && downloadingItems.isNotEmpty()) {
-                item(key = "downloading_header") {
-                    Box(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .padding(start = 16.dp, end = 24.dp, top = 8.dp),
-                    ) {
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.play_downloading_header,
-                                    downloadingItems.size,
-                                ),
-                            style =
-                                MaterialTheme.typography.headlineSmall.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val emptyStateFraction =
+                if (downloadingItems.isEmpty() && !isSearchExpanded) 0.72f else 0.52f
+            // Never shrink the empty state below the space its actions need, otherwise the
+            // primary/reset CTA gets clipped on short viewports (lost clicks).
+            val emptyStateMinHeight = maxOf(maxHeight * emptyStateFraction, 300.dp)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().testTag("play_tab_list"),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                if (!isMultiSelectMode && downloadingItems.isNotEmpty()) {
+                    item(key = "downloading_header") {
+                        Box(
                             modifier =
-                                Modifier.align(Alignment.BottomStart)
-                                    .padding(bottom = 8.dp)
-                                    .testTag("play_downloading_header"),
-                        )
-                        BetterTubeMascot(
-                            pose = MascotPose.Peeking,
-                            contentDescription = stringResource(R.string.cd_mascot_hero),
-                            modifier =
-                                Modifier.align(Alignment.BottomEnd)
-                                    .offset(y = 3.dp)
-                                    .size(width = 88.dp, height = 42.dp),
+                                Modifier.fillMaxWidth()
+                                    .padding(start = 16.dp, end = 24.dp, top = 8.dp),
+                        ) {
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.play_downloading_header,
+                                        downloadingItems.size,
+                                    ),
+                                style =
+                                    MaterialTheme.typography.headlineSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier =
+                                    Modifier.align(Alignment.BottomStart)
+                                        .padding(bottom = 8.dp)
+                                        .testTag("play_downloading_header"),
+                            )
+                            BetterTubeMascot(
+                                pose = MascotPose.Peeking,
+                                contentDescription = stringResource(R.string.cd_mascot_hero),
+                                modifier =
+                                    Modifier.align(Alignment.BottomEnd)
+                                        .offset(y = 3.dp)
+                                        .size(width = 88.dp, height = 42.dp),
+                            )
+                        }
+                    }
+
+                    items(
+                        items = downloadingItems,
+                        key = { "dl_${it.task.id}" },
+                    ) { item ->
+                        DownloadingTaskRow(
+                            item = item,
+                            onClick = { onDownloadingItemClick(item) },
                         )
                     }
                 }
 
-                items(
-                    items = downloadingItems,
-                    key = { "dl_${it.task.id}" },
-                ) { item ->
-                    DownloadingTaskRow(
-                        item = item,
-                        onClick = { onDownloadingItemClick(item) },
-                    )
-                }
-            }
-
-            item(key = "downloaded_header") {
-                if (isMultiSelectMode) {
-                    val allVisibleSelected =
-                        libraryItems.isNotEmpty() && libraryItems.all { it.info.id in selectedItemIds }
-                    MultiSelectHeaderBar(
-                        selectedCount = selectedItemIds.size,
-                        allSelected = allVisibleSelected,
-                        onClose = onExitMultiSelect,
-                        onToggleSelectAll = onToggleSelectAll,
-                    )
-                } else {
-                    DownloadedSectionHeader(
-                        activeFilter = activeFilter,
-                        isSearchExpanded = isSearchExpanded,
-                        canTrash = totalLibraryCount > 0,
-                        showPeekingMascot = downloadingItems.isEmpty(),
-                        onFilterSelected = onFilterSelected,
-                        onRestoreFolderClick = onRestoreFolderClick,
-                        onEnterMultiSelect = onEnterMultiSelect,
-                        onToggleSearch = onToggleSearch,
-                    )
-                }
-            }
-
-            if (!isMultiSelectMode && isSearchExpanded) {
-                item(key = "library_search_bar") {
-                    LibrarySearchField(
-                        query = searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        onClearOrClose = {
-                            if (searchQuery.isNotEmpty()) onSearchQueryChange("")
-                            else onToggleSearch()
-                        },
-                    )
-                }
-            }
-
-            if (libraryItems.isEmpty()) {
-                item(key = "library_empty_state") {
-                    Box(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .fillParentMaxHeight(
-                                    if (downloadingItems.isEmpty() && !isSearchExpanded) 0.72f
-                                    else 0.52f
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LibraryEmptyState(
-                            isFilteredOrSearching =
-                                activeFilter != LibraryMediaFilter.All ||
-                                    (isSearchExpanded && searchQuery.isNotBlank()),
-                            isRestoring = isRestoring,
+                item(key = "downloaded_header") {
+                    if (isMultiSelectMode) {
+                        val allVisibleSelected =
+                            libraryItems.isNotEmpty() && libraryItems.all { it.info.id in selectedItemIds }
+                        MultiSelectHeaderBar(
+                            selectedCount = selectedItemIds.size,
+                            allSelected = allVisibleSelected,
+                            onClose = onExitMultiSelect,
+                            onToggleSelectAll = onToggleSelectAll,
+                        )
+                    } else {
+                        DownloadedSectionHeader(
+                            activeFilter = activeFilter,
+                            isSearchExpanded = isSearchExpanded,
+                            canTrash = totalLibraryCount > 0,
+                            showPeekingMascot = downloadingItems.isEmpty(),
+                            onFilterSelected = onFilterSelected,
                             onRestoreFolderClick = onRestoreFolderClick,
-                            onDiscoverAndDownload = onDiscoverAndDownload,
-                            onResetFilters = onResetFilters,
+                            onEnterMultiSelect = onEnterMultiSelect,
+                            onToggleSearch = onToggleSearch,
                         )
                     }
                 }
-            } else {
-                items(
-                    items = libraryItems,
-                    key = { "lib_${it.info.id}" },
-                ) { item ->
-                    val isSelected = item.info.id in selectedItemIds
-                    val isQueryActive = isSearchExpanded && searchQuery.isNotBlank()
-                    DownloadedLibraryRow(
-                        item = item,
-                        isMultiSelectMode = isMultiSelectMode,
-                        isSelected = isSelected,
-                        isSearchHighlighted = isQueryActive,
-                        onClick = {
-                            if (isMultiSelectMode) onToggleItemSelection(item)
-                            else onLibraryItemClick(item)
-                        },
-                        onMoreClick = { onLibraryItemMoreClick(item) },
-                    )
+
+                if (!isMultiSelectMode && isSearchExpanded) {
+                    item(key = "library_search_bar") {
+                        LibrarySearchField(
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            onClearOrClose = {
+                                if (searchQuery.isNotEmpty()) onSearchQueryChange("")
+                                else onToggleSearch()
+                            },
+                        )
+                    }
+                }
+
+                if (libraryItems.isEmpty()) {
+                    item(key = "library_empty_state") {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth().heightIn(min = emptyStateMinHeight),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LibraryEmptyState(
+                                isFilteredOrSearching =
+                                    activeFilter != LibraryMediaFilter.All ||
+                                        (isSearchExpanded && searchQuery.isNotBlank()),
+                                isRestoring = isRestoring,
+                                onRestoreFolderClick = onRestoreFolderClick,
+                                onDiscoverAndDownload = onDiscoverAndDownload,
+                                onResetFilters = onResetFilters,
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = libraryItems,
+                        key = { "lib_${it.info.id}" },
+                    ) { item ->
+                        val isSelected = item.info.id in selectedItemIds
+                        val isQueryActive = isSearchExpanded && searchQuery.isNotBlank()
+                        DownloadedLibraryRow(
+                            item = item,
+                            isMultiSelectMode = isMultiSelectMode,
+                            isSelected = isSelected,
+                            isSearchHighlighted = isQueryActive,
+                            onClick = {
+                                if (isMultiSelectMode) onToggleItemSelection(item)
+                                else onLibraryItemClick(item)
+                            },
+                            onMoreClick = { onLibraryItemMoreClick(item) },
+                        )
+                    }
                 }
             }
         }

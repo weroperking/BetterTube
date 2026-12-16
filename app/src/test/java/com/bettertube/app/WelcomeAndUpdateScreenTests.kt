@@ -107,16 +107,41 @@ class WelcomeAndUpdateScreenTests {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Discover new\nversion v1.2.4").assertIsDisplayed()
-        composeTestRule.onNodeWithText("New version of BetterTube:").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_mascot_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithText("New update\nv1.2.4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("What's new").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_version_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_highlight_list").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ota_github_release_pill").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ota_github_release_pill").assertDoesNotExist()
         composeTestRule.onNodeWithTag("ota_update_now_button").performClick()
         composeTestRule.onNodeWithTag("ota_not_now_button").performClick()
 
         assertEquals(1, started)
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun otaUpdateScreen_showsPublicDownloadsLocationWhenApkIsReady() {
+        composeTestRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                OtaUpdateScreen(
+                    state =
+                        UpdateUtil.MandatoryUpdateUiState.Available(
+                            release = UpdateUtil.Release(tagName = "v1.2.4", name = "v1.2.4"),
+                            currentVersion = "1.2.3",
+                            latestVersion = "1.2.4",
+                            readyApkFile = java.io.File("latest.apk"),
+                            downloadsFileName = "BetterTube-v1.2.4.apk",
+                        ),
+                    onStartUpdate = {},
+                    onInstallOrGrantPermission = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ota_downloads_saved_hint").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Saved to Downloads/BetterTube-v1.2.4.apk", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -190,8 +215,12 @@ class WelcomeAndUpdateScreenTests {
         composeTestRule.onNodeWithTag("about_check_updates_row").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("about_components_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_sheet_update_action").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Discover new\nversion v1.3.0").assertIsDisplayed()
+        composeTestRule.onNodeWithText("New update\nv1.3.0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_not_now_button").performClick()
         composeTestRule.waitForIdle()
 

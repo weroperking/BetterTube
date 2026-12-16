@@ -454,6 +454,13 @@
     <string name="credits_networking_desc">OkHttp, Coil, Accompanist Permissions, Koin, and MMKV (Apache 2.0 / BSD 3-Clause)</string>
     <string name="about_update_dialog_release_notes">Release notes</string>
     <string name="about_update_dialog_default_notes">Version %1$s is available on GitHub Releases.</string>
+    <string name="about_updates_components_title">Updates &amp; components</string>
+    <string name="about_components_summary">v%1$s • yt-dlp %2$s</string>
+    <string name="about_components_sheet_hint">Tap to manage app updates, extraction engines, and package details.</string>
+    <string name="about_components_sheet_subtitle">App updates, engines, and package details in one clean place.</string>
+    <string name="about_meta_version_label">Version</string>
+    <string name="about_meta_package_label">Package</string>
+    <string name="about_sheet_done">Done</string>
 
     <!-- Part 7: Vault (E2-E5) -->
     <string name="vault_title">Vault</string>
@@ -668,8 +675,9 @@
     <string name="ota_download_generic_error">Could not download the update. Check your internet connection and try again.</string>
     <string name="ota_update_required_title">Update required</string>
     <string name="ota_update_required_subtitle">A new mandatory version of BetterTube is available. Update now to continue using the app.</string>
-    <string name="ota_discover_version_headline">Discover new\nversion v%1$s</string>
-    <string name="ota_whats_new_banner">New version of BetterTube:</string>
+    <string name="ota_new_update_eyebrow">NEW UPDATE</string>
+    <string name="ota_discover_version_headline">New update\nv%1$s</string>
+    <string name="ota_whats_new_banner">What\'s new</string>
     <string name="ota_security_verified">Security verified · Official BetterTube release</string>
     <string name="ota_view_github_release">View on GitHub · %1$s</string>
     <string name="ota_not_now">Not now</string>
@@ -681,7 +689,8 @@
     <string name="ota_downloading_progress_bytes">%1$d%% (%2$s / %3$s)</string>
     <string name="ota_downloading_progress_indeterminate">Downloading (%1$s)…</string>
     <string name="ota_ready_to_install_hint">Update downloaded and ready to install.</string>
-    <string name="ota_install_permission_hint">Allow \"Install unknown apps\" for BetterTube in Settings, then return to complete the update.</string>
+    <string name="ota_install_permission_hint">Allow \"Install unknown apps\" for BetterTube in Settings, then return to complete the update. The APK is also saved in Downloads.</string>
+    <string name="ota_saved_to_downloads">Saved to Downloads/%1$s — you can install it anytime from your file manager.</string>
     <string name="ota_allow_and_install_button">Allow &amp; install</string>
     <string name="ota_install_update_button">Install update</string>
     <string name="ota_retry_download_button">Retry download</string>
@@ -823,4 +832,3 @@
     <string name="vault_search_hint">Search inside vault…</string>
     <string name="cd_vault_locked_badge">Encrypted in Vault</string>
 </resources>
-

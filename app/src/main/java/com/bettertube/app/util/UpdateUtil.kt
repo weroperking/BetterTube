@@ -1,10 +1,13 @@
 package com.bettertube.app.util
 
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -71,6 +74,7 @@ object UpdateUtil {
             val downloadedBytes: Long = 0L,
             val totalBytes: Long = -1L,
             val readyApkFile: File? = null,
+            val downloadsFileName: String? = null,
             val needsInstallPermission: Boolean = false,
             val errorMessage: String? = null,
         ) : MandatoryUpdateUiState
@@ -320,6 +324,19 @@ object UpdateUtil {
                         }
 
                         is DownloadStatus.Finished -> {
+                            mutableMandatoryUpdateState.update { state ->
+                                val available =
+                                    state as? MandatoryUpdateUiState.Available
+                                        ?: return@update state
+                                available.copy(
+                                    isDownloading = false,
+                                    progressPercent = 100,
+                                    readyApkFile = status.file,
+                                    downloadsFileName =
+                                        status.downloadsFileName ?: available.downloadsFileName,
+                                    errorMessage = null,
+                                )
+                            }
                             withContext(Dispatchers.Main) {
                                 triggerInstallOrRequestPermission(appContext, status.file)
                             }
@@ -448,6 +465,85 @@ object UpdateUtil {
         return File(dir, "latest.apk")
     }
 
+    fun updateApkFileName(release: Release): String {
+        val version = release.effectiveVersion().toVersionName().ifBlank {
+            UpdateNotesFormatter.extractVersionLabel(release = release, fallback = "update")
+        }
+        val safeVersion = version.replace(Regex("[^A-Za-z0-9._-]"), "-")
+        return "BetterTube-v$safeVersion.apk"
+    }
+
+    /**
+     * Copies a finished update APK into the device's public Downloads folder so the user can
+     * manually tap it from a file manager if they dismiss the package installer or the app is
+     * killed before installation completes.
+     *
+     * Returns the file's display name inside Downloads, or null if the copy failed.
+     */
+    fun publishApkToDownloads(
+        context: Context = App.context,
+        apkFile: File,
+        release: Release,
+    ): String? {
+        if (!apkFile.exists() || apkFile.length() <= 0L) return null
+        val fileName = updateApkFileName(release)
+        val mimeType = "application/vnd.android.package-archive"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val viaMediaStore =
+                runCatching {
+                        val resolver = context.contentResolver
+                        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                        val relativePath = Environment.DIRECTORY_DOWNLOADS
+                        runCatching {
+                            resolver.delete(
+                                collection,
+                                "${MediaStore.Downloads.DISPLAY_NAME} = ? AND " +
+                                    "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                                arrayOf(fileName, "$relativePath%"),
+                            )
+                        }
+                        val values =
+                            ContentValues().apply {
+                                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                                put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                                put(MediaStore.Downloads.IS_PENDING, 1)
+                            }
+                        val uri = resolver.insert(collection, values) ?: return@runCatching null
+                        try {
+                            val output = resolver.openOutputStream(uri)
+                                ?: throw IllegalStateException("Unable to open Downloads output")
+                            output.use { out ->
+                                apkFile.inputStream().use { input -> input.copyTo(out) }
+                            }
+                            val completed =
+                                ContentValues().apply {
+                                    put(MediaStore.Downloads.IS_PENDING, 0)
+                                }
+                            resolver.update(uri, completed, null, null)
+                            fileName
+                        } catch (throwable: Throwable) {
+                            runCatching { resolver.delete(uri, null, null) }
+                            throw throwable
+                        }
+                    }
+                    .getOrNull()
+            if (!viaMediaStore.isNullOrBlank()) return viaMediaStore
+        }
+
+        return runCatching {
+                @Suppress("DEPRECATION")
+                val downloadsDir =
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                val destination = File(downloadsDir, fileName)
+                apkFile.copyTo(destination, overwrite = true)
+                fileName
+            }
+            .getOrNull()
+    }
+
     fun installLatestApk(context: Context = App.context) =
         context.run {
             kotlin
@@ -528,8 +624,9 @@ object UpdateUtil {
         withContext(Dispatchers.IO) {
             val targetFile = context.getLatestApk()
             if (isApkAtLeastVersion(context, targetFile, release.effectiveVersion())) {
+                val downloadsFileName = publishApkToDownloads(context, targetFile, release)
                 return@withContext flow {
-                    emit(DownloadStatus.Finished(targetFile))
+                    emit(DownloadStatus.Finished(targetFile, downloadsFileName))
                 }
             }
 
@@ -570,6 +667,8 @@ object UpdateUtil {
                 return@withContext responseBody.downloadFileWithProgress(
                     saveFile = targetFile,
                     fallbackTotalBytes = declaredSize,
+                    context = context,
+                    release = release,
                 )
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -586,6 +685,8 @@ object UpdateUtil {
     private fun ResponseBody.downloadFileWithProgress(
         saveFile: File,
         fallbackTotalBytes: Long = -1L,
+        context: Context,
+        release: Release,
     ): Flow<DownloadStatus> =
         flow {
                 val totalBytes =
@@ -651,7 +752,9 @@ object UpdateUtil {
                         tempFile.delete()
                     }
                     success = true
-                    emit(DownloadStatus.Finished(saveFile))
+                    val downloadsFileName =
+                        publishApkToDownloads(context, saveFile, release)
+                    emit(DownloadStatus.Finished(saveFile, downloadsFileName))
                 } catch (e: Exception) {
                     e.printStackTrace()
                     emit(
@@ -708,7 +811,10 @@ object UpdateUtil {
             val totalBytes: Long = -1L,
         ) : DownloadStatus()
 
-        data class Finished(val file: File) : DownloadStatus()
+        data class Finished(
+            val file: File,
+            val downloadsFileName: String? = null,
+        ) : DownloadStatus()
 
         data class Error(val message: String) : DownloadStatus()
     }
