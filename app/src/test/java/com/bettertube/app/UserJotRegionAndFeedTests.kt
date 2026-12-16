@@ -303,6 +303,9 @@ class UserJotRegionAndFeedTests {
 
         composeTestRule.onNodeWithTag("music_search_results_list").assertIsDisplayed()
         composeTestRule.onNodeWithTag("music_search_album_alb1").assertExists()
+        composeTestRule
+            .onNodeWithTag("music_search_results_list")
+            .performScrollToNode(hasTestTag("music_search_song_s1"))
         composeTestRule.onNodeWithTag("music_search_song_s1").assertExists()
     }
 
