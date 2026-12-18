@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,17 +73,19 @@ fun InternalMediaViewerDialog(
     autoPlayInitialItem: Boolean = false,
     onDismiss: () -> Unit,
 ) {
-    if (items.isEmpty()) {
+    val mutableItems = remember(items) { mutableStateListOf<MediaViewerItem>().apply { addAll(items) } }
+    if (mutableItems.isEmpty()) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val safeInitial = initialIndex.coerceIn(0, items.lastIndex)
-    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { items.size })
+    val safeInitial = initialIndex.coerceIn(0, mutableItems.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { mutableItems.size })
     var hasSwipedBetweenPages by remember { mutableStateOf(false) }
     var isActivePageZoomed by remember { mutableStateOf(false) }
+    val audioModeOverrides = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(pagerState.currentPage) {
         isActivePageZoomed = false
@@ -114,6 +118,22 @@ fun InternalMediaViewerDialog(
         }
     }
 
+    fun handleRenamed(index: Int, newTitle: String, newPath: String) {
+        if (index in mutableItems.indices) {
+            mutableItems[index] =
+                mutableItems[index].copy(title = newTitle, mediaPath = newPath)
+        }
+    }
+
+    fun handleRemoved(index: Int) {
+        if (index in mutableItems.indices) {
+            mutableItems.removeAt(index)
+            if (mutableItems.isEmpty()) {
+                onDismiss()
+            }
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties =
@@ -130,16 +150,20 @@ fun InternalMediaViewerDialog(
 
             HorizontalPager(
                 state = pagerState,
-                key = { page -> items[page].id },
+                key = { page -> mutableItems[page].id },
                 userScrollEnabled = !isActivePageZoomed,
                 beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize().testTag("media_viewer_pager"),
             ) { pageIndex ->
-                val item = items[pageIndex]
+                val item = mutableItems[pageIndex]
                 val isCurrentPage = pagerState.currentPage == pageIndex
                 val counterLabel =
-                    if (items.size > 1) {
-                        stringResource(R.string.media_viewer_counter, pageIndex + 1, items.size)
+                    if (mutableItems.size > 1) {
+                        stringResource(
+                            R.string.media_viewer_counter,
+                            pageIndex + 1,
+                            mutableItems.size,
+                        )
                     } else {
                         null
                     }
@@ -147,24 +171,38 @@ fun InternalMediaViewerDialog(
                     autoPlayInitialItem && pageIndex == safeInitial && !hasSwipedBetweenPages
 
                 val hasPrev = pageIndex > 0
-                val hasNext = pageIndex < items.lastIndex
+                val hasNext = pageIndex < mutableItems.lastIndex
+                val canHideToVault = !item.id.startsWith("vault_")
+                val isVideoSwitchedToAudio =
+                    item.category == MediaItemCategory.Video &&
+                        (audioModeOverrides[item.id] == true)
 
-                when (item.category) {
+                val effectiveCategory =
+                    if (isVideoSwitchedToAudio) MediaItemCategory.Music else item.category
+
+                when (effectiveCategory) {
                     MediaItemCategory.Picture -> {
                         ImageViewerContent(
+                            itemId = item.id,
                             mediaPath = item.mediaPath,
                             title = item.title,
                             pageCounterLabel = counterLabel,
                             isCurrentPage = isCurrentPage,
+                            canHideToVault = canHideToVault,
                             onZoomStateChanged = { zoomed ->
                                 if (isCurrentPage) isActivePageZoomed = zoomed
                             },
                             onShareMedia = { shareItem(item) },
+                            onItemRenamed = { newTitle, newPath ->
+                                handleRenamed(pageIndex, newTitle, newPath)
+                            },
+                            onItemRemoved = { handleRemoved(pageIndex) },
                             onDismiss = onDismiss,
                         )
                     }
                     MediaItemCategory.Video -> {
                         VideoPlayerContent(
+                            itemId = item.id,
                             mediaPath = item.mediaPath,
                             title = item.title,
                             subtitle = item.subtitle,
@@ -172,37 +210,9 @@ fun InternalMediaViewerDialog(
                             isCurrentPage = isCurrentPage,
                             autoPlayOnOpen = autoPlayOnOpen,
                             pageCounterLabel = counterLabel,
-                            hasPrev = hasPrev,
-                            hasNext = hasNext,
-                            onPrevTrack = {
-                                if (hasPrev) {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(pageIndex - 1)
-                                    }
-                                }
-                            },
-                            onNextTrack = {
-                                if (hasNext) {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(pageIndex + 1)
-                                    }
-                                }
-                            },
-                            onShareMedia = { shareItem(item) },
-                            onDismiss = onDismiss,
-                        )
-                    }
-                    MediaItemCategory.Music -> {
-                        AudioPlayerContent(
-                            mediaPath = item.mediaPath,
-                            title = item.title,
-                            subtitle = item.subtitle,
-                            thumbnailUrl = item.thumbnailUrl,
-                            isCurrentPage = isCurrentPage,
-                            autoPlayOnOpen = autoPlayOnOpen,
-                            pageCounterLabel = counterLabel,
-                            allTracks = items,
+                            allTracks = mutableItems,
                             currentIndex = pageIndex,
+                            canHideToVault = canHideToVault,
                             hasPrev = hasPrev,
                             hasNext = hasNext,
                             onPrevTrack = {
@@ -224,7 +234,61 @@ fun InternalMediaViewerDialog(
                                     pagerState.animateScrollToPage(targetIdx)
                                 }
                             },
+                            onSwitchToAudioMode = { audioModeOverrides[item.id] = true },
                             onShareMedia = { shareItem(item) },
+                            onItemRenamed = { newTitle, newPath ->
+                                handleRenamed(pageIndex, newTitle, newPath)
+                            },
+                            onItemRemoved = { handleRemoved(pageIndex) },
+                            onDismiss = onDismiss,
+                        )
+                    }
+                    MediaItemCategory.Music -> {
+                        AudioPlayerContent(
+                            itemId = item.id,
+                            mediaPath = item.mediaPath,
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            thumbnailUrl = item.thumbnailUrl,
+                            isCurrentPage = isCurrentPage,
+                            autoPlayOnOpen = autoPlayOnOpen,
+                            pageCounterLabel = counterLabel,
+                            allTracks = mutableItems,
+                            currentIndex = pageIndex,
+                            isFromVideoMode = isVideoSwitchedToAudio,
+                            canHideToVault = canHideToVault,
+                            hasPrev = hasPrev,
+                            hasNext = hasNext,
+                            onBackToVideo =
+                                if (isVideoSwitchedToAudio) {
+                                    { audioModeOverrides[item.id] = false }
+                                } else {
+                                    null
+                                },
+                            onPrevTrack = {
+                                if (hasPrev) {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(pageIndex - 1)
+                                    }
+                                }
+                            },
+                            onNextTrack = {
+                                if (hasNext) {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(pageIndex + 1)
+                                    }
+                                }
+                            },
+                            onSelectTrack = { targetIdx ->
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(targetIdx)
+                                }
+                            },
+                            onShareMedia = { shareItem(item) },
+                            onItemRenamed = { newTitle, newPath ->
+                                handleRenamed(pageIndex, newTitle, newPath)
+                            },
+                            onItemRemoved = { handleRemoved(pageIndex) },
                             onDismiss = onDismiss,
                         )
                     }

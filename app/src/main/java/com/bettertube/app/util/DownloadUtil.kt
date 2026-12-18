@@ -60,6 +60,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -110,6 +111,9 @@ object DownloadUtil {
         onWarningDetected: ((String) -> Unit)? = null,
     ): Result<YoutubeDLInfo> =
         YoutubeDL.runCatching {
+            if (FastMediaExtractor.isLikelyYouTubeUrl(playlistURL)) {
+                AccountAuthManager.syncWebViewAuthCookiesIfNeeded(context)
+            }
             val isPlaylistCandidate = FastMediaExtractor.isLikelyPlaylistOrFeedUrl(playlistURL)
             val request = YoutubeDLRequest(playlistURL)
             with(request) {
@@ -123,7 +127,7 @@ object DownloadUtil {
                     skipTranslatedSubs = false,
                     forInfoFetch = true,
                 )?.let { addOption("--extractor-args", it) }
-                applyJsRuntimeAndEjs(playlistURL)
+                applyJsRuntimeAndEjs(playlistURL, includeRemoteEjs = false)
                 addOption("--dump-single-json")
                 addOption("--trim-filenames", 150)
                 addOption("-o", BASENAME)
@@ -141,20 +145,36 @@ object DownloadUtil {
                     if (forceIpv4) {
                         addOption("-4")
                     }
-                    if (cookies || (cookieHeader.isBlank() && context.getCookiesFile().exists())) {
+                    val attachCookiesFile = shouldAttachCookiesFile(playlistURL, this)
+                    if (attachCookiesFile) {
                         enableCookies(userAgentString)
                     }
-                    applyHttpHeaders(this)
+                    applyHttpHeaders(this, skipCookieHeader = attachCookiesFile && FastMediaExtractor.isLikelyYouTubeUrl(playlistURL))
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
                 }
             }
+            val capturedErrors = java.util.Collections.synchronizedList(mutableListOf<String>())
             val response =
-                YoutubeDL.getInstance().execute(request, playlistURL) { _, _, line ->
-                    if (line.contains("WARNING:", ignoreCase = true)) {
-                        onWarningDetected?.invoke(line)
+                runCatching {
+                    YoutubeDL.getInstance().execute(request, playlistURL) { _, _, line ->
+                        if (line.contains("WARNING:", ignoreCase = true)) {
+                            onWarningDetected?.invoke(line)
+                            capturedErrors.add(line)
+                        } else if (line.contains("ERROR:", ignoreCase = true)) {
+                            capturedErrors.add(line)
+                        }
                     }
+                }.getOrElse { th ->
+                    if (th is YoutubeDL.CanceledException || th is kotlinx.coroutines.CancellationException) {
+                        throw th
+                    }
+                    val detail = th.message?.takeIf { it.isNotBlank() }
+                        ?: synchronized(capturedErrors) { capturedErrors.takeLast(5).joinToString("\n") }
+                        .takeIf { it.isNotBlank() }
+                        ?: th.toString()
+                    throw YoutubeDLException(detail, th)
                 }
             if (response.err.contains("WARNING:", ignoreCase = true)) {
                 onWarningDetected?.invoke(response.err)
@@ -228,12 +248,33 @@ object DownloadUtil {
     private fun getVideoInfo(
         request: YoutubeDLRequest,
         taskKey: String? = null,
-    ): Result<VideoInfo> =
-        request.runCatching {
+    ): Result<VideoInfo> {
+        val capturedErrors = java.util.Collections.synchronizedList(mutableListOf<String>())
+        return runCatching {
             val response: YoutubeDLResponse =
-                YoutubeDL.getInstance().execute(request, taskKey, null)
-            jsonFormat.decodeFromString(response.out)
+                YoutubeDL.getInstance().execute(request, taskKey) { _, _, line ->
+                    if (line.contains("ERROR:", ignoreCase = true) ||
+                        line.contains("WARNING:", ignoreCase = true)
+                    ) {
+                        capturedErrors.add(line)
+                    }
+                }
+            jsonFormat.decodeFromString<VideoInfo>(response.out)
+        }.recoverCatching { th ->
+            if (th is YoutubeDL.CanceledException || th is kotlinx.coroutines.CancellationException) {
+                throw th
+            }
+            val msg = th.message?.trim().orEmpty()
+            if (msg.isNotEmpty() && !BrokenSiteReportUtil.isCancellationNoise(msg)) {
+                throw th
+            }
+            val fallbackDetails =
+                synchronized(capturedErrors) { capturedErrors.takeLast(5).joinToString("\n") }
+                    .takeIf { it.isNotBlank() }
+                    ?: "yt-dlp metadata extraction failed without error text"
+            throw YoutubeDLException(fallbackDetails, th)
         }
+    }
 
     @CheckResult
     fun fetchVideoInfoFromUrl(
@@ -242,8 +283,16 @@ object DownloadUtil {
         taskKey: String? = null,
         preferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
     ): Result<VideoInfo> {
+        val isYouTube = FastMediaExtractor.isLikelyYouTubeUrl(url)
+        if (isYouTube) {
+            AccountAuthManager.syncWebViewAuthCookiesIfNeeded(context)
+        }
         with(preferences) {
-            val request =
+            fun buildInfoRequest(
+                playerClientOverride: String? = null,
+                includeRemoteEjs: Boolean = false,
+                forceNoCookies: Boolean = false,
+            ): YoutubeDLRequest =
                 YoutubeDLRequest(url).apply {
                     addOption("-o", BASENAME)
                     addOption("--trim-filenames", 150)
@@ -254,10 +303,11 @@ object DownloadUtil {
                         addOption("-x")
                     }
                     applyFormatSorter(this@with, toFormatSorter())
-                    if (cookies || (cookieHeader.isBlank() && context.getCookiesFile().exists())) {
+                    val attachCookiesFile = !forceNoCookies && shouldAttachCookiesFile(url, this@with)
+                    if (attachCookiesFile) {
                         enableCookies(userAgentString)
                     }
-                    applyHttpHeaders(this@with)
+                    applyHttpHeaders(this@with, skipCookieHeader = attachCookiesFile && isYouTube)
                     if (proxy) {
                         enableProxy(proxyUrl)
                     }
@@ -271,8 +321,9 @@ object DownloadUtil {
                         url = url,
                         skipTranslatedSubs = autoSubtitle && !autoTranslatedSubtitles,
                         forInfoFetch = true,
+                        playerClientOverride = playerClientOverride,
                     )?.let { addOption("--extractor-args", it) }
-                    applyJsRuntimeAndEjs(url)
+                    applyJsRuntimeAndEjs(url, includeRemoteEjs = includeRemoteEjs)
                     if (playlistIndex != null) {
                         addOption("--playlist-items", playlistIndex)
                         addOption("--dump-json")
@@ -284,7 +335,41 @@ object DownloadUtil {
                     addOption("--extractor-retries", "1")
                     addOption("--socket-timeout", "8")
                 }
-            return getVideoInfo(request, taskKey)
+
+            val firstResult = getVideoInfo(buildInfoRequest(), taskKey)
+            if (firstResult.isSuccess || !isYouTube) {
+                return firstResult
+            }
+            val err = firstResult.exceptionOrNull()
+            if (err is YoutubeDL.CanceledException || err is kotlinx.coroutines.CancellationException) {
+                return firstResult
+            }
+            val errMsg = err?.message.orEmpty()
+            val retryable =
+                errMsg.isBlank() ||
+                    errMsg.contains("Requested format is not available", ignoreCase = true) ||
+                    errMsg.contains("Only images are available", ignoreCase = true) ||
+                    errMsg.contains("No video formats found", ignoreCase = true) ||
+                    errMsg.contains("n challenge", ignoreCase = true) ||
+                    errMsg.contains("nsig", ignoreCase = true) ||
+                    errMsg.contains("HTTP Error 403", ignoreCase = true) ||
+                    BrokenSiteReportUtil.isAuthenticationOrCookieError(errMsg)
+            if (!retryable) {
+                return firstResult
+            }
+            val isMusic = url.contains("music.youtube.com", ignoreCase = true)
+            val fallbackClients =
+                if (isMusic) "android_music,android_vr,tv,web" else "android_vr,tv,web_safari,ios"
+            val retryResult =
+                getVideoInfo(
+                    buildInfoRequest(
+                        playerClientOverride = fallbackClients,
+                        includeRemoteEjs = true,
+                        forceNoCookies = BrokenSiteReportUtil.isAuthenticationOrCookieError(errMsg),
+                    ),
+                    taskKey?.let { "${it}_info_retry" },
+                )
+            return if (retryResult.isSuccess) retryResult else firstResult
         }
     }
 
@@ -466,10 +551,22 @@ object DownloadUtil {
         }
     }
 
+    private fun shouldAttachCookiesFile(url: String, preferences: DownloadPreferences): Boolean {
+        val cookiesExist = runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
+        if (!cookiesExist) return false
+        return preferences.cookies ||
+            preferences.cookieHeader.isBlank() ||
+            (FastMediaExtractor.isLikelyYouTubeUrl(url) &&
+                runCatching { YOUTUBE_SIGNED_IN.getBoolean(false) }.getOrDefault(false))
+    }
+
     private fun YoutubeDLRequest.enableCookies(userAgentString: String): YoutubeDLRequest =
         this.addOption("--cookies", context.getCookiesFile().absolutePath)
 
-    private fun YoutubeDLRequest.applyHttpHeaders(preferences: DownloadPreferences): YoutubeDLRequest =
+    private fun YoutubeDLRequest.applyHttpHeaders(
+        preferences: DownloadPreferences,
+        skipCookieHeader: Boolean = false,
+    ): YoutubeDLRequest =
         this.apply {
             if (preferences.userAgentString.isNotBlank()) {
                 addOption("--add-header", "User-Agent:${preferences.userAgentString}")
@@ -477,7 +574,7 @@ object DownloadUtil {
             if (preferences.refererUrl.isNotBlank()) {
                 addOption("--add-header", "Referer:${preferences.refererUrl}")
             }
-            if (preferences.cookieHeader.isNotBlank()) {
+            if (!skipCookieHeader && preferences.cookieHeader.isNotBlank()) {
                 addOption("--add-header", "Cookie:${preferences.cookieHeader}")
             }
         }
@@ -559,7 +656,9 @@ object DownloadUtil {
     ): YoutubeDLRequest =
         this.apply {
             downloadPreferences.run {
-                addOption("--add-metadata")
+                if (embedMetadata) {
+                    addOption("--add-metadata")
+                }
                 addOption("--no-embed-info-json")
                 if (formatIdString.isNotEmpty()) {
                     addOption("-f", formatIdString)
@@ -599,7 +698,6 @@ object DownloadUtil {
                 if (embedThumbnail) {
                     addOption("--embed-thumbnail")
                 }
-                if (videoClips.isEmpty()) addOption("--embed-chapters")
             }
         }
 
@@ -750,12 +848,16 @@ object DownloadUtil {
         videoInfo: VideoInfo,
         filePaths: List<String>,
         preferences: DownloadPreferences,
-    ): List<String> =
-        filePaths.onEach {
-            DatabaseUtil.insertInfo(
-                videoInfo.toDownloadedVideoInfo(videoPath = it, preferences = preferences)
-            )
+    ): List<String> {
+        runBlocking(Dispatchers.IO) {
+            filePaths.forEach {
+                DatabaseUtil.insertInfoReturning(
+                    videoInfo.toDownloadedVideoInfo(videoPath = it, preferences = preferences)
+                )
+            }
         }
+        return filePaths
+    }
 
     private fun VideoInfo.toDownloadedVideoInfo(
         id: Int = 0,
@@ -842,14 +944,18 @@ object DownloadUtil {
         videoInfo: VideoInfo,
         filePaths: List<String>,
         preferences: DownloadPreferences,
-    ) =
-        filePaths.onEach {
-            DatabaseUtil.insertInfo(
-                videoInfo
-                    .toDownloadedVideoInfo(videoPath = it, preferences = preferences)
-                    .copy(videoTitle = it.getFileName())
-            )
+    ): List<String> {
+        runBlocking(Dispatchers.IO) {
+            filePaths.forEach {
+                DatabaseUtil.insertInfoReturning(
+                    videoInfo
+                        .toDownloadedVideoInfo(videoPath = it, preferences = preferences)
+                        .copy(videoTitle = it.getFileName())
+                )
+            }
         }
+        return filePaths
+    }
 
     @CheckResult
     fun downloadVideo(
@@ -858,6 +964,7 @@ object DownloadUtil {
         playlistItem: Int = 0,
         taskId: String,
         downloadPreferences: DownloadPreferences,
+        minProgressFloor: Float = 0f,
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): Result<List<String>> {
         if (videoInfo == null)
@@ -872,28 +979,38 @@ object DownloadUtil {
                             Throwable(context.getString(R.string.fetch_info_error_msg))
                         )
                 }
+            if (FastMediaExtractor.isLikelyYouTubeUrl(url)) {
+                AccountAuthManager.syncWebViewAuthCookiesIfNeeded(context)
+            }
             val request = YoutubeDLRequest(url)
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
 
             val downloadStartedAt = System.currentTimeMillis()
             val isAudioPath = extractAudio || (videoInfo.vcodec == "none")
+            val isYouTubeUrl = FastMediaExtractor.isLikelyYouTubeUrl(url)
 
             request
                 .apply {
                     addOption("--no-mtime")
+                    addOption("--newline")
+                    addOption("--progress-delta", "0.5")
                     addOption("--trim-filenames", 150)
-                    if (cookies || (cookieHeader.isBlank() && context.getCookiesFile().exists())) {
+                    val attachCookiesFile = shouldAttachCookiesFile(url, this@with)
+                    if (attachCookiesFile) {
                         enableCookies(userAgentString)
                     }
-                    applyHttpHeaders(downloadPreferences)
+                    applyHttpHeaders(
+                        this@with,
+                        skipCookieHeader = attachCookiesFile && isYouTubeUrl,
+                    )
                     buildYouTubeExtractorArgs(
                         url = url,
                         skipTranslatedSubs =
                             downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles,
                         forInfoFetch = false,
                     )?.let { addOption("--extractor-args", it) }
-                    applyJsRuntimeAndEjs(url)
+                    applyJsRuntimeAndEjs(url, includeRemoteEjs = false)
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
@@ -940,24 +1057,42 @@ object DownloadUtil {
                     if (hlsOrTwitch) {
                         addOption("--downloader", "m3u8:native")
                         addOption("--hls-prefer-native")
-                        addOption("--concurrent-fragments", maxOf(concurrentFragments, 12))
-                    } else if (aria2c) {
-                        enableAria2c()
-                    } else if (concurrentFragments > 1) {
                         addOption("--concurrent-fragments", maxOf(concurrentFragments, 8))
+                    } else if (aria2c && !isYouTubeUrl) {
+                        enableAria2c()
+                    } else if (concurrentFragments > 1 || isYouTubeUrl) {
+                        addOption("--concurrent-fragments", maxOf(concurrentFragments.coerceAtLeast(4), 4))
                     }
 
+                    val baseFolder =
+                        when {
+                            privateDirectory -> File(App.privateDownloadDir)
+                            isAudioPath -> File(audioDownloadDir)
+                            else -> File(videoDownloadDir)
+                        }
+                    val needsScopedExport = !privateDirectory && !sdcard && !canWriteFileInDir(baseFolder)
+                    val writableBaseFolder =
+                        when {
+                            canWriteFileInDir(baseFolder) -> baseFolder
+                            needsScopedExport ->
+                                context.getSdcardTempDir(
+                                    "ytdlp_${videoInfo.id.ifBlank { taskId.take(12) }}"
+                                ).apply { mkdirs() }
+                            else ->
+                                resolveWritableDirectMediaDirectory(
+                                    isImageOrGif = false,
+                                    isAudio = isAudioPath,
+                                )
+                        }
+                    pathBuilder.append(writableBaseFolder.absolutePath)
+
                     if (isAudioPath) {
-                        if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
-                        else pathBuilder.append(audioDownloadDir)
                         addOptionsForAudioDownloads(
                             id = videoInfo.id,
                             preferences = downloadPreferences,
                             playlistUrl = playlistUrl,
                         )
                     } else {
-                        if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
-                        else pathBuilder.append(videoDownloadDir)
                         addOptionsForVideoDownloads(downloadPreferences)
                     }
                     if (sponsorBlock) {
@@ -972,11 +1107,7 @@ object DownloadUtil {
                         pathBuilder.append("/${videoInfo.extractorKey}")
                     }
 
-                    if (sdcard) {
-                        addOption("-P", context.getSdcardTempDir(videoInfo.id).absolutePath)
-                    } else {
-                        addOption("-P", pathBuilder.toString())
-                    }
+                    addOption("-P", pathBuilder.toString())
 
                     videoClips.forEach {
                         addOption(
@@ -1025,23 +1156,26 @@ object DownloadUtil {
 
                     for (s in request.buildCommand()) Log.d(TAG, s)
                 }
+            val phaseMapper = YtDlpPhaseProgressMapper(isAudioOnly = isAudioPath, initialFloorPct = minProgressFloor)
+            val primaryErrors = java.util.Collections.synchronizedList(mutableListOf<String>())
+            request
                 .runCatching {
-                    var lastKnownPercent = -1f
                     YoutubeDL.getInstance()
                         .execute(
                             request = this,
                             processId = taskId,
                             callback = { progress, etaInSeconds, line ->
-                                val computedPercent =
-                                    parseDownloadProgressPercent(
+                                if (line.contains("ERROR:", ignoreCase = true) ||
+                                    line.contains("WARNING:", ignoreCase = true)
+                                ) {
+                                    primaryErrors.add(line)
+                                }
+                                val mappedPercent =
+                                    phaseMapper.onLine(
                                         rawProgress = progress,
                                         line = line,
                                         durationSeconds = videoInfo.duration,
-                                        lastKnownPercent = lastKnownPercent,
                                     )
-                                if (computedPercent >= 0f) {
-                                    lastKnownPercent = computedPercent
-                                }
                                 val sanitizedLine =
                                     if (
                                         line.startsWith("WARNING:", ignoreCase = true) ||
@@ -1052,17 +1186,28 @@ object DownloadUtil {
                                     } else {
                                         line
                                     }
-                                progressCallback?.invoke(computedPercent, etaInSeconds, sanitizedLine)
+                                progressCallback?.invoke(mappedPercent, etaInSeconds, sanitizedLine)
                             },
                         )
                 }
                 .onFailure { th ->
+                    if (th is YoutubeDL.CanceledException || th is kotlinx.coroutines.CancellationException) {
+                        return Result.failure(th)
+                    }
+                    val capturedPrimary =
+                        synchronized(primaryErrors) { primaryErrors.takeLast(5).joinToString("\n") }
+                    val effectiveTh =
+                        if (th.message.isNullOrBlank() && capturedPrimary.isNotBlank()) {
+                            YoutubeDLException(capturedPrimary, th)
+                        } else {
+                            th
+                        }
                     if (
                         sponsorBlock &&
-                            th.message?.contains("Unable to communicate with SponsorBlock API") ==
+                            effectiveTh.message?.contains("Unable to communicate with SponsorBlock API") ==
                                 true
                     ) {
-                        th.printStackTrace()
+                        effectiveTh.printStackTrace()
                         return onFinishDownloading(
                             preferences = this,
                             videoInfo = videoInfo,
@@ -1073,41 +1218,57 @@ object DownloadUtil {
                     }
 
                     val isYouTube = FastMediaExtractor.isLikelyYouTubeUrl(url)
-                    val thMsg = th.message.orEmpty()
+                    val thMsg = (effectiveTh.message.orEmpty() + "\n" + capturedPrimary).trim()
                     val isFormatOrImageIssue =
                         thMsg.contains("Only images are available for download", ignoreCase = true) ||
                             thMsg.contains("Requested format is not available", ignoreCase = true) ||
-                            thMsg.contains("format is not available", ignoreCase = true)
+                            thMsg.contains("format is not available", ignoreCase = true) ||
+                            thMsg.contains("No video formats found", ignoreCase = true) ||
+                            thMsg.isBlank()
+                    val isAuthOrChallengeIssue =
+                        BrokenSiteReportUtil.isAuthenticationOrCookieError(thMsg) ||
+                            thMsg.contains("HTTP Error 403", ignoreCase = true) ||
+                            thMsg.contains("nsig", ignoreCase = true) ||
+                            thMsg.contains("n challenge", ignoreCase = true)
 
-                    if (isYouTube && isFormatOrImageIssue) {
-                        Log.w(TAG, "Retrying YouTube download with resilient mobile client and fallback format...")
+                    if (isYouTube && (isFormatOrImageIssue || isAuthOrChallengeIssue)) {
+                        Log.w(TAG, "Retrying YouTube download with android_vr/tv/ejs fallback...")
+                        AccountAuthManager.syncWebViewAuthCookiesIfNeeded(context, force = true)
                         val isMusic = url.contains("music.youtube.com", ignoreCase = true)
+                        val fallbackClient =
+                            if (isMusic) {
+                                "android_music,android_vr,tv,web"
+                            } else {
+                                "android_vr,tv,web_safari,ios"
+                            }
                         val retryReq =
                             YoutubeDLRequest(url).apply {
                                 addOption("--no-mtime")
+                                addOption("--newline")
                                 addOption("--trim-filenames", 150)
                                 addOption("--no-playlist")
-                                val fallbackClient = if (isMusic) "android_music,android" else "android,ios"
                                 buildYouTubeExtractorArgs(
                                     url = url,
                                     skipTranslatedSubs = downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles,
                                     forInfoFetch = false,
                                     playerClientOverride = fallbackClient,
                                 )?.let { addOption("--extractor-args", it) }
-                                if (cookies || (cookieHeader.isBlank() && context.getCookiesFile().exists())) {
+                                if (!isAuthOrChallengeIssue && shouldAttachCookiesFile(url, this@with)) {
                                     enableCookies(userAgentString)
                                 }
-                                applyHttpHeaders(this@with)
+                                applyJsRuntimeAndEjs(url, includeRemoteEjs = true)
                                 if (proxy) enableProxy(proxyUrl)
                                 if (forceIpv4) addOption("-4")
                                 addOption("--socket-timeout", "15")
                                 addOption("--retries", "3")
                                 addOption("--fragment-retries", "5")
+                                addOption("--concurrent-fragments", maxOf(concurrentFragments.coerceAtLeast(4), 4))
                                 if (isAudioPath) {
                                     addOption("-x")
-                                    addOption("-f", "ba/b/bestaudio/worst[ext=m4a]/best")
+                                    addOption("-f", "ba[ext=m4a]/ba/b/bestaudio/best")
                                 } else {
-                                    addOption("-f", "b/best/worst[ext=mp4]/best")
+                                    addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b/best")
+                                    addOption("--merge-output-format", "mp4")
                                 }
                                 if (sdcard) {
                                     addOption("-P", context.getSdcardTempDir(videoInfo.id).absolutePath)
@@ -1116,31 +1277,40 @@ object DownloadUtil {
                                 }
                                 addOption("-o", outputBuilder.toString())
                             }
+                        val retryErrors = java.util.Collections.synchronizedList(mutableListOf<String>())
                         val retryResult =
                             runCatching {
-                                var retryLastPercent = -1f
+                                val retryMapper =
+                                    YtDlpPhaseProgressMapper(
+                                        isAudioOnly = isAudioPath,
+                                        initialFloorPct = phaseMapper.currentProgress(),
+                                    )
                                 YoutubeDL.getInstance().execute(
                                     request = retryReq,
                                     processId = "${taskId}_retry",
                                     callback = { progress, etaInSeconds, line ->
-                                        val computedPercent =
-                                            parseDownloadProgressPercent(
+                                        if (line.contains("ERROR:", ignoreCase = true) ||
+                                            line.contains("WARNING:", ignoreCase = true)
+                                        ) {
+                                            retryErrors.add(line)
+                                        }
+                                        val mappedPercent =
+                                            retryMapper.onLine(
                                                 rawProgress = progress,
                                                 line = line,
                                                 durationSeconds = videoInfo.duration,
-                                                lastKnownPercent = retryLastPercent,
                                             )
-                                        if (computedPercent >= 0f) retryLastPercent = computedPercent
                                         val sanitized =
                                             if (
                                                 line.startsWith("WARNING:", ignoreCase = true) ||
-                                                    line.startsWith("ERROR:", ignoreCase = true)
+                                                    line.startsWith("ERROR:", ignoreCase = true) ||
+                                                    BrokenSiteReportUtil.isPartialYouTubeFormatWarning(line)
                                             ) {
                                                 ""
                                             } else {
                                                 line
                                             }
-                                        progressCallback?.invoke(computedPercent, etaInSeconds, sanitized)
+                                        progressCallback?.invoke(mappedPercent, etaInSeconds, sanitized)
                                     },
                                 )
                             }
@@ -1166,10 +1336,23 @@ object DownloadUtil {
                                 sdcardUri = sdcardUri,
                                 downloadStartedAt = downloadStartedAt,
                             )
+                        } else {
+                            val retryErr = retryResult.exceptionOrNull()
+                            if (retryErr is YoutubeDL.CanceledException || retryErr is kotlinx.coroutines.CancellationException) {
+                                return Result.failure(retryErr)
+                            }
+                            val retryCaptured =
+                                synchronized(retryErrors) { retryErrors.takeLast(5).joinToString("\n") }
+                            val bestMessage =
+                                retryErr?.message?.takeIf { it.isNotBlank() }
+                                    ?: retryCaptured.takeIf { it.isNotBlank() }
+                                    ?: effectiveTh.message?.takeIf { it.isNotBlank() }
+                                    ?: "YouTube extraction/download failed for $fallbackClient"
+                            return Result.failure(YoutubeDLException(bestMessage, retryErr ?: effectiveTh))
                         }
                     }
 
-                    return Result.failure(th)
+                    return Result.failure(effectiveTh)
                 }
             if (strictTrackNaming && newTitle.isNotBlank() && downloadSubtitle) {
                 val targetDir =
@@ -1306,23 +1489,81 @@ object DownloadUtil {
                         }
                     }
             } else {
-                FileUtil.scanFileToMediaLibraryPostDownload(
+                val scannedPaths =
+                    FileUtil.scanFileToMediaLibraryPostDownload(
                         title = fileName,
                         downloadDir = downloadPath,
                         videoId = videoInfo.id,
                         minModifiedMs = downloadStartedAt,
                     )
-                    .run {
-                        if (privateMode) Result.success(emptyList())
-                        else
-                            Result.success(
-                                if (splitByChapter) {
-                                    insertSplitChapterIntoHistory(videoInfo, this, preferences)
+                val appScopedPrefix =
+                    context.getExternalFilesDir(null)?.absolutePath.orEmpty()
+                val stagingRootPrefix = getExternalTempDir().absolutePath
+                val needsExportFromStaging =
+                    downloadPath.startsWith(stagingRootPrefix) ||
+                        (appScopedPrefix.isNotBlank() &&
+                            downloadPath.startsWith(appScopedPrefix) &&
+                            !privateDirectory)
+                val finalPaths =
+                    if (needsExportFromStaging && scannedPaths.isNotEmpty()) {
+                        val exported =
+                            scannedPaths.mapNotNull { stagedPath ->
+                                val stagedFile = File(stagedPath)
+                                if (!stagedFile.exists() || stagedFile.length() <= 0L) {
+                                    null
                                 } else {
-                                    insertInfoIntoDownloadHistory(videoInfo, this, preferences)
+                                    val ext =
+                                        stagedFile.extension.lowercase(Locale.US).ifBlank {
+                                            if (extractAudio || videoInfo.vcodec == "none") "m4a"
+                                            else "mp4"
+                                        }
+                                    val isImg =
+                                        ext in
+                                            setOf(
+                                                "jpg",
+                                                "jpeg",
+                                                "png",
+                                                "webp",
+                                                "gif",
+                                                "bmp",
+                                                "heic",
+                                                "avif",
+                                            )
+                                    val saved =
+                                        persistFileToOrganizedStorage(
+                                            sourceTempFile = stagedFile,
+                                            sanitizedTitle =
+                                                stagedFile.nameWithoutExtension.ifBlank {
+                                                    sanitizeDirectFileName(fileName)
+                                                },
+                                            ext = ext,
+                                            isImageOrGif = isImg,
+                                            mediaUrl =
+                                                videoInfo.webpageUrl
+                                                    ?: videoInfo.originalUrl.orEmpty(),
+                                            preferences = preferences,
+                                        )
+                                    runCatching { stagedFile.delete() }
+                                    saved
                                 }
-                            )
+                            }
+                        if (downloadPath.startsWith(stagingRootPrefix)) {
+                            runCatching { File(downloadPath).deleteRecursively() }
+                        }
+                        exported.ifEmpty { scannedPaths }
+                    } else {
+                        scannedPaths
                     }
+
+                if (privateMode) Result.success(emptyList())
+                else
+                    Result.success(
+                        if (splitByChapter) {
+                            insertSplitChapterIntoHistory(videoInfo, finalPaths, preferences)
+                        } else {
+                            insertInfoIntoDownloadHistory(videoInfo, finalPaths, preferences)
+                        }
+                    )
             }
         }
 
@@ -1593,7 +1834,7 @@ object DownloadUtil {
                         val cleanAuthor =
                             FastMediaExtractor.decodeHtmlEntities(spec.author)
                                 .ifBlank { spec.extractorKey.ifBlank { "Web" } }
-                        DatabaseUtil.insertInfo(
+                        DatabaseUtil.insertInfoReturning(
                             DownloadedVideoInfo(
                                 id = 0,
                                 videoTitle = cleanTitle,
@@ -1648,13 +1889,15 @@ object DownloadUtil {
                     progressCallback?.invoke(2f, 0L, "")
                     val videoPct = AtomicLong(0L)
                     val audioPct = AtomicLong(0L)
-                    val combinedSpeed = AtomicLong(0L)
+                    val videoSpeed = AtomicLong(0L)
+                    val audioSpeed = AtomicLong(0L)
 
                     fun emitCombined() {
                         val v = videoPct.get().toFloat()
                         val a = audioPct.get().toFloat()
                         val weighted = ((v * 0.78f + a * 0.22f) * 0.92f).coerceIn(2f, 92f)
-                        val speedTxt = ParallelRangeDownloader.formatSpeedText(combinedSpeed.get())
+                        val totalSpeed = videoSpeed.get() + audioSpeed.get()
+                        val speedTxt = ParallelRangeDownloader.formatSpeedText(totalSpeed)
                         progressCallback?.invoke(weighted, 0L, speedTxt)
                     }
 
@@ -1669,17 +1912,11 @@ object DownloadUtil {
                                     cookie = cookie,
                                     isImageOrGif = false,
                                     progressMultiplier = 100.0,
-                                    progressCallback = { pct, _, speedText ->
+                                    expectedTotalBytes = spec.videoExpectedBytes,
+                                    onSpeedBytes = { bps -> videoSpeed.set(bps) },
+                                    progressCallback = { pct, _, _ ->
                                         videoPct.set(pct.toLong())
-                                        if (speedText.isNotBlank()) {
-                                            progressCallback?.invoke(
-                                                ((pct * 0.78f + audioPct.get() * 0.22f) * 0.92f).coerceIn(2f, 92f),
-                                                0L,
-                                                speedText,
-                                            )
-                                        } else {
-                                            emitCombined()
-                                        }
+                                        emitCombined()
                                     },
                                 )
                             }
@@ -1693,8 +1930,11 @@ object DownloadUtil {
                                     cookie = cookie,
                                     isImageOrGif = false,
                                     progressMultiplier = 100.0,
+                                    expectedTotalBytes = spec.audioExpectedBytes,
+                                    onSpeedBytes = { bps -> audioSpeed.set(bps) },
                                     progressCallback = { pct, _, _ ->
                                         audioPct.set(pct.toLong())
+                                        emitCombined()
                                     },
                                 )
                             }
@@ -1739,7 +1979,7 @@ object DownloadUtil {
                         val cleanAuthor =
                             FastMediaExtractor.decodeHtmlEntities(spec.author)
                                 .ifBlank { spec.extractorKey.ifBlank { "Web" } }
-                        DatabaseUtil.insertInfo(
+                        DatabaseUtil.insertInfoReturning(
                             DownloadedVideoInfo(
                                 id = 0,
                                 videoTitle = cleanTitle,
@@ -1772,6 +2012,8 @@ object DownloadUtil {
         cookie: String,
         isImageOrGif: Boolean,
         progressMultiplier: Double,
+        expectedTotalBytes: Long = -1L,
+        onSpeedBytes: ((Long) -> Unit)? = null,
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): String? {
         val mediaHost = runCatching { Uri.parse(mediaUrl).host.orEmpty() }.getOrDefault("")
@@ -1811,14 +2053,18 @@ object DownloadUtil {
                         referer = attemptReferer,
                         cookie = attemptCookie,
                         accept = acceptHeader,
+                        expectedTotalBytes = expectedTotalBytes,
                         onProgress = { downloaded, totalBytes, speedBytesPerSec ->
+                            onSpeedBytes?.invoke(speedBytesPerSec)
                             val pct =
                                 if (totalBytes > 0L) {
                                     ((downloaded.toDouble() / totalBytes.toDouble()) * progressMultiplier)
                                         .toFloat()
-                                        .coerceIn(5f, 95f)
+                                        .coerceIn(2f, 95f)
                                 } else {
-                                    50f
+                                    ((downloaded.toDouble() / (downloaded + 2_097_152.0)) * progressMultiplier)
+                                        .toFloat()
+                                        .coerceIn(2f, 90f)
                                 }
                             val speedText = ParallelRangeDownloader.formatSpeedText(speedBytesPerSec)
                             progressCallback?.invoke(pct, 0L, speedText)
@@ -1862,7 +2108,24 @@ object DownloadUtil {
             else -> null
         }
 
-    private fun persistDirectMediaFile(
+    internal fun persistDirectMediaFile(
+        sourceTempFile: File,
+        sanitizedTitle: String,
+        ext: String,
+        isImageOrGif: Boolean,
+        mediaUrl: String,
+        preferences: DownloadPreferences,
+    ): String =
+        persistFileToOrganizedStorage(
+            sourceTempFile = sourceTempFile,
+            sanitizedTitle = sanitizedTitle,
+            ext = ext,
+            isImageOrGif = isImageOrGif,
+            mediaUrl = mediaUrl,
+            preferences = preferences,
+        )
+
+    internal fun persistFileToOrganizedStorage(
         sourceTempFile: File,
         sanitizedTitle: String,
         ext: String,
@@ -1920,6 +2183,45 @@ object DownloadUtil {
             return dest.absolutePath
         }
 
+        val preferredOrganizedDir =
+            when {
+                isImageOrGif -> FileUtil.getBetterTubeImagesDirectory()
+                isAudio -> FileUtil.getBetterTubeAudiosDirectory()
+                else -> FileUtil.getBetterTubeVideosDirectory()
+            }
+        if (canWriteFileInDir(preferredOrganizedDir)) {
+            val finalDest = uniqueDirectFile(preferredOrganizedDir, sanitizedTitle, ext)
+            sourceTempFile.copyTo(finalDest, overwrite = true)
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(finalDest.absolutePath),
+                arrayOf(mimeType),
+                null,
+            )
+            return finalDest.absolutePath
+        }
+
+        val treeUri = DOWNLOAD_TREE_URI.getString().trim()
+        val subfolder =
+            when {
+                isImageOrGif -> FileUtil.BETTERTUBE_IMAGES_FOLDER
+                isAudio -> FileUtil.BETTERTUBE_AUDIOS_FOLDER
+                else -> FileUtil.BETTERTUBE_VIDEOS_FOLDER
+            }
+        if (treeUri.isNotBlank()) {
+            val safSaved =
+                FileUtil.copyFileToBetterTubeSafTree(
+                    treeUriString = treeUri,
+                    sourceFile = sourceTempFile,
+                    subfolder = subfolder,
+                    displayName = "$sanitizedTitle.$ext",
+                    mimeType = mimeType,
+                )
+            if (safSaved != null) {
+                return safSaved
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val savedViaMediaStore =
                 saveTempFileToMediaStore(
@@ -1954,18 +2256,15 @@ object DownloadUtil {
         isAudio: Boolean,
     ): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        val (collection, relativePath) =
+        val subfolder =
             when {
-                isImageOrGif ->
-                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to
-                        "${Environment.DIRECTORY_PICTURES}/BetterTube"
-                isAudio ->
-                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to
-                        "${Environment.DIRECTORY_MUSIC}/BetterTube"
-                else ->
-                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to
-                        "${Environment.DIRECTORY_MOVIES}/BetterTube"
+                isImageOrGif -> FileUtil.BETTERTUBE_IMAGES_FOLDER
+                isAudio -> FileUtil.BETTERTUBE_AUDIOS_FOLDER
+                else -> FileUtil.BETTERTUBE_VIDEOS_FOLDER
             }
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val relativePath =
+            "${Environment.DIRECTORY_DOWNLOADS}/${FileUtil.BETTERTUBE_ROOT_FOLDER}/$subfolder"
 
         val values =
             ContentValues().apply {
@@ -1988,7 +2287,36 @@ object DownloadUtil {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
             resolver.update(uri, publishValues, null, null)
-            uri.toString()
+            val resolvedFilePath =
+                runCatching {
+                    resolver.query(
+                        uri,
+                        arrayOf(MediaStore.MediaColumns.DATA),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                            if (idx >= 0) cursor.getString(idx) else null
+                        } else {
+                            null
+                        }
+                    }
+                }.getOrNull()
+                    ?.takeIf { path ->
+                        val file = File(path)
+                        file.exists() && file.canRead() && file.length() > 0L
+                    }
+            if (resolvedFilePath != null) {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(resolvedFilePath),
+                    arrayOf(mimeType),
+                    null,
+                )
+            }
+            resolvedFilePath ?: uri.toString()
         }.getOrElse { th ->
             Log.w(TAG, "MediaStore insert failed for $displayName", th)
             insertedUri?.let { uri -> runCatching { resolver.delete(uri, null, null) } }
@@ -2009,34 +2337,30 @@ object DownloadUtil {
     ): File {
         val candidates =
             buildList {
-                if (isImageOrGif) {
-                    add(
-                        File(
-                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                            "BetterTube",
-                        )
-                    )
-                } else if (isAudio) {
-                    add(File(audioDownloadDir))
-                } else {
-                    add(File(videoDownloadDir))
+                when {
+                    isImageOrGif -> add(FileUtil.getBetterTubeImagesDirectory())
+                    isAudio -> add(FileUtil.getBetterTubeAudiosDirectory())
+                    else -> add(FileUtil.getBetterTubeVideosDirectory())
                 }
-                add(File(videoDownloadDir))
+                add(FileUtil.getBetterTubeRootDirectory())
+                val appSubfolder =
+                    when {
+                        isImageOrGif -> FileUtil.BETTERTUBE_IMAGES_FOLDER
+                        isAudio -> FileUtil.BETTERTUBE_AUDIOS_FOLDER
+                        else -> FileUtil.BETTERTUBE_VIDEOS_FOLDER
+                    }
                 add(
                     File(
-                        context.getExternalFilesDir(
-                            when {
-                                isImageOrGif -> Environment.DIRECTORY_PICTURES
-                                isAudio -> Environment.DIRECTORY_MUSIC
-                                else -> Environment.DIRECTORY_MOVIES
-                            }
-                        ) ?: context.filesDir,
-                        "BetterTube",
+                        File(
+                            context.getExternalFilesDir(null) ?: context.filesDir,
+                            FileUtil.BETTERTUBE_ROOT_FOLDER,
+                        ),
+                        appSubfolder,
                     )
                 )
             }
         return candidates.firstOrNull { canWriteFileInDir(it) }
-            ?: File(context.filesDir, "BetterTube").apply { mkdirs() }
+            ?: File(context.filesDir, FileUtil.BETTERTUBE_ROOT_FOLDER).apply { mkdirs() }
     }
 
     private suspend fun convertMp4ToGifWithFfmpeg(inputMp4: File, outputGif: File): Boolean {
@@ -2429,11 +2753,14 @@ object DownloadUtil {
             trimmed.startsWith("ytsearch", ignoreCase = true)
     }
 
-    private fun YoutubeDLRequest.applyJsRuntimeAndEjs(targetUrl: String): YoutubeDLRequest =
+    private fun YoutubeDLRequest.applyJsRuntimeAndEjs(
+        targetUrl: String,
+        includeRemoteEjs: Boolean = false,
+    ): YoutubeDLRequest =
         apply {
             val nativeDir = runCatching { context.applicationInfo.nativeLibraryDir }.getOrNull()
             addOption("--js-runtimes", resolveJsRuntimeArg(nativeDir))
-            if (shouldAttachEjsRemoteComponent(targetUrl)) {
+            if (includeRemoteEjs && shouldAttachEjsRemoteComponent(targetUrl)) {
                 addOption("--remote-components", "ejs:github")
             }
         }
@@ -2448,25 +2775,22 @@ object DownloadUtil {
         val isMusic = url.contains("music.youtube.com", ignoreCase = true)
         val args = mutableListOf<String>()
         val syncId = runCatching { YOUTUBE_DATA_SYNC_ID.getString("").trim() }.getOrDefault("")
+        val hasCookiesFile = runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
         val isSignedIn =
-            runCatching {
-                YOUTUBE_SIGNED_IN.getBoolean(false) &&
-                    syncId.isNotEmpty() &&
-                    runCatching { context.getCookiesFile().exists() }.getOrDefault(false)
-            }.getOrDefault(false)
+            runCatching { YOUTUBE_SIGNED_IN.getBoolean(false) }.getOrDefault(false) &&
+                hasCookiesFile
         if (!playerClientOverride.isNullOrBlank()) {
             args.add("player_client=$playerClientOverride")
         } else if (!isSignedIn) {
-            // Drop android_vr (requires GVS PO token and breaks YT Music/HTTPS streams).
-            // For YouTube Music, use android_music,android,ios,web to receive real audio/video streams.
-            // For standard YouTube, use android,ios,web.
             if (isMusic) {
                 args.add("player_client=android_music,android,ios,web")
             } else {
                 args.add("player_client=android,ios,web")
             }
+        } else {
+            args.add("player_client=tv,mweb,web")
         }
-        if (isSignedIn) {
+        if (isSignedIn && syncId.isNotEmpty()) {
             args.add("data_sync_id=$syncId")
         }
         if (skipTranslatedSubs) {
@@ -2530,6 +2854,64 @@ object DownloadUtil {
             }
         }
         return lastKnownPercent
+    }
+
+    private class YtDlpPhaseProgressMapper(
+        private val isAudioOnly: Boolean,
+        initialFloorPct: Float = 0f,
+    ) {
+        private var currentStreamIndex = 0
+        private var lastStreamRawPct = 0f
+        private var maxOverallPct = initialFloorPct.coerceIn(0f, 99f)
+
+        fun currentProgress(): Float = maxOverallPct
+
+        fun onLine(rawProgress: Float, line: String, durationSeconds: Double?): Float {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("[Merger]", ignoreCase = true) ||
+                trimmed.startsWith("[Fixup", ignoreCase = true)
+            ) {
+                maxOverallPct = maxOf(maxOverallPct, 94f)
+                return maxOverallPct
+            }
+            if (trimmed.startsWith("[ExtractAudio]", ignoreCase = true) ||
+                trimmed.startsWith("[Metadata]", ignoreCase = true) ||
+                trimmed.startsWith("[EmbedThumbnail]", ignoreCase = true) ||
+                trimmed.startsWith("[SubtitlesConvertor]", ignoreCase = true)
+            ) {
+                maxOverallPct = maxOf(maxOverallPct, 97f)
+                return maxOverallPct
+            }
+
+            if (trimmed.startsWith("[download] Destination:", ignoreCase = true) && lastStreamRawPct > 10f) {
+                currentStreamIndex = (currentStreamIndex + 1).coerceAtMost(1)
+                lastStreamRawPct = 0f
+            }
+
+            val parsedRaw =
+                parseDownloadProgressPercent(
+                    rawProgress = rawProgress,
+                    line = line,
+                    durationSeconds = durationSeconds,
+                    lastKnownPercent = 0f,
+                )
+            if (parsedRaw > 0f) {
+                if (parsedRaw + 20f < lastStreamRawPct && !isAudioOnly && currentStreamIndex == 0) {
+                    currentStreamIndex = 1
+                }
+                lastStreamRawPct = parsedRaw
+                val mapped =
+                    if (isAudioOnly) {
+                        (parsedRaw * 0.94f).coerceIn(0f, 94f)
+                    } else if (currentStreamIndex == 0) {
+                        (parsedRaw * 0.78f).coerceIn(0f, 78f)
+                    } else {
+                        (78f + (parsedRaw * 0.16f)).coerceIn(78f, 94f)
+                    }
+                maxOverallPct = maxOf(maxOverallPct, mapped)
+            }
+            return maxOverallPct
+        }
     }
 
     private val FRAG_PROGRESS_REGEX = Regex("""\(frag\s+(\d+)\s*/\s*(\d+)\)""", RegexOption.IGNORE_CASE)

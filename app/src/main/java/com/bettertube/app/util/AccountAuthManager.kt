@@ -41,6 +41,7 @@ object AccountAuthManager {
     private val cookieDomains =
         listOf(
             "https://www.youtube.com",
+            "https://music.youtube.com",
             "https://m.youtube.com",
             "https://youtube.com",
             "https://accounts.youtube.com",
@@ -53,26 +54,64 @@ object AccountAuthManager {
 
     private fun readInitialState(): AccountSessionState {
         val cookiesExist = runCatching { App.context.getCookiesFile().exists() }.getOrDefault(false)
-        val signedIn = YOUTUBE_SIGNED_IN.getBoolean(false) && COOKIES.getBoolean(false) && cookiesExist
+        val signedIn =
+            runCatching {
+                YOUTUBE_SIGNED_IN.getBoolean(false) && COOKIES.getBoolean(false) && cookiesExist
+            }.getOrDefault(false)
+        val name = runCatching { YOUTUBE_ACCOUNT_NAME.getString("") }.getOrDefault("")
+        val avatar = runCatching { YOUTUBE_ACCOUNT_AVATAR.getString("") }.getOrNull()?.takeIf { it.isNotBlank() }
+        val restricted = runCatching { YOUTUBE_RESTRICTED_MODE.getBoolean(false) }.getOrDefault(false)
         return AccountSessionState(
             isSignedIn = signedIn,
-            displayName = YOUTUBE_ACCOUNT_NAME.getString(""),
-            avatarUrl = YOUTUBE_ACCOUNT_AVATAR.getString("").takeIf { it.isNotBlank() },
-            restrictedModeEnabled = YOUTUBE_RESTRICTED_MODE.getBoolean(false),
+            displayName = name,
+            avatarUrl = avatar,
+            restrictedModeEnabled = restricted,
         )
     }
 
     fun hasYouTubeAuthCookiesInWebView(): Boolean {
         val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return false
         val rawYoutube = runCatching { manager.getCookie("https://www.youtube.com") }.getOrNull().orEmpty()
+        val rawMusic = runCatching { manager.getCookie("https://music.youtube.com") }.getOrNull().orEmpty()
         val rawMobile = runCatching { manager.getCookie("https://m.youtube.com") }.getOrNull().orEmpty()
-        val combined = "$rawYoutube; $rawMobile"
-        return combined.split(';').any { entry ->
+        val combined = "$rawYoutube; $rawMusic; $rawMobile"
+        return hasAuthTokensInCookieHeader(combined)
+    }
+
+    fun hasAuthTokensInCookieHeader(cookieHeader: String): Boolean {
+        if (cookieHeader.isBlank()) return false
+        return cookieHeader.split(';').any { entry ->
             val idx = entry.indexOf('=')
             if (idx <= 0) return@any false
             val name = entry.substring(0, idx).trim()
             val value = entry.substring(idx + 1).trim()
             name in authCookieNames && value.isNotEmpty()
+        }
+    }
+
+    fun syncWebViewAuthCookiesIfNeeded(context: Context, force: Boolean = false) {
+        val cookiesFile = context.getCookiesFile()
+        if (!force && cookiesFile.exists() && cookiesFile.length() > 64L) {
+            val ageMs = System.currentTimeMillis() - cookiesFile.lastModified()
+            if (ageMs in 0L..600_000L && hasAuthTokensInNetscape(runCatching { cookiesFile.readText() }.getOrDefault(""))) {
+                return
+            }
+        }
+        val hasWebViewAuth = hasYouTubeAuthCookiesInWebView()
+        if (!hasWebViewAuth && !YOUTUBE_SIGNED_IN.getBoolean(false)) return
+        runCatching {
+            val managerContent = buildNetscapeCookiesFromManager()
+            val dbContent = DownloadUtil.getCookiesContentFromDatabase().getOrNull().orEmpty()
+            val merged = mergeNetscapeCookieSources(primary = managerContent, secondary = dbContent)
+            if (merged.isNotBlank() && hasAuthTokensInNetscape(merged)) {
+                val withPref =
+                    applyRestrictedModeToNetscapeContent(
+                        content = merged,
+                        restricted = _accountState.value.restrictedModeEnabled,
+                    )
+                FileUtil.writeContentToFile(withPref, cookiesFile)
+                COOKIES.updateBoolean(true)
+            }
         }
     }
 
@@ -114,7 +153,8 @@ object AccountAuthManager {
                     }
                 var cleanAvatar = extractedAvatarUrl?.trim()?.takeIf { it.isNotBlank() }
 
-                if (cleanName == null || cleanAvatar == null) {
+                val needsDataSyncId = YOUTUBE_DATA_SYNC_ID.getString("").isBlank()
+                if (cleanName == null || cleanAvatar == null || needsDataSyncId) {
                     val fetched = fetchYouTubeProfileFromCookies(rawContent)
                     if (cleanName == null) cleanName = fetched.first
                     if (cleanAvatar == null) cleanAvatar = fetched.second
@@ -391,6 +431,7 @@ object AccountAuthManager {
                 "PREF=f2=0; Domain=.youtube.com; Path=/; Secure"
             }
         manager.setCookie("https://www.youtube.com", prefCookie)
+        manager.setCookie("https://music.youtube.com", prefCookie)
         manager.setCookie("https://m.youtube.com", prefCookie)
         manager.flush()
     }

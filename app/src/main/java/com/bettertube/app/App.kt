@@ -52,12 +52,12 @@ import com.bettertube.app.util.PreferenceUtil.getBoolean
 import com.bettertube.app.util.PreferenceUtil.getString
 import com.bettertube.app.util.PreferenceUtil.updateBoolean
 import com.bettertube.app.util.PreferenceUtil.updateString
+import com.bettertube.app.util.IMAGE_DIRECTORY
 import com.bettertube.app.util.SDCARD_DOWNLOAD
 import com.bettertube.app.util.SDCARD_URI
 import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.VIDEO_DIRECTORY
 import com.bettertube.app.util.YT_DLP_VERSION
-import androidx.documentfile.provider.DocumentFile
 import com.tencent.mmkv.MMKV
 import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
@@ -67,6 +67,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.koin.androidContext
@@ -120,11 +121,13 @@ class App : Application() {
         connectivityManager = getSystemService()!!
 
         applicationScope.launch(Dispatchers.IO) {
+            delay(2_200L)
             FastMediaExtractor.warmUp()
             HeadlessWebViewExtractor.warmUp()
         }
 
         applicationScope.launch(Dispatchers.IO) {
+            delay(2_500L)
             runCatching { MediaLibraryActions.purgeExpiredTrash(this@App) }
             runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(this@App) }
         }
@@ -167,28 +170,33 @@ class App : Application() {
                     UpdateUtil.syncStoredYtDlpVersion(version)
                 }
             }
+            delay(2_500L)
             runCatching { UpdateUtil.deleteOutdatedApk() }
             UpdateUtil.maybeAutoUpdateYtDlp(this@App)
             UpdateUtil.maybeNotifyNewTools(this@App)
         }
-        TrashCleanupWorker.schedulePeriodic(this)
+        val rootDir = FileUtil.getBetterTubeRootDirectory(ensureExists = false)
+        videoDownloadDir = FileUtil.getBetterTubeVideosDirectory(ensureExists = false).absolutePath
+        audioDownloadDir = FileUtil.getBetterTubeAudiosDirectory(ensureExists = false).absolutePath
+        imageDownloadDir = FileUtil.getBetterTubeImagesDirectory(ensureExists = false).absolutePath
 
-        videoDownloadDir = VIDEO_DIRECTORY.getString(getExternalDownloadDirectory().absolutePath)
-        audioDownloadDir = AUDIO_DIRECTORY.getString(File(videoDownloadDir, "Audio").absolutePath)
-        if (!PreferenceUtil.containsKey(COMMAND_DIRECTORY)) {
-            COMMAND_DIRECTORY.updateString(videoDownloadDir)
-        }
-        val initialPathDisplay =
-            DOWNLOAD_PATH_DISPLAY.getString().ifBlank {
-                if (SDCARD_DOWNLOAD.getBoolean() && SDCARD_URI.getString().isNotBlank()) {
-                    SDCARD_URI.getString()
-                } else {
-                    videoDownloadDir
-                }
+        applicationScope.launch(Dispatchers.Default) {
+            runCatching {
+                FileUtil.getBetterTubeRootDirectory(ensureExists = true)
+                FileUtil.getBetterTubeVideosDirectory(ensureExists = true)
+                FileUtil.getBetterTubeAudiosDirectory(ensureExists = true)
+                FileUtil.getBetterTubeImagesDirectory(ensureExists = true)
             }
-        PreferenceUtil.modifyDownloadPathDisplay(initialPathDisplay)
-        if (Build.VERSION.SDK_INT >= 26) NotificationUtil.createNotificationChannel()
-        NotificationUtil.syncToolbarNotification()
+            VIDEO_DIRECTORY.updateString(videoDownloadDir)
+            AUDIO_DIRECTORY.updateString(audioDownloadDir)
+            IMAGE_DIRECTORY.updateString(imageDownloadDir)
+            COMMAND_DIRECTORY.updateString(rootDir.absolutePath)
+            SDCARD_DOWNLOAD.updateBoolean(false)
+            PreferenceUtil.modifyDownloadPathDisplay(rootDir.absolutePath)
+            if (Build.VERSION.SDK_INT >= 26) NotificationUtil.createNotificationChannel()
+            NotificationUtil.syncToolbarNotification()
+            runCatching { TrashCleanupWorker.schedulePeriodic(this@App) }
+        }
 
         Thread.setDefaultUncaughtExceptionHandler { _, e -> startCrashReportActivity(e) }
     }
@@ -209,7 +217,8 @@ class App : Application() {
         lateinit var clipboard: ClipboardManager
         lateinit var videoDownloadDir: String
         lateinit var audioDownloadDir: String
-        lateinit var applicationScope: CoroutineScope
+        lateinit var imageDownloadDir: String
+        var applicationScope: CoroutineScope = CoroutineScope(SupervisorJob())
         lateinit var connectivityManager: ConnectivityManager
         lateinit var packageInfo: PackageInfo
 
@@ -252,74 +261,22 @@ class App : Application() {
                 }
 
         fun updateDownloadDir(uri: Uri, directoryType: Directory) {
-            when (directoryType) {
-                Directory.AUDIO -> {
-                    val path = FileUtil.getRealPath(uri)
-                    audioDownloadDir = path
-                    PreferenceUtil.encodeString(AUDIO_DIRECTORY, path)
-                }
-
-                Directory.VIDEO -> {
-                    updateDownloadFolder(uri)
-                }
-
-                Directory.CUSTOM_COMMAND -> {
-                    FileUtil.getRealPath(uri)
-                }
-
-                Directory.SDCARD -> {
-                    runCatching {
-                        context.contentResolver?.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                        )
-                    }
-                    PreferenceUtil.encodeString(SDCARD_URI, uri.toString())
-                }
-            }
+            val rootDir = FileUtil.getBetterTubeRootDirectory().absolutePath
+            videoDownloadDir = FileUtil.getBetterTubeVideosDirectory().absolutePath
+            audioDownloadDir = FileUtil.getBetterTubeAudiosDirectory().absolutePath
+            imageDownloadDir = FileUtil.getBetterTubeImagesDirectory().absolutePath
+            SDCARD_DOWNLOAD.updateBoolean(false)
+            PreferenceUtil.encodeString(VIDEO_DIRECTORY, videoDownloadDir)
+            PreferenceUtil.encodeString(AUDIO_DIRECTORY, audioDownloadDir)
+            PreferenceUtil.encodeString(IMAGE_DIRECTORY, imageDownloadDir)
+            PreferenceUtil.encodeString(COMMAND_DIRECTORY, rootDir)
+            PreferenceUtil.modifyDownloadPathDisplay(rootDir)
         }
 
         fun updateDownloadFolder(uri: Uri): String {
-            runCatching {
-                context.contentResolver?.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            }
-            PreferenceUtil.encodeString(DOWNLOAD_TREE_URI, uri.toString())
-
-            val pathStr = uri.path.orEmpty()
-            val isPrimary = pathStr.contains("primary:")
-            val realPath = if (isPrimary) FileUtil.getRealPath(uri) else null
-            val canWriteDirectly =
-                realPath != null &&
-                    runCatching {
-                        val dir = File(realPath)
-                        if (!dir.exists()) dir.mkdirs()
-                        val probe = File(dir, ".bettertube_write_probe")
-                        probe.createNewFile().also { created -> if (created) probe.delete() }
-                    }.getOrDefault(false)
-
-            val displayPath =
-                if (canWriteDirectly && realPath != null) {
-                    SDCARD_DOWNLOAD.updateBoolean(false)
-                    videoDownloadDir = realPath
-                    audioDownloadDir = File(realPath, "Audio").absolutePath
-                    PreferenceUtil.encodeString(VIDEO_DIRECTORY, videoDownloadDir)
-                    PreferenceUtil.encodeString(AUDIO_DIRECTORY, audioDownloadDir)
-                    PreferenceUtil.encodeString(COMMAND_DIRECTORY, videoDownloadDir)
-                    realPath
-                } else {
-                    SDCARD_DOWNLOAD.updateBoolean(true)
-                    PreferenceUtil.encodeString(SDCARD_URI, uri.toString())
-                    val docName = DocumentFile.fromTreeUri(context, uri)?.name
-                    realPath ?: docName ?: uri.lastPathSegment ?: uri.toString()
-                }
-
-            PreferenceUtil.modifyDownloadPathDisplay(displayPath)
-            return displayPath
+            val rootDir = FileUtil.getBetterTubeRootDirectory().absolutePath
+            updateDownloadDir(uri, Directory.VIDEO)
+            return rootDir
         }
 
         fun getVersionReport(): String {

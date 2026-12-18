@@ -89,6 +89,7 @@ fun AboutScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     onShareApk: () -> Unit = {},
+    ytDlpUpdateStatus: Pair<Boolean, String>? = null,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -370,6 +371,7 @@ fun AboutScreen(
                 updateCheckResult = updateCheckResult,
                 ytDlpVersion = ytDlpVersion,
                 isUpdatingYtDlp = isUpdatingYtDlp,
+                ytDlpUpdateStatus = ytDlpUpdateStatus,
                 versionName = versionInfo.first,
                 versionCode = versionInfo.second,
                 packageName = context.packageName,
@@ -418,6 +420,7 @@ private fun AboutComponentsSheetContent(
     updateCheckResult: UpdateUtil.UpdateCheckResult,
     ytDlpVersion: String,
     isUpdatingYtDlp: Boolean,
+    ytDlpUpdateStatus: Pair<Boolean, String>?,
     versionName: String,
     versionCode: Long,
     packageName: String,
@@ -662,47 +665,88 @@ private fun AboutComponentsSheetContent(
                     }
                 }
                 SettingsGroupDivider()
-                Row(
+                Column(
                     modifier =
                         Modifier.fillMaxWidth()
-                            .heightIn(min = 68.dp)
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .testTag("about_ytdlp_row"),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.betterTubeColors.surfaceElevated,
-                        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-                        modifier = Modifier.size(40.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Terminal,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.betterTubeColors.surfaceElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Terminal,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.about_ytdlp_version),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.about_ytdlp_subtitle,
+                                        ytDlpVersion.ifBlank { stringResource(R.string.unknown) },
+                                    ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text(
-                            text = stringResource(R.string.about_ytdlp_version),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.about_ytdlp_subtitle,
-                                    ytDlpVersion.ifBlank { stringResource(R.string.unknown) },
+
+                    val liveBannerText =
+                        when {
+                            isUpdatingYtDlp -> stringResource(R.string.about_ytdlp_updating_live)
+                            ytDlpUpdateStatus != null -> ytDlpUpdateStatus.second
+                            else -> null
+                        }
+                    if (!liveBannerText.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val isOk = isUpdatingYtDlp || (ytDlpUpdateStatus?.first == true)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color =
+                                if (isOk) MaterialTheme.betterTubeColors.accent.copy(alpha = 0.12f)
+                                else MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            border =
+                                BorderStroke(
+                                    1.dp,
+                                    if (isOk) MaterialTheme.betterTubeColors.accent.copy(alpha = 0.35f)
+                                    else MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
                                 ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            modifier =
+                                Modifier.fillMaxWidth().testTag("about_ytdlp_status_banner"),
+                        ) {
+                            Text(
+                                text = liveBannerText,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color =
+                                    if (isOk) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = onUpdateYtDlp,
                         enabled = !isUpdatingYtDlp,
@@ -713,7 +757,10 @@ private fun AboutComponentsSheetContent(
                                 containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
                             ),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("about_update_ytdlp_button"),
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("about_update_ytdlp_button"),
                     ) {
                         if (isUpdatingYtDlp) {
                             CircularProgressIndicator(

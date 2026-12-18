@@ -52,6 +52,7 @@ object ParallelRangeDownloader {
         accept: String = "*/*",
         httpClient: OkHttpClient = FastMediaExtractor.mediaDownloadClient,
         maxConcurrency: Int = DEFAULT_MAX_CONCURRENCY,
+        expectedTotalBytes: Long = -1L,
         onProgress: ((downloadedBytes: Long, totalBytes: Long, speedBytesPerSec: Long) -> Unit)? = null,
     ): ParallelDownloadResult {
         destFile.parentFile?.mkdirs()
@@ -68,6 +69,17 @@ object ParallelRangeDownloader {
 
         val startedAtNs = System.nanoTime()
         val lastReportNs = AtomicLong(0L)
+        val highWaterBytes = AtomicLong(0L)
+        val monotonicProgress: ((Long, Long, Long) -> Unit)? =
+            onProgress?.let { cb ->
+                { downloadedBytes, totalBytes, speedBytesPerSec ->
+                    val safeDownloaded =
+                        highWaterBytes.accumulateAndGet(downloadedBytes) { prev, next ->
+                            maxOf(prev, next)
+                        }
+                    cb(safeDownloaded, totalBytes, speedBytesPerSec)
+                }
+            }
 
         httpClient.newCall(probeReq).execute().use { probeResp ->
             if (probeResp.code in 400..404) {
@@ -86,11 +98,12 @@ object ParallelRangeDownloader {
                     httpClient = httpClient,
                     startedAtNs = startedAtNs,
                     lastReportNs = lastReportNs,
-                    onProgress = onProgress,
+                    expectedTotalBytes = expectedTotalBytes,
+                    onProgress = monotonicProgress,
                 )
             }
 
-            if (!probeResp.isSuccessful) {
+            if (probeResp.code != 416 && !probeResp.isSuccessful) {
                 throw HttpStatusException(probeResp.code)
             }
 
@@ -132,7 +145,7 @@ object ParallelRangeDownloader {
                                 maxConcurrency = maxConcurrency,
                                 startedAtNs = startedAtNs,
                                 lastReportNs = lastReportNs,
-                                onProgress = onProgress,
+                                onProgress = monotonicProgress,
                             )
                         }.onFailure { err ->
                             if (err is CancellationException) throw err
@@ -159,20 +172,25 @@ object ParallelRangeDownloader {
                     httpClient = httpClient,
                     startedAtNs = startedAtNs,
                     lastReportNs = lastReportNs,
-                    onProgress = onProgress,
+                    expectedTotalBytes = expectedTotalBytes,
+                    onProgress = monotonicProgress,
                 )
             }
 
             if (!isPartial) {
                 // Server ignored Range header and sent HTTP 200 with full stream right now: consume it directly!
+                val resolvedTotal =
+                    (probeResp.body?.contentLength() ?: -1L).let { len ->
+                        if (len > 0L) len else expectedTotalBytes
+                    }
                 val totalWritten =
                     streamResponseToFile(
                         response = probeResp,
                         destFile = destFile,
-                        expectedTotalBytes = probeResp.body?.contentLength() ?: -1L,
+                        expectedTotalBytes = resolvedTotal,
                         startedAtNs = startedAtNs,
                         lastReportNs = lastReportNs,
-                        onProgress = onProgress,
+                        onProgress = monotonicProgress,
                     )
                 return ParallelDownloadResult(
                     contentType = contentType,
@@ -194,7 +212,8 @@ object ParallelRangeDownloader {
             httpClient = httpClient,
             startedAtNs = startedAtNs,
             lastReportNs = lastReportNs,
-            onProgress = onProgress,
+            expectedTotalBytes = expectedTotalBytes,
+            onProgress = monotonicProgress,
         )
     }
 
@@ -341,6 +360,7 @@ object ParallelRangeDownloader {
         httpClient: OkHttpClient,
         startedAtNs: Long,
         lastReportNs: AtomicLong,
+        expectedTotalBytes: Long = -1L,
         onProgress: ((Long, Long, Long) -> Unit)?,
     ): ParallelDownloadResult {
         val req =
@@ -368,7 +388,10 @@ object ParallelRangeDownloader {
             if (contentType.startsWith("text/html")) {
                 throw IllegalStateException("Remote server returned web page instead of media")
             }
-            val expected = resp.body?.contentLength() ?: -1L
+            val expected =
+                (resp.body?.contentLength() ?: -1L).let { len ->
+                    if (len > 0L) len else expectedTotalBytes
+                }
             val totalWritten =
                 streamResponseToFile(
                     response = resp,
@@ -424,13 +447,19 @@ object ParallelRangeDownloader {
     internal fun computeChunkPlan(totalBytes: Long, maxConcurrency: Int = DEFAULT_MAX_CONCURRENCY): List<LongRange> {
         if (totalBytes <= 0L) return emptyList()
         if (totalBytes < RANGE_THRESHOLD_BYTES) return listOf(0L until totalBytes)
-        val desiredChunks =
+        // Keep each range <= 4 MB so YouTube googlevideo CDN cannot throttle individual streams (>9 MB triggers throttling).
+        val maxChunkBytes = 4L * 1024L * 1024L
+        val desiredByWorkers =
             when {
-                totalBytes >= 100L * 1024L * 1024L -> 16
-                totalBytes >= 20L * 1024L * 1024L -> 12
-                else -> 8
-            }.coerceAtMost((totalBytes / MIN_CHUNK_BYTES).toInt().coerceAtLeast(1))
-                .coerceAtMost(maxConcurrency.coerceAtLeast(2) + 4)
+                totalBytes >= 40L * 1024L * 1024L -> 6
+                totalBytes >= 10L * 1024L * 1024L -> 4
+                else -> 3
+            }.coerceAtMost(maxConcurrency.coerceAtLeast(2))
+        val desiredByMaxSize = ((totalBytes + maxChunkBytes - 1L) / maxChunkBytes).toInt()
+        val desiredChunks =
+            maxOf(desiredByWorkers, desiredByMaxSize)
+                .coerceAtMost((totalBytes / MIN_CHUNK_BYTES).toInt().coerceAtLeast(1))
+                .coerceAtMost(32)
 
         if (desiredChunks <= 1) return listOf(0L until totalBytes)
 

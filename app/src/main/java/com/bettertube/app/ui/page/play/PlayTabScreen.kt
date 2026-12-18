@@ -2,8 +2,6 @@ package com.bettertube.app.ui.page.play
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,6 +58,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +74,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -129,32 +131,21 @@ fun PlayTabScreen(
     val isRestoring by viewModel.isRestoring.collectAsStateWithLifecycle()
     var activeViewerItemId by remember { mutableStateOf<Int?>(null) }
 
-    val initialRestoreTreeUri =
-        remember {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                runCatching {
-                    DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents",
-                        "primary:Download/BetterTube",
-                    )
-                }.getOrNull()
-            } else {
-                null
-            }
-        }
-    val restoreFolderLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocumentTree()
-        ) { treeUri ->
-            if (treeUri != null) {
-                viewModel.restoreFromFolder(treeUri)
-            }
-        }
-
     val deleteOriginalLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.StartIntentSenderForResult()
         ) { _ -> }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.rescanLocalFolders(notifyUser = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.rescanLocalFolders()
@@ -195,7 +186,7 @@ fun PlayTabScreen(
         onToggleSelectAll = viewModel::toggleSelectAllVisible,
         onToggleItemSelection = { item -> viewModel.toggleItemSelection(item.info.id) },
         onDeleteSelected = viewModel::deleteSelectedToTrash,
-        onRestoreFolderClick = { restoreFolderLauncher.launch(initialRestoreTreeUri) },
+        onRestoreFolderClick = { viewModel.rescanLocalFolders(notifyUser = true) },
         onDiscoverAndDownload = onDiscoverAndDownload,
         onResetFilters = viewModel::resetFiltersAndSearch,
         onLibraryItemClick = { item ->
@@ -443,7 +434,6 @@ internal fun PlayTabContent(
                             canTrash = totalLibraryCount > 0,
                             showPeekingMascot = downloadingItems.isEmpty(),
                             onFilterSelected = onFilterSelected,
-                            onRestoreFolderClick = onRestoreFolderClick,
                             onEnterMultiSelect = onEnterMultiSelect,
                             onToggleSearch = onToggleSearch,
                         )
@@ -679,7 +669,6 @@ private fun DownloadedSectionHeader(
     canTrash: Boolean,
     showPeekingMascot: Boolean,
     onFilterSelected: (LibraryMediaFilter) -> Unit,
-    onRestoreFolderClick: () -> Unit,
     onEnterMultiSelect: () -> Unit,
     onToggleSearch: () -> Unit,
 ) {
@@ -720,15 +709,6 @@ private fun DownloadedSectionHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeaderActionSquircle(
-                icon = Icons.Outlined.FolderOpen,
-                contentDescription = stringResource(R.string.play_restore_folder_cd),
-                active = false,
-                enabled = true,
-                testTag = "play_restore_folder_button",
-                onClick = onRestoreFolderClick,
-                modifier = Modifier.weight(1f),
-            )
 
             Box(modifier = Modifier.weight(1f)) {
                 HeaderActionSquircle(

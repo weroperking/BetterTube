@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SettingsUiEvent {
     data class ToastMessage(val message: String) : SettingsUiEvent
@@ -45,6 +46,9 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     private val _isUpdatingYtDlp = MutableStateFlow(false)
     val isUpdatingYtDlp: StateFlow<Boolean> = _isUpdatingYtDlp.asStateFlow()
+
+    private val _ytDlpUpdateStatus = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val ytDlpUpdateStatus: StateFlow<Pair<Boolean, String>?> = _ytDlpUpdateStatus.asStateFlow()
 
     val trashedCount: StateFlow<Int> =
         DatabaseUtil.getTrashedItemsFlow()
@@ -65,7 +69,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     fun refreshYtDlpVersion() {
         viewModelScope.launch(Dispatchers.IO) {
-            App.awaitEngineReady()
+            withTimeoutOrNull(8_000L) { App.awaitYtDlpReady() }
             val version =
                 runCatching { YoutubeDL.getInstance().version(appContext) }.getOrNull()
                     ?: YT_DLP_VERSION.getString()
@@ -85,10 +89,12 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     fun updateYtDlp() {
         if (_isUpdatingYtDlp.value) return
+        _isUpdatingYtDlp.value = true
+        _ytDlpUpdateStatus.value = true to appContext.getString(R.string.about_ytdlp_updating_live)
         viewModelScope.launch(Dispatchers.IO) {
-            _isUpdatingYtDlp.value = true
             runCatching {
-                    App.awaitEngineReady()
+                    withTimeoutOrNull(8_000L) { App.awaitYtDlpReady() }
+                    runCatching { YoutubeDL.init(appContext) }
                     UpdateUtil.updateYtDlp()
                 }
                 .onSuccess { status ->
@@ -98,21 +104,22 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
                     if (!latest.isNullOrBlank()) {
                         UpdateUtil.syncStoredYtDlpVersion(latest)
                     }
-                    val msgRes =
+                    val (ok, msgRes) =
                         when (status) {
-                            YoutubeDL.UpdateStatus.DONE -> R.string.about_ytdlp_updated
+                            YoutubeDL.UpdateStatus.DONE ->
+                                true to R.string.about_ytdlp_updated
                             YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE ->
-                                R.string.about_ytdlp_already_up_to_date
-                            else -> R.string.about_ytdlp_update_failed
+                                true to R.string.about_ytdlp_already_up_to_date
+                            else -> false to R.string.about_ytdlp_update_failed
                         }
-                    _events.tryEmit(SettingsUiEvent.ToastMessage(appContext.getString(msgRes)))
+                    val message = appContext.getString(msgRes)
+                    _ytDlpUpdateStatus.value = ok to message
+                    _events.tryEmit(SettingsUiEvent.ToastMessage(message))
                 }
                 .onFailure {
-                    _events.tryEmit(
-                        SettingsUiEvent.ToastMessage(
-                            appContext.getString(R.string.about_ytdlp_update_failed)
-                        )
-                    )
+                    val message = appContext.getString(R.string.about_ytdlp_update_failed)
+                    _ytDlpUpdateStatus.value = false to message
+                    _events.tryEmit(SettingsUiEvent.ToastMessage(message))
                 }
             _isUpdatingYtDlp.value = false
         }

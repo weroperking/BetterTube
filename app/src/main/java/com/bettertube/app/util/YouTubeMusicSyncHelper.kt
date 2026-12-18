@@ -230,28 +230,97 @@ object YouTubeMusicSyncHelper {
         return savedFiles
     }
 
+    private data class PlayerClientSpec(
+        val clientName: String,
+        val clientVersion: String,
+        val headerId: String,
+        val userAgent: String,
+        val useWebAuth: Boolean,
+        val androidSdkVersion: Int? = null,
+        val host: String = "music.youtube.com",
+    )
+
     private fun fetchPlayerJson(videoId: String, cookieHeader: String): JSONObject? {
+        val hasAuth = AccountAuthManager.hasAuthTokensInCookieHeader(cookieHeader)
         val clients =
-            listOf(
-                Triple("IOS", "19.29.1", "5") to "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
-                Triple("ANDROID", "19.29.37", "3") to "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
-            )
-        for ((triple, ua) in clients) {
-            val (clientName, clientVersion, headerId) = triple
+            buildList {
+                add(
+                    PlayerClientSpec(
+                        clientName = "ANDROID_MUSIC",
+                        clientVersion = "7.29.52",
+                        headerId = "67",
+                        userAgent = "com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14) gzip",
+                        useWebAuth = false,
+                        androidSdkVersion = 34,
+                        host = "music.youtube.com",
+                    )
+                )
+                add(
+                    PlayerClientSpec(
+                        clientName = "ANDROID_VR",
+                        clientVersion = "1.62.27",
+                        headerId = "28",
+                        userAgent = "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                        useWebAuth = false,
+                        androidSdkVersion = 32,
+                        host = "www.youtube.com",
+                    )
+                )
+                add(
+                    PlayerClientSpec(
+                        clientName = "IOS",
+                        clientVersion = "20.10.4",
+                        headerId = "5",
+                        userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)",
+                        useWebAuth = false,
+                        host = "music.youtube.com",
+                    )
+                )
+                if (hasAuth) {
+                    add(
+                        PlayerClientSpec(
+                            clientName = "TVHTML5",
+                            clientVersion = "7.20250319.10.00",
+                            headerId = "7",
+                            userAgent = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/7.0 TV Safari/537.36",
+                            useWebAuth = true,
+                            host = "www.youtube.com",
+                        )
+                    )
+                }
+                add(
+                    PlayerClientSpec(
+                        clientName = "ANDROID",
+                        clientVersion = "20.10.38",
+                        headerId = "3",
+                        userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+                        useWebAuth = false,
+                        androidSdkVersion = 34,
+                        host = "www.youtube.com",
+                    )
+                )
+            }
+
+        var fallbackRoot: JSONObject? = null
+        for (spec in clients) {
             val json =
                 runCatching {
                     val payload =
                         JSONObject().apply {
                             put("videoId", videoId)
+                            put("contentCheckOk", true)
+                            put("racyCheckOk", true)
                             put(
                                 "context",
                                 JSONObject().apply {
                                     put(
                                         "client",
                                         JSONObject().apply {
-                                            put("clientName", clientName)
-                                            put("clientVersion", clientVersion)
-                                            if (clientName == "ANDROID") put("androidSdkVersion", 34)
+                                            put("clientName", spec.clientName)
+                                            put("clientVersion", spec.clientVersion)
+                                            if (spec.androidSdkVersion != null) {
+                                                put("androidSdkVersion", spec.androidSdkVersion)
+                                            }
                                             put("hl", "en")
                                             put("gl", "US")
                                         },
@@ -261,14 +330,14 @@ object YouTubeMusicSyncHelper {
                         }
                     val req =
                         Request.Builder()
-                            .url("https://music.youtube.com/youtubei/v1/player?prettyPrint=false")
+                            .url("https://${spec.host}/youtubei/v1/player?prettyPrint=false")
                             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                            .header("User-Agent", ua)
-                            .header("X-YouTube-Client-Name", headerId)
-                            .header("X-YouTube-Client-Version", clientVersion)
-                            .header("Origin", "https://music.youtube.com")
+                            .header("User-Agent", spec.userAgent)
+                            .header("X-YouTube-Client-Name", spec.headerId)
+                            .header("X-YouTube-Client-Version", spec.clientVersion)
+                            .header("Origin", "https://${spec.host}")
                             .apply {
-                                if (cookieHeader.isNotBlank()) {
+                                if (spec.useWebAuth && cookieHeader.isNotBlank()) {
                                     header("Cookie", cookieHeader)
                                     FastPlaylistAndAudioExtractor.buildYouTubeSapisidAuthHeader(cookieHeader)
                                         ?.let { (auth, origin) ->
@@ -285,11 +354,14 @@ object YouTubeMusicSyncHelper {
                 }.getOrNull() ?: continue
 
             val root = runCatching { JSONObject(json) }.getOrNull() ?: continue
-            if (root.has("videoDetails")) {
-                return root
+            val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            val streaming = root.optJSONObject("streamingData")
+            if (status.equals("OK", ignoreCase = true) && root.has("videoDetails")) {
+                if (streaming != null) return root
+                if (fallbackRoot == null) fallbackRoot = root
             }
         }
-        return null
+        return fallbackRoot
     }
 
     private fun extractCaptionTrackEntries(root: JSONObject): List<CaptionTrackEntry> {

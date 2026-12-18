@@ -536,13 +536,21 @@
         <item quantity="other">Unlocked %1$d files from Vault</item>
     </plurals>
     <string name="share_lock_in_vault">Lock into Vault</string>
-    <string name="vault_share_locking_progress">Locking files into Vault…</string>
-    <string name="vault_share_locked_title">Locked into Vault!</string>
+    <string name="vault_share_locking_progress">Moving files into Vault…</string>
+    <string name="vault_share_confirming_move">Confirm removing the original from your device to complete Vault move…</string>
+    <string name="vault_share_locked_title">Moved into Vault!</string>
     <string name="vault_share_no_media">No readable image, video, or audio files were shared.</string>
     <plurals name="vault_share_locked_message">
-        <item quantity="one">%1$d item has been locked into your Vault.</item>
-        <item quantity="other">%1$d items have been locked into your Vault.</item>
+        <item quantity="one">%1$d item was moved into your Vault with no copy left on your device.</item>
+        <item quantity="other">%1$d items were moved into your Vault with no copies left on your device.</item>
     </plurals>
+    <string name="vault_share_remove_original_title">Remove original from device?</string>
+    <string name="vault_share_remove_original_body">Vault policy keeps only one encrypted copy inside your Vault. Confirm deleting the original file from your device, or cancel to discard the Vault copy.</string>
+    <string name="vault_share_readonly_original_body">Your device shared these files read-only so Android will not let BetterTube delete the original automatically. Keep them in Vault anyway or cancel &amp; remove from Vault?</string>
+    <string name="vault_share_remove_original_cta">Remove original</string>
+    <string name="vault_share_keep_anyway_cta">Keep in Vault</string>
+    <string name="vault_share_cancel_revert_cta">Cancel &amp; revert</string>
+    <string name="vault_share_reverted_toast">Move cancelled — original file kept untouched</string>
     <string name="vault_backup_export_title">Export encrypted backup</string>
     <string name="vault_backup_export_subtitle">Save an encrypted .btvault file so media survives reinstall</string>
     <string name="vault_backup_restore_title">Restore encrypted backup</string>
@@ -642,6 +650,8 @@
     <string name="error_site_impersonation_blocked">This site blocked automated extraction. Open it in the in-app browser to play and capture the video directly.</string>
     <string name="error_instagram_login_required">Instagram requires a signed-in session to view this post. Open it in the in-app browser to sign in and download.</string>
     <string name="error_auth_required">This page requires signing in before it can be downloaded. Open it in the in-app browser to sign in first.</string>
+    <string name="error_youtube_session_verify">Your YouTube session needs verification or a quick refresh. Open Settings → YouTube account to refresh sign-in, or open this link in the in-app browser.</string>
+    <string name="error_youtube_members_only">This video is reserved for channel members only. Sign in with an eligible YouTube account in Settings → YouTube account or open it in the in-app browser.</string>
     <string name="error_media_unavailable">This video or audio is private, removed, or unavailable in your region.</string>
     <string name="error_unsupported_url">This link isn\'t directly supported yet. Try opening the page in the in-app browser to capture the media stream.</string>
     <string name="error_network_timeout">Connection timed out. Please check your internet connection and try again.</string>
@@ -831,4 +841,148 @@
     <string name="theme_oled_dark_desc">True #000000 OLED black with tangerine accents</string>
     <string name="vault_search_hint">Search inside vault…</string>
     <string name="cd_vault_locked_badge">Encrypted in Vault</string>
+
+    <!-- 5-Screen Behavioral-Psychology Onboarding -->
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_back">Back</string>
+    <string name="onboarding_step1_eyebrow">OWN YOUR LIBRARY</string>
+    <string name="onboarding_step1_title">Stop losing videos &amp; songs to broken links</string>
+    <string name="onboarding_step1_subtitle">Streaming platforms remove tracks and block background play. Save everything directly to your device once.</string>
+    <string name="onboarding_compare_streaming">Streaming apps</string>
+    <string name="onboarding_compare_bettertube">BetterTube</string>
+    <string name="onboarding_gain_1">Saved offline forever in original quality</string>
+    <string name="onboarding_gain_2">Zero ads, zero trackers, background play included</string>
+    <string name="onboarding_gain_3">Instant playback even without signal</string>
+    <string name="onboarding_loss_1">Videos vanish when creators or labels delete them</string>
+    <string name="onboarding_loss_2">Locked behind subscriptions &amp; interruptive ads</string>
+    <string name="onboarding_loss_3">Requires constant mobile data to replay</string>
+
+    <string name="onboarding_step2_eyebrow">28+ PLATFORMS</string>
+    <string name="onboarding_step2_title">One app for video, audio &amp; images</string>
+    <string name="onboarding_step2_subtitle">Paste any link or use the built-in browser to capture media in one tap.</string>
+    <string name="onboarding_format_preview_title">Pick your format style</string>
+    <string name="onboarding_mode_video">Videos</string>
+    <string name="onboarding_mode_audio">Audio</string>
+    <string name="onboarding_mode_images">Images</string>
+    <string name="onboarding_mode_video_detail">Up to 4K HDR MP4/MKV with embedded chapters and subtitles.</string>
+    <string name="onboarding_mode_audio_detail">Clean M4A, MP3, or OPUS tracks ready for offline music listening.</string>
+    <string name="onboarding_mode_images_detail">Full-resolution photos, carousels, and animated GIFs saved neatly.</string>
+
+    <string name="onboarding_playstore_eyebrow">WHY NOT GOOGLE PLAY?</string>
+    <string name="onboarding_playstore_title">Banned twice by Google. $50 wasted. Built for open stores.</string>
+    <string name="onboarding_playstore_subtitle">Google owns Android, YouTube, and the Play Store. Independent downloaders can never survive there.</string>
+    <string name="onboarding_diagram_tab_conflict">Why we left</string>
+    <string name="onboarding_diagram_tab_open">Open stores</string>
+    <string name="onboarding_stat_bans_value">2x</string>
+    <string name="onboarding_stat_bans_label">Developer accounts banned</string>
+    <string name="onboarding_stat_wasted_value">$50</string>
+    <string name="onboarding_stat_wasted_label">Wasted in $25 Play fees</string>
+    <string name="onboarding_stat_control_value">0%</string>
+    <string name="onboarding_stat_control_label">Google store control here</string>
+    <string name="onboarding_diagram_banned_caption">Google owns YouTube &amp; Play Store → 2 bans (-$50)</string>
+    <string name="onboarding_diagram_open_caption">Independent open stores Google cannot shut down</string>
+    <string name="onboarding_playstore_explanation_conflict">We tried shipping on the Play Store twice and lost $50 ($25 per developer account) to sudden bans because BetterTube competes with YouTube Premium.</string>
+    <string name="onboarding_playstore_explanation_open">We now publish exclusively via open, verifiable stores and signed APKs so no single company can remotely delete your app.</string>
+
+    <string name="onboarding_step4_eyebrow">ORGANIZED BY DEFAULT</string>
+    <string name="onboarding_step4_title">Clean folders. AES-256 Vault.</string>
+    <string name="onboarding_step4_subtitle">Every file goes into its dedicated BetterTube folder—no messy download hunting.</string>
+    <string name="onboarding_folder_root_desc">Single organized library root on internal storage</string>
+    <string name="onboarding_folder_videos_desc">All MP4, MKV &amp; WebM videos</string>
+    <string name="onboarding_folder_audios_desc">Music, podcasts &amp; extracted tracks</string>
+    <string name="onboarding_folder_images_desc">Photos, thumbnails &amp; GIFs</string>
+    <string name="onboarding_folder_vault_title">Encrypted Vault (PIN &amp; Biometrics)</string>
+    <string name="onboarding_folder_vault_desc">Move sensitive downloads out of public galleries</string>
+
+    <string name="onboarding_step5_eyebrow">READY IN SECONDS</string>
+    <string name="onboarding_step5_title">Pro offline player built right in</string>
+    <string name="onboarding_step5_subtitle">10-band equalizer, sleep timer, playtime stats, and seamless video-to-audio switching.</string>
+    <string name="onboarding_player_eq_title">10-Band Equalizer</string>
+    <string name="onboarding_player_video_title">Gesture Video</string>
+    <string name="onboarding_player_privacy_title">Local Privacy</string>
+    <string name="onboarding_goal_prompt">What will you save first?</string>
+    <string name="onboarding_goal_music">Offline Music</string>
+    <string name="onboarding_goal_videos">4K Videos</string>
+    <string name="onboarding_goal_vault">Private Vault</string>
+    <string name="onboarding_goal_offline">Study Clips</string>
+
+    <!-- Fixed Storage Folders -->
+    <string name="storage_location_fixed_title">BetterTube organized folders</string>
+    <string name="storage_location_fixed_subtitle">All media is automatically organized into /storage/emulated/0/BetterTube with zero folder setup needed.</string>
+    <string name="storage_folder_videos_label">Videos</string>
+    <string name="storage_folder_audios_label">Audios</string>
+    <string name="storage_folder_images_label">Images</string>
+    <string name="storage_location_locked_badge">Auto-organized</string>
+
+    <!-- Dark Theme Only + UserJot Light Theme Sheet -->
+    <string name="theme_light_not_supported_title">Light theme isn\'t supported</string>
+    <string name="theme_light_not_supported_body">We don\'t support Light theme because we have no idea how good or bad it will look across the app. If you want it or have feedback on how it should look, share your thoughts with us!</string>
+    <string name="theme_light_feedback_cta">Send feedback on UserJot</string>
+    <string name="theme_dark_locked_badge">Active theme</string>
+    <string name="theme_light_beta_badge">Feedback needed</string>
+
+    <!-- yt-dlp update responsiveness -->
+    <string name="about_ytdlp_updating_live">Downloading latest yt-dlp extractor…</string>
+    <string name="about_ytdlp_ready_status">Up to date (%1$s)</string>
+
+    <!-- Playback settings & Playtime -->
+    <string name="settings_playback_title">Playback settings</string>
+    <string name="settings_playback_desc">Audio mixing, gapless transitions &amp; crossfade</string>
+    <string name="playback_play_together">Play together with other apps</string>
+    <string name="playback_gapless">Gapless playback</string>
+    <string name="playback_gapless_desc">Removes any gaps or pauses that may occur in between tracks</string>
+    <string name="playback_crossfade">Crossfade</string>
+    <string name="playback_crossfade_desc">Set the fade and overlap between tracks</string>
+    <string name="playback_crossfade_seconds">%1$ds</string>
+    <string name="settings_playtime_title">Playtime</string>
+    <string name="settings_playtime_desc">Your offline listening &amp; watch memories</string>
+    <string name="playtime_total_label">Total Playtime</string>
+    <string name="playtime_music_label">Music</string>
+    <string name="playtime_video_label">Videos</string>
+    <string name="playtime_sessions_label">Sessions</string>
+    <string name="playtime_memories_title">Memories</string>
+    <string name="playtime_last_played_card">Recently enjoyed</string>
+    <string name="playtime_favorite_artist_card">Featured creator</string>
+    <string name="playtime_empty_value">Start playing to build memories</string>
+
+    <!-- Lark Player Cloned Controls & Sheets -->
+    <string name="player_back_to_video">Back to video</string>
+    <string name="player_switch_to_audio">Audio mode</string>
+    <string name="player_lyrics">Lyrics</string>
+    <string name="player_lyrics_empty">Lyrics are not embedded in this file yet.\nOffline LRC files with matching filenames will load automatically here.</string>
+    <string name="player_eq_badge_on">EQ ON</string>
+    <string name="player_eq_badge_off">EQ OFF</string>
+    <string name="player_equalizer_title">Equalizer</string>
+    <string name="player_speed_default_format">%1$sX(Default)</string>
+    <string name="player_speed_value_format">%1$sX</string>
+    <string name="player_rename">Rename</string>
+    <string name="player_rename_title">Rename file</string>
+    <string name="player_rename_hint">Enter new title</string>
+    <string name="player_rename_save">Save</string>
+    <string name="player_rename_success">Renamed to %1$s</string>
+    <string name="player_rename_failed">Unable to rename this file</string>
+    <string name="player_hide_to_vault">Hide to Vault</string>
+    <string name="player_power_saving">Power saving</string>
+    <string name="player_power_saving_hint">Screen dimmed — tap anywhere to wake</string>
+    <string name="player_delete_file">Delete</string>
+    <string name="player_sleep_turn_off">Turn off</string>
+    <string name="player_sleep_minutes_later">%1$d minutes later</string>
+    <string name="player_sleep_custom">Custom</string>
+    <string name="player_sleep_set">Set</string>
+    <string name="player_sleep_last_one_to_end">Play last one to end</string>
+    <string name="player_favorite_cd">Toggle favorite</string>
+    <string name="player_more_cd">More options</string>
+    <string name="player_queue_cd">Playing queue</string>
+
+    <!-- Storage SAF helper, Vault async status, and branded notifications -->
+    <string name="storage_location_grant_folder_access">Grant access to /BetterTube</string>
+    <string name="storage_location_folder_granted">Direct BetterTube folder access enabled</string>
+    <string name="storage_location_saf_desc">Grant folder permission once so Android 11+ saves directly into /BetterTube instead of Downloads/BetterTube.</string>
+    <string name="vault_securing_progress">Securing your Vault…</string>
+    <string name="vault_unlocking_progress">Unlocking your Vault…</string>
+    <string name="vault_importing_progress">Encrypting &amp; hiding media…</string>
+    <string name="notification_progress_speed_eta">%1$d%% · %2$s · ETA %3$s</string>
+    <string name="notification_progress_pct_speed">%1$d%% · %2$s</string>
+    <string name="notification_download_saved_to">Saved to BetterTube</string>
 </resources>

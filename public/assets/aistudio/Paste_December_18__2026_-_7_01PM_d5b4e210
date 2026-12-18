@@ -1,0 +1,748 @@
+
+
+
+
+
+Okay, let me describe you how many issues we have in the app First of all, when I download something, the YouTube is taking so long, that sometimes after the video is already has been taken as media and is now fetching the media in the loader in the play section it takes so long, sometimes it reaches to 20% and falls back to zero again and keeps in a loop and like after 6-7 minutes it's been downloaded and when it's been downloaded in the play section, we see the video or the image or the video twice, as if it has been located twice which is something weird actually and also another in the main storage, I, in the main folders here in the main storage, I find androids and color os I'm not seeing any main folder called BitterTube, which is, that's what should be there, BitterTube, in the main, after the zero unemulated, we find BitterTube, inside the BitterTube, videos, image, and audio, nah, it's not zero at any standard, which is a massive problem that we really need to work on, but rather, we find the music in a folder called Movies, than BitterTube videos, in the images, we find it in Pictures, then BetterTube images, which is a wide problem, we really need to fix that, Snaptube has a main folder here, inside it he has like the database, DB, then app database.db, app database.db, app database.db, slash, shm, app underscore database.db, hyphen, w-a-l, then the downloads, he has a Snaptube audio, Snaptube video, blah blah blah, and subtitles, and and ccc folders for each one it not a problem here but he already has another folder called mark with 779EE009FF5A8FFD74E3628783D70867 with
+0 bytes inside it it not a problem they already made it but we don find ourselves in that situation, also in the media, the folders, or if I moved, I already moved some videos to that specific location, but I didn't find them have been listed in the play, which is something really need to be worked on, and I want you to ensure that the CICD pipeline works as expected, and all the media that we have actually works good and out of the box, and in the video, when I open a video right now, the icons is not aesthetic like the image I have give you in the play, in the Lark Player section, we have a really standard icons, that looks so ridiculous, looks like 2020 icons, just remove it, add icons 8 or aesthetic icons like you saw in Lark Player, and when there an audio you know what you do the lyrics not our problem now don care about it in the wallet when I open the wallet first time and I create a password for when I enter the first four digits okay when I enter them again you know for ensuring they are correct it going well till I reach the last digit the app just freezes for 2 seconds then it opens the wallet which is something creepy the app should not freeze at any standard I know it initializing the database and the wallet but it should give the user any hook or any loading situation that matches our style and our app Like he can give our mascot with something loading around it or anything creative here, but the app should not freeze The same thing, when the file is created and I'm opening it after a while, also when I click the last digit, it makes the same issue, it lags for so long I think you should have an idea about what these issues are and yeah, mainly, when I go to the file and I wanna lock it in our valid, like this camera video I've just showed it, I'm sure I find BitterTube lock, hey lock it in valid with BitterTube icon, looks so cool moving files into valid and now gives me remove original from device and question mark your device shared these files read only so android will not let BetterYouTube delete the original automatically, keep them invalid anyway or cancel and remove it from valid if I say it keep invalid, move into valid, yeah okay, but still have the file, which is so long process, you should look at it anyway and I not going to delete the file I just deleted it now but if I do the same thing click more then share then I pick snap tube look into valid it tells me it looked successful it checking and snap tube valid and the file just went away I see the file in our media player but it not like let me unlock it it now here but it was a long process and instead if I went to snap tube or competitor then I went to settings it opens way faster than us by the way then I went to the valid entered the number I found the folder I can go ahead and unlock from valid, and here is the folder, I mean the file or the video in that case, so what's our problem, you should really fix and look at it, and are the files that we have here insured like in the valid if I have a lot of photos, music and videos that are already locked and the app got updated, are they insured successfully that I'll open them and they're not going to open it, will be saved, that's a lot of things that we should look at by the way, I think that's all things that we have and you really should look into, and sometimes when I open Instagram to download a video, it opens well, downloads well, I told this issue about Pinterest, sometimes just goes out of the way, download videos as media, some kind of lot of shit that you really need to do some intelligence about it so, recap here, the app should load faster, yeah, in the notification, when the app downloads, we give him a notification, yeah, make this notification more personalized, or specialized to our theme, I think I addressed all the issues that we have here, uh, yeah, I believe that's all.
+
+
+Other issues users faced during the App : 
+
+Site host
+www.youtube.com
+
+yt-dlp version
+2026.12.14.235905
+
+Error excerpt
+WARNING: [youtube] rL653u_hZLM: Some android client https formats have been skipped as they are missing a URL. YouTube may have enabled the SABR-only streaming experiment for the current session. See  https://github.com/...  for more details
+...
+ERROR: [youtube] rL653u_hZLM: Requested format is not available. Use --list-formats for a list of available formats
+Device info
+App: 1.2.7 (10207)
+Device: samsung SM-X216B
+Android: 16 (API 36)
+
+Site host
+music.youtube.com
+
+yt-dlp version
+2026.12.14.235905
+
+Error excerpt
+Extraction or download failed without details.
+Device info
+App: 1.4.6 (10406)
+Device: OPPO CPH1911
+Android: 11 (API 30)
+
+Site host
+unknown
+
+yt-dlp version
+2026.12.14.235905
+
+Error excerpt
+...24)
+	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:586)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:820)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:717)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:704)
+	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [LazyStandaloneCoroutine{Cancelling}@fd7a39f, Dispatchers.IO]
+Device info
+App: 1.4.6 (10406)
+Device: OPPO CPH1911
+Android: 11 (API 30)
+
+Site host
+www.youtube.com
+
+yt-dlp version
+2026.12.14.235905
+
+Error excerpt
+ERROR: [youtube] MIUQGby1Cyg: Join this channel to get access to members-only content like this video, and other exclusive perks.
+Device info
+App: 1.4.6 (10406)
+Device: OPPO CPH1911
+Android: 11 (API 30)
+
+
+
+
+also in the Play screen under the Download headline , there is an icon for choosing the folder , remove it not useful anymore 
+
+-----
+
+Session from last Gemini Hydrogine : 
+
+````
+Gemini Hydrogen
+Ran for 18m 14s
+
+Error
+
+Thought for 8m 40s
+Reviewing all provided issues
+I am now thoroughly examining every single issue and corresponding screenshot provided by you. By directly analyzing these visual references alongside your detailed message, I am aligning all the distinct deliverables you require to ensure a precise and comprehensive execution.
+Investigating vault file deletion mechanics
+I am diving into the source code to trace why shared content leaves remnants outside the vault. By inspecting the vault share activities and import methods, I am figuring out how pending delete intents and permissions block the complete removal of original files across modern Android versions.
+Analyzing URI authorities and canvas rendering
+I am checking if VaultShareReceiverActivity misses specific URI authorities like external storage or third-party file managers. Simultaneously, I am inspecting the WelcomeScreen source code to diagnose why the PlayStoreRelationshipDiagram nodes and text are misrendering in the UI screenshots.
+Refactoring diagram and color theme
+I am overhauling the PlayStoreRelationshipDiagram layout using native Compose structures to prevent text overflows and clipping issues. Simultaneously, I am stripping out the Lark Blue accents to transition the entire UI toward the BetterTube #FF5A00 signature color paired with a sleek OLED dark theme.
+Eradicating lingering blue accents
+I am systematically purging all remaining Lark blue hues and gradients from the playback screens, settings, and media player sheets. Replacing them with our signature BetterTube #FF5A00 accent and OLED dark theme ensures absolute visual consistency across the entire user experience.
+Integrating mascot and accent colors
+I am eliminating the final blue traces across player controls, switches, and sliders. Simultaneously, I am positioning subtle BetterTube mascots into non-distracting areas like video overlay corners and sheet headers, while updating all bottom sheet components to maintain our cohesive OLED theme without obstructing active playback.
+Diagnosing download progress freezing
+I am inspecting FastMediaExtractor, DownloadUtil, and DownloaderV2Impl to pinpoint why downloads stall at zero, jump directly to 99.9%, and linger at 100%. I suspect missing fragment progress parsers or sluggish FFmpeg muxing processes are creating these frustrating delays in our extraction pipeline.
+Troubleshooting authentication and download stalls
+I am investigating why active downloads remain paralyzed at zero percent and why InnerTube falsely triggers sign-in walls despite active authentication. I am closely examining ParallelRangeDownloader and related authorization flows to ensure user credentials properly bypass these restrictive prompts.
+Diagnosing cookie extraction and auth
+I am investigating how cookies, PO tokens, and SAPISIDHASH headers are extracted and passed through FastMediaExtractor and DownloadUtil. By inspecting our in-app sign-in flow and client configurations, I aim to resolve why YouTube incorrectly triggers bot checks and sign-in walls for authenticated users.
+Fixing high-density graph bug
+I see the exact scaling mismatch in WelcomeScreen.kt causing the graph bug. The Canvas relies on fixed raw pixel heights while DiagramNodeLabel uses density-independent pixels. This disparity on high-density screens like xhdpi and xxhdpi breaks the rendering alignment, so I need to unify these measurement units.
+Reviewing codebase and available skills
+I am currently evaluating my available tools and diving directly into the codebase to inspect the specific files required for resolving the five reported bugs and UX issues on the BetterTube Android app.
+Locating critical project files
+I am now initiating parallel file inspections and targeted greps to pinpoint YouTube extraction, authentication, download pipelines, and UI screens, ensuring I have the exact file paths needed to implement the pending OLED restyling and bug fixes.
+Analyzing download and muxing logic
+I am examining DownloadUtil.kt to understand how YouTube video and audio acquisitions operate. Specifically, I am tracing the conditional triggers for yt-dlp versus FastMediaExtractor, reviewing the FFmpeg adaptive stream multiplexing implementation, and checking how cookie synchronization is handled across the entire process.
+Discovering critical implementation smoking guns
+I've just uncovered massive smoking guns in FastMediaExtractor.kt, DownloadUtil.kt, and DownloaderV2.kt. My immediate focus is to thoroughly examine the remaining sections of DownloadUtil.kt to piece together how these critical mechanisms operate within the codebase.
+Locating authentication error string references
+I have successfully pinpointed the exact authentication error string. Now, I am systematically grepping for its occurrences and diving into several key source files, including DownloadUtil.kt and Player, to trace how metadata extraction and quality picking handle these specific failure states.
+Examining download coordinator logic
+I am now diving into the remaining coordinator code, specifically inspecting startSelectedDownload and the direct media helper functions to fully understand how download triggers are structured before I map out the complete, robust fix.
+Validating Jetpack Compose testing tools
+I am now verifying my testing strategy, specifically confirming Robolectric's role in validating our refreshed Jetpack Compose user interfaces across player, settings, welcome, and vault screens to ensure robust, reliable UI coverage.
+Examining codebase and test signatures
+I am currently reviewing the existing test suite alongside the key downloader, vault, and player modules. By verifying these exact signatures and established behaviors, I can ensure my upcoming updates to update_steps integrate seamlessly without disrupting current expectations.
+Analyzing newly uncovered test files
+I am synthesizing insights from my recent deep dive into the test and utility suites, integrating discoveries from the media extractors and download helpers to refine my approach.
+Analyzing root cause issues
+Everything is finally crystal clear. I am now examining all five root causes meticulously, verifying every detail before implementing edits. My current focus centers on resolving the slow fetch behavior and erratic progress jumps in YouTube and YouTube Music services to ensure smooth, reliable performance.
+Unraveling authentication download blockers
+I am dissecting the persistent sign-in verification errors that block downloads for authenticated users, tracing every link in the authorization chain between YouTube and YouTube Music to uncover why credentialed sessions suddenly trigger unexpected security walls and playback hurdles.
+Debugging cookie header conflicts
+I am now examining DownloadUtil.kt to isolate the logic collision between persistent cookie files and dynamic cookie headers. The explicit check for sign-in state and synchronization IDs reveals how competing authorization parameters might be overriding my authenticated session handling and causing the download failures.
+Analyzing missing sync identification
+I am uncovering why YOUTUBE_DATA_SYNC_ID remains empty because sign-in skips profile fetching, leading yt-dlp to mistakenly treat the session as unauthenticated and reject cookies across mobile clients, while also realizing missing domain scopes for YouTube Music complicate credential handling.
+Integrating WebView cookie fallback
+I am resolving the auth state mismatch by ensuring AccountAuthManager automatically refreshes cookies.txt from active WebView sessions and fixes FastMediaExtractor cookie merging to prevent incomplete cookie strings from short-circuiting valid authentication credentials on YouTube Music domains.
+Optimizing mobile client authentication
+I am evaluating InnerTube API client requirements, discovering that mobile contexts like ANDROID and IOS reject desktop web SAPISIDHASH tokens with LOGIN_REQUIRED errors. I must isolate web-only authentication mechanisms from mobile extractors to prevent client-specific rejection loops.
+Refining test assertions and bug reporting
+I am updating JVM test environments to properly handle authenticated client types, ensuring we bypass broken hash tokens. Simultaneously, I am fixing error handling in site reports so users experiencing persistent authentication challenges receive accurate prompts instead of generic sign-in loops.
+Synchronizing cookie state and retries
+I am implementing automatic cookie synchronization before extraction and designing a fallback mechanism that retries failed downloads using guest mobile clients. I am also refining error messaging to clearly distinguish between genuine session re-verification requirements and false sign-in states, while validating our test suites.
+Eliminating remote component bottlenecks
+I am tackling the 100% completion hangs by eliminating the automatic injection of --remote-components ejs:github on every fetch and download operation, stopping unnecessary HTTPS calls to GitHub that stall extraction, while searching the test suite for any assertions tied to shouldAttachEjsRemoteComponent.
+Fixing progress tracking stalls
+I am investigating the ninety-nine to one hundred percent progress jump and stall by analyzing downloadAdaptiveDirectMedia, where missing emitCombined() calls leave audio updates stranded, and uncovering how sequential yt-dlp post-processing passes trigger redundant download phases that freeze completion states.
+Decoding final merger delays
+I am resolving the phantom ninety-nine percent progress lock by tracking how post-processing tasks like [Merger] and [EmbedThumbnail] hold progress at ninety-nine while ffmpeg executes, while also auditing FastMediaExtractor client fallback versions to prevent extraction failures during stream retrieval.
+Exposing silent oembed fallbacks
+I am diagnosing why failed InnerTube requests trigger fetchYouTubeOembedFast and return null stream URLs, forcing downloads to silently drop into slow Python yt-dlp and aria2c execution chains that cause erratic progress jumps and prolonged post-processing delays.
+Uncovering critical remote component tests
+I just identified vital test cases in SnapTubeParityAndBugFixTests.kt validating DownloadUtil.shouldAttachEjsRemoteComponent. Cross-referencing this with PreferenceUtil.kt reveals we absolutely must preserve this exact logic to maintain parity and prevent regressions in our download pipeline.
+Investigating progress formatting logic
+I am now searching through the codebase for progress formatting patterns, specifically focusing on FastMediaExtractor.extractYouTubeOembed, the associated tests, and how DownloadItem renders values like 99.9%, 0%, and 100% to ensure correct display behavior.
+Examining specific downloader code segments
+I am closely inspecting the implementation details within DownloaderV2.kt and PlayTabViewModel.kt, specifically analyzing the markCompleted function and surrounding logic around lines 303 and 451 to understand how task completion states and paths are currently handled in the codebase.
+Optimizing yt-dlp remote components
+I am evaluating how DownloadUtil.downloadVideo unnecessarily forces GitHub remote component connections via yt-dlp during every fetch and download. By shifting away from --remote-components ejs:github when JS runtimes aren't strictly required or by leveraging alternative client configurations, I can eliminate significant latency.
+Debugging signed-in metadata extraction failures
+I realize that when users are signed in, sending desktop cookies and web tokens to mobile InnerTube clients triggers HTTP 400 or login errors. This forces a fallback to oembed which yields streamless metadata, breaking downstream download resolution and halting the entire pipeline.
+Uncovering root cookie synchronization bugs
+I see that resolveAdaptiveDirectSpec is returning null and invoking slow Python yt-dlp. The issue stems from an empty syncId preventing isSignedIn from registering correctly, forcing yt-dlp to mix mismatched clients and cookies, ultimately triggering bot-detection errors or painful multi-second initialization lags.
+Tracing stalled progress percentages
+I notice that progress prematurely hits ninety-nine percent during the first stream or post-processor hook before ffmpeg and metadata embedding stall the UI for nearly a minute. Furthermore, adaptive direct media downloads fail to emit combined updates and leave combinedSpeed permanently at zero.
+Uncovering excessive file rewrites
+I realize that multiple sequential yt-dlp post-processors are needlessly rewriting large MP4 files several times over on Android flash storage. By leveraging native MediaMuxer or replacing multi-pass FFmpeg rewrites and redundant file copies with fast atomic renames, I can eliminate those agonizing minute-long stalls at completion.
+Racing unauthenticated mobile clients
+I am optimizing performance by racing clean, unauthenticated mobile InnerTube clients in parallel without web cookies, avoiding bot-detection triggers and signature decoders. Paired with direct OkHttp streaming and single-pass MediaMuxer muxing, this dramatically slashes total execution time to just a few seconds.
+Targeting updated InnerTube client versions
+I am updating client profiles to prevent deprecation errors and ensure reliable stream URLs in milliseconds. Additionally, I am refining byte-range chunking within ParallelRangeDownloader to optimize transfer speeds and prevent YouTube throttling on googlevideo.com connections.
+Structuring Step Two Implementation
+Everything is falling neatly into place. I am shifting update_steps to Step 2 and diving straight into executing the YouTube speed fixes, resolving the hanging issue, and integrating signed-in cookie authentication with absolute precision.
+Refining Account Authentication Logic
+I am now fine-tuning the authentication manager and sign-in screen by extending cookie domains to include music.youtube.com. Crucially, I am adjusting the sync routines to ensure that the vital YouTube data sync identifier is reliably fetched and populated immediately upon sign-in.
+Preventing Cookie Fallback Bugs
+I am tackling a subtle cookie resolution bug in FastMediaExtractor.kt. When fetching from domains like music.youtube.com, CookieManager can return generic consent cookies lacking critical auth tokens, so I need to enforce robust fallback checks to guarantee valid session credentials.
+Resolving InnerTube Client Authentication
+I am fixing critical authentication errors by ensuring I never attach desktop web cookies and SAPISIDHASH to mobile InnerTube clients. Instead, I am merging distinct cookie pairs from all relevant domains and racing clean mobile clients without desktop web interference to prevent false sign-in failures and sluggish fallbacks.
+Optimizing Client Race Performance
+I am executing parallel InnerTube client requests alongside authenticated web variants using updated profile versions and strict direct-stream filtering. By tightening timeouts to 5–8 seconds and properly parsing playability status, visitor data, and third-party embed parameters, I am driving fetch times down to milliseconds.
+Configuring Stream User-Agents
+I am now enforcing strict User-Agent mapping across adaptive stream formats, ensuring each extracted format carries its exact matching header without leaking mismatched web cookies to the CDN. I am also validating direct and adaptive download specs to seamlessly trigger rapid parallel downloads and efficient muxing.
+Enhancing Audio Extraction And Progress
+I am now streamlining audio extraction to fetch m4a formats directly when requested, while refining parallel range downloaders and transcoding routines to maintain seamless, stutter-free progress reporting all the way through to final file completion.
+Eliminating GitHub EJS Bottlenecks
+I am optimizing extraction speed by conditionally applying remote EJS components. Instead of triggering network calls to GitHub on every fetch, I am restricting ejs:github to fallback retries only, letting fast paths and mobile clients run unhindered to eliminate stalls at the finish line.
+Validating YouTube Extractor Arguments
+I am updating DownloadUtil.buildYouTubeExtractorArgs to satisfy strict test assertions, ensuring proper mobile client mapping for YouTube Music and standard domains. Simultaneously, I am refining the isSignedIn check to rely reliably on existing cookie files rather than faulty flags, guaranteeing seamless authentication without unauthenticated fallbacks.
+Automating YouTube Cookie Sync
+I am enforcing automated cookie synchronization via AccountAuthManager prior to fetching video info, while rigorously decoupling desktop web cookies from mobile clients to prevent rejections. I am also fixing cookie enabling logic to ensure valid session credentials bypass incorrect preference toggles seamlessly.
+Smoothing Adaptive Download Progress
+I am now fine-tuning adaptive download progress by fixing speed tracking for concurrent audio and video streams and eliminating hardcoded fallback percentages. This ensures real-time progress metrics update smoothly without stalling at zero before jumping to completion.
+Perfecting Final Download Completion
+I am eliminating the final download stall by writing merged temporary files directly into the destination folder for instant renames, passing precise expected byte counts to guarantee smooth linear progress up to 99.9%, and auditing metadata options to prevent post-processing hangups.
+Optimizing YoutubeDL Progress Reporting
+I am configuring yt-dlp arguments to ensure smooth real-time progress updates by appending --newline and --progress-delta 0.5. Simultaneously, I am addressing downloader bottlenecks on YouTube sources, bypassing problematic aria2c multi-connection throttling in favor of robust native multi-threading via optimized concurrent fragments.
+Mapping MultiStream Progress Phases
+I am tackling the progress percentage stall during multi-stream downloads and post-processing. By scaling the primary video and audio download phases and mapping subsequent steps like merging, embedding, and metadata tagging to distinct progress intervals, I am ensuring a steady, unbroken ascent to completion.
+Refining Regression Tests And Retries
+I am verifying that OpenIssuesRegressionTests parses stream fragments and ffmpeg timestamps accurately. Simultaneously, I am upgrading downloadVideo failure handling to automatically trigger cookie synchronization and retry on authentication errors or bot detection alerts, ensuring resilient recovery when handling restricted sources.
+Enhancing YouTube Error Handling
+I am updating error reporting flows to distinguish genuine auth failures for signed-in users. By checking YouTube URL patterns and session status within BrokenSiteReportUtil, I am replacing misleading sign-in prompts with targeted re-verification messages, ensuring clear guidance for expired credentials without false negatives.
+Investigating progress reporting anomalies
+I am analyzing the specific code sections in DownloadUtil.kt and DownloaderV2.kt to determine why the UI displays erratic progress values—specifically the abrupt jump from zero to near completion followed by a prolonged stall at maximum percentage during video downloads.
+Tracing multi-stream download stalls
+I realize yt-dlp handles DASH by downloading video, audio, and subtitles sequentially while progress locks at 99%. Since the library merges streams and runs ffmpeg invisibly behind the scenes, the UI appears frozen near completion until the entire post-processing pipeline finishes.
+Diagnosing InnerTube client authentication failures
+I see metadata embedding, chapter addition, and M4a fixups pin progress at nearly one hundred percent. More critically, signed-in requests failed because outdated mobile client versions and mismatched web cookies caused InnerTube to reject authentication, forcing a fallback to the slower yt-dlp pipeline.
+Uncovering fast extraction fallback flaws
+I discovered that missing URLs cause extractYouTubeMetadataFast to trigger a dummy format fallback via fetchYouTubeOembedFast. This forces the quality picker to prematurely open and compels DownloaderV2 to invoke the slow yt-dlp and ffmpeg pipeline, prompting me to implement comprehensive fixes across auth, extraction, and download managers.
+Refactoring core media files
+I am diving into cleaning up our architecture, beginning with AccountAuthManager.kt and moving systematically through our YouTube integration, media extraction, and downloader modules. I will ensure every file from the utility layer up to the view models receives meticulous updates for optimal performance.
+Verifying authentication cookie targets
+I am mapping out precise line targets across our authentication and sync files. Specifically, I am configuring domain checks for music.youtube.com, streamlining profile and data sync extraction during sign-in, and implementing a helper to keep cookies synchronized seamlessly across threads before executing downloads.
+Refining parallel media download logic
+I am updating FastMediaExtractor.kt, ParallelRangeDownloader.kt, and DownloadUtil.kt concurrently. Specifically, I am focusing on FastMediaExtractor.kt to ensure resolveCookiesForUrl merges distinct name=value cookie pairs across YouTube domains by accurately identifying them with isLikelyYouTubeUrl(url) for improved session handling.
+Implementing smart client racing
+I am now updating client selection logic by adding supportsWebAuth to InnertubeClientProfile. Unauthenticated mobile clients race first, while web-authenticated profiles like TVHTML5 and WEB_REMIX join when session tokens exist, preserving fetchYouTubeOembedFast as a reliable fallback to keep our extraction tests passing.
+Injecting expected bytes parameters
+I am updating DownloadUtil.kt and ParallelRangeDownloader.kt to pass expected file sizes. By adding videoExpectedBytes and audioExpectedBytes to resolveAdaptiveDirectSpec and an optional expectedTotalBytes parameter to downloadToFile, I ensure robust size tracking for offline environments while maintaining full backward compatibility.
+Optimizing download chunk scaling
+I am refining progress tracking by using expected byte counts as fallbacks when content-length headers are missing. Additionally, I am tuning computeChunkPlan to balance server connection overhead, scaling chunk counts dynamically from single streams up to eight parallel connections based on total file size to prevent CDN thrashing.
+Integrating automated YouTube cookie syncing
+I am now automating YouTube cookie synchronization within core fetching flows and refining cookie attachment logic. By introducing shouldAttachCookiesFile, I ensure Netscape cookie jars take precedence over manual headers for signed-in sessions, preventing stale overrides across YouTube and Google domains.
+Configuring signed-in extraction profiles
+I am updating buildYouTubeExtractorArgs to factor in local cookie file existence and user sign-in state. When authenticated, I switch client overrides to tv,mweb,web for clean cookie compatibility while preserving strict default client strings for anonymous sessions to maintain full test suite parity.
+Eliminating yt-dlp download stalls
+I am fixing the one-minute progress stall by forcing --newline for real-time yt-dlp streaming. I disabled aria2c for YouTube URLs to prevent connection throttling and jumps. Furthermore, I conditioned metadata embedding and chapter flags to bypass redundant post-processing ffmpeg rewrites at completion.
+Structuring multi-stream progress scaling
+I am mapping precise percentage brackets across parallel download streams and final ffmpeg muxing to eliminate UI progress jumps. Additionally, I am designing an automatic recovery routine for YouTube errors and 403s to force-sync cookies and retry extraction using resilient guest client profiles before surfacing any failures.
+Reviewing compaction and design guidelines
+I am currently analyzing the compaction summary and going through the remaining files to ensure I meet our design guideline requirements before I begin editing.
+Analyzing remaining implementation steps
+I have complete clarity now and am strategically outlining clean, surgical approaches for the final five tasks. I will systematically map out these rock-solid implementations while simultaneously keeping our live progress checklist fully updated and synchronized with the ongoing execution plan.
+Refining signed-in YouTube errors
+I am now tackling Task 1 to improve session expiry messaging for authenticated YouTube users. By introducing a clearer verification string and updating our error utility, I will ensure users receive actionable guidance instead of confusing authentication prompts when their cookies need refreshing.
+Handling unit test preference safety
+I am checking how PreferenceUtil safely retrieves MMKV-backed values like YOUTUBE_SIGNED_IN during unit tests. I need to ensure my runCatching block robustly prevents initialization crashes in BrokenSiteReportUtil when test environments lack a fully configured context.
+Enforcing true vault moves
+I am now investigating Task 2 to ensure shared content is genuinely moved into the Vault rather than merely copied. By analyzing MediaLibraryActions.kt and related helpers, I am identifying where the source files remain untouched so I can enforce proper deletion post-transfer.
+Inspecting deletion failure vectors
+I am dissecting why deleteUriDirectly fails on real-world shared URIs from external apps. By evaluating how private FileProvider paths, content://media/picker/ streams, and raw file paths bypass standard contentResolver calls, I am uncovering the exact mechanisms needed to trigger proper Android 11+ delete requests.
+Resolving diverse URI delete paths
+I am mapping out specific content provider authorities, translating ExternalStorage and Downloads document IDs into raw file paths and corresponding MediaStore entries to guarantee successful file deletion across various third-party storage providers.
+Correlating URIs with media store
+I am designing a precise matching strategy using display names and sizes to safely map arbitrary content provider URIs to their underlying MediaStore entries, preventing accidental data loss.
+Auditing asynchronous vault deletion states
+I am uncovering a critical flaw where VaultShareReceiverActivity prematurely marks transfers as completed and discards deletion results. I am now examining how to properly handle cases where transient FileProvider caches lack MediaStore entries, ensuring we handle user consent flows and deletion failures robustly before updating the UI state.
+Architecting vault import rollbacks
+I am designing a robust rollback mechanism for aborted vault transfers. By tracking imported record IDs and unresolved URIs, I will ensure we clean up copied database entries and avoid leaving plaintext originals behind if the user denies the deletion permission dialog.
+Bridging unresolved deletion outcomes
+I am evaluating edge cases where shared files lack valid MediaStore entries, ensuring that cancellation or failure flows safely trigger vault rollbacks. I need to distinguish true unresolvable intents from standard file paths to cleanly finalize deletion callbacks.
+Resolving transient cache deletion limits
+I am assessing how to handle transient external cache files that lack valid MediaStore entries, determining whether to trigger a rollback or guide the user when external apps provide read-only streams we cannot delete.
+Enforcing strict vault move policy
+I am locking down our core vault contract to guarantee zero plaintext duplicates survive on the device. By enforcing synchronous cleanup across tricky third-party streams and wiring up explicit user choices for denied deletions, I will ensure imports either fully migrate or cleanly roll back.
+Bridging un-deletable edge cases
+I am now handling isolated streams and private cache URIs by introducing a partial deletion UI state. This lets users choose between keeping files in the Vault despite lingering originals or rolling back, while also ensuring matching DownloadHistory database entries are cleanly purged during successful migrations.
+Updating download history tracking
+I am now addressing duplicate database states by cross-referencing resolved local paths with DownloadHistory. When files from our own app are locked in the Vault via external sharing, I will clean up stale, non-vaulted download records to prevent orphaned entries and ensure seamless state management across tabs.
+Fixing onboarding diagram layouts
+I am now tackling Task 3 to resolve severe visual bugs in WelcomeScreen.kt. By replacing the broken, hardcoded 48px canvas boxes with proper Compose surface cards and a clean layout hierarchy, I will eliminate text collisions and ensure the relationship diagram scales correctly across screen densities.
+Redesigning onboarding footer layout
+I am wrapping up the layout fixes by addressing the clipped welcome_footer_tagline at the bottom of the screen. I will adjust the vertical constraints and padding values to ensure the text remains fully visible and properly spaced across all device aspect ratios.
+Inspecting gesture bar overlaps
+I am investigating why the onboarding dialog's bottom tagline overlaps with the system gesture navigation bar. Because dialog windows often fail to dispatch navigation insets cleanly, I am applying proper window insets padding to ensure our footer spacing adapts correctly across all Android versions.
+Debugging persistent welcome screen state
+I am now investigating why the onboarding welcome screen reappears on every app launch, tracing MainActivity and persistent preferences to ensure the first-launch flag is correctly saved after completion, preventing the prompt from repeatedly asking users to get started.
+Unifying player theme colors
+I am checking the codebase to eliminate unauthorized blue accent switches in playback settings. By mapping those components to standard BetterTube OLED tokens and our #FF5A00 brand color, I will ensure visual consistency across the entire player interface.
+Refining view model error handling
+I am updating PlayTabViewModel.kt to pass the task URL into the error formatter. By leveraging default parameters like url: String = "", I ensure that existing calls in DownloadTabViewModel.kt and AccountViewModel.kt remain fully source-compatible while enhancing the overall context of our user-friendly error messages.
+Protecting tests with safe guards
+I am now extending the URL context to QualityPickerCoordinator.kt and securing the YOUTUBE_SIGNED_IN check in BrokenSiteReportUtil with a runCatching block. This prevents uninitialized MMKV crashes during unit testing. Simultaneously, I am finalizing Step 2 edits and initiating the live progress checklist via update_steps.
+Finalizing error formatting implementation
+I am wrapping up the formatUserFriendlyError update in the broken site report utility and verifying all callers within the download tab view model to ensure they properly pass the URL parameter with a safe default value.
+Implementing Vault True-Move Logic
+I am shifting focus to Step 3, designing and writing the Vault true-move logic within MediaLibraryActions.kt and VaultShareHelper. By enforcing the vault share true-move correctly, I am ensuring seamless file handling and structural integrity across the updated media library workflows.
+Handling Diverse Android Share URIs
+I am carefully mapping out the true-move logic to seamlessly handle every Android sharing scenario, from direct file paths and MediaStore entries to modern photo picker URIs and complex document provider paths, ensuring proper deletion or OS-prompted cleanup across all storage types.
+Resolving Third-Party FileProvider URIs
+I am now addressing third-party FileProvider URIs from external apps by attempting to query the underlying data column. This ensures I can accurately trace disparate URI structures back to their source files for proper cleanup during the true-move execution.
+Managing Duplicate Download Records
+I am now handling local database cleanups for moved files, specifically checking the DownloadHistory table to purge any stale, non-vaulted duplicate records matching the resolved local path so that the Play Tab displays accurate, up-to-date media entries without any orphaned references after the true-move execution.
+Tracking Vault Import Outcomes
+I am defining result tracking structures like VaultImportOutcome and VaultShareImportResult to monitor imported counts, pending deletions, and record IDs. I am also verifying what DatabaseUtil.insertInfoReturning yields to guarantee accurate database insertion feedback during the vault import process.
+Integrating Vault Rollback And UI
+I am finalizing the rollback mechanism to clean up encrypted blobs and database entries, while wiring up VaultShareReceiverActivity to manage the importing state and handle pending delete intents smoothly based on import outcomes.
+Handling User Deletion Prompts
+I am managing the UI state transitions for post-import file removal, handling user authorization outcomes from the system delete launcher, and configuring the fallback dialog to prompt users for manual deletion confirmation when permission is denied.
+Finalizing Vault Share State Machine
+I am wrapping up the UI state transitions by wiring the primary action to re-launch the system delete request, while implementing a rollback handler for user cancellations to purge imported vault copies and notify the user that their original files remain safely untouched.
+Validating database insertion mechanisms
+I am analyzing the insertInfoReturning method to confirm it yields the auto-generated id within DownloadedVideoInfo. Concurrently, I am inspecting lines 610-650 of MediaLibraryActions.kt and evaluating potential resolveExternalFilePath helpers to ensure our Android implementation remains robust, leak-free, and crash-resistant.
+Examining deletion and resolution pathways
+I am now investigating deleteUriDirectly and resolveDeletableMediaStoreUri, designing a dedicated ResolvedUriSource helper to cleanly handle file and content URIs. This structure will accurately capture local paths, media store URIs, and metadata to streamline our file removal logic.
+Parsing document URI authorities
+I am currently mapping out the specific authority cases for document URIs, handling external storage and download providers. By extracting document IDs and translating them into absolute file paths or content URIs, I ensure reliable resolution across various Android storage providers.
+Refining Android media URI resolution
+I am now parsing document ID segments to map media types to their respective MediaStore tables, while handling MediaStore authorities and custom file provider authorities. Additionally, I am falling back to querying media columns for local paths to streamline database cleanup and duplicate record removal.
+Executing safe deletion pathways
+I am finalizing the fallback logic for locating exact MediaStore URIs via path and metadata matching. By enforcing strict name, size, and single-row uniqueness constraints, I am ensuring our deletion pipeline safely handles both direct file paths and content URIs without risking unintended data loss.
+Executing file removal and cleanup
+I am orchestrating the deletion sequence by attempting content resolver removals and direct file deletions, followed by media scanner updates. I am also purging duplicate database records and tracking success counts to ensure complete cleanup across both the file system and MediaStore indices.
+Updating Vault Share Components
+I am currently implementing the richer VaultShareImportResult within VaultShareHelper.kt and VaultShareReceiverActivity.kt. Simultaneously, I am integrating mandatory true-move confirmation and rollback logic to ensure data integrity before finalizing the entire sharing and import process.
+Analyze onboarding diagram and footer
+I am now diving into Step 4 by thoroughly examining the WelcomeScreen implementation, specifically reviewing the layout structure from the top bar down to the footer tagline, alongside a detailed inspection of the PlayStoreRelationshipDiagram to align code with the visual reference in screenshot two.
+Investigate welcome screen clipping
+I am pinpointing the footer tagline clipping issue on screenshot three. The root cause stems from the dialog's decorFitsSystemWindows = false configuration, which bypasses standard system bar insets. I am planning a fix by adding explicit safe bottom padding and window inset modifiers to correctly clear the navigation gesture bar.
+Refine dialog navigation padding
+I am resolving the gesture bar overlap by adjusting the layout's bottom padding. By applying proper navigation bar insets and fine-tuning spacing below the buttons, I am ensuring the footer tagline maintains clear, consistent separation above the system gesture handle across all devices and test environments.
+Overhaul diagram layout architecture
+I am completely restructuring the PlayStoreRelationshipDiagram to replace fragile hardcoded canvas offsets with robust Compose layout nodes. By organizing the components into clean structural rows, I am eliminating text overflows and ensuring the entire architectural graphic renders crisply and responsively across all screen densities.
+Redesign connector zone canvas
+I am engineering precise structural rows and dedicated canvas connector strips to link the top node, middle trio, and bottom callout pill. By calculating exact fractional coordinates, I will accurately draw diagonal and vertical tree lines with proper arrow terminals across these explicitly sized zones.
+Verify theme colors and spacing
+I am validating the final UI cleanup, ensuring zero hardcoded pixel heights and eliminating text overlaps through strict layout weights and single-line ellipsis rules. I am confirming that the semantic OLED theme colors—ranging from neutral Google tags to vibrant red conflict pills and green independent store nodes—are rendering flawlessly.
+Reviewing checklist and files
+I am now resuming cleanly to examine my active checklist and inspect the necessary files for the player, playtime, and playback settings theme unification, alongside the subtle mascot integration.
+Plan Step 4 File Edits
+I am now mapping out the precise token replacements for Step 4 across all seven target files. By substituting the legacy LarkPalette blue and purple values with BetterTube's OLED dark, tangerine, and warm amber accents while preserving backward-compatible property names, I will ensure visual consistency and seamless integration.
+Verify Palette Token References
+I am checking code and test references to ensure no stray instances of legacy colors like IceBlue or ElectricBlue remain, while finalizing the OLED dark surface shades and subtle warm ember gradients for seamless token integration across all UI components.
+Audit Player and Playtime UI
+I am verifying the final color token integration in PlayerModels, ensuring legacy blue variables are purged and replaced with warm amber and tangerine accents, while adding a subtle interactive BetterTube mascot badge to the Playtime top bar for enhanced visual brand cohesion.
+Refine Settings And Playtime Components
+I am now fine-tuning the PlaybackSettingsScreen and PlaytimeScreen UI components, precisely assigning white thumbs, tangerine tracks, and warm ember gradients to ensure cohesive, polished theming across toggles, sliders, hero cards, and split-bar metrics.
+Clean Equalizer Sheet Theming
+I am updating EqualizerSheet.kt to purge legacy purple tints and adopt OLED dark neutrals. I am integrating tangerine and warm amber accents, mapping progress bars and switches to the new design system, and embedding BetterTube mascot badges into the mini header and main title row for cohesive branding.
+Refactor Sheets And Presets
+I am updating LarkPlayerSheets.kt to replace legacy blue accents and dark purple grays with OLED neutrals and vibrant tangerine orange. I am also integrating smirk badge mascot poses into sheet headers and queue fallbacks, and finalizing preset tile states with crisp white text and clean borders.
+Standardize Dialogs And Audio Player
+I am standardizing dialog confirm buttons, queue elements, and switches with tangerine orange accents, while updating AudioPlayerContent.kt with a warm ember background gradient, purging purple tints for OLED grays, preserving gold titles, and mapping seekbars and favorite hearts to our new design system.
+Integrate Video Player Theming
+I am updating VideoPlayerContent.kt to align transport controls with tangerine orange accents, swap album art fallback music notes for soft orange, and embed smirk badge mascot branding into the top bar, ensuring absolute visual harmony across the entire media playback experience.
+Complete Video HUD Theming
+I am finalizing the video player HUD components, replacing legacy ice blue references with tangerine orange in gesture overlays, sliders, and buttons. I am also integrating subtle smirk badge mascot touches into the lock button pill to polish the interactive playback experience without clutter.
+Reviewing regression tests and cleanup
+I am now examining OpenIssuesRegressionTests.kt while simultaneously addressing the lingering transport cluster comment in AudioPlayerContent.kt. With those details managed, I am advancing our workflow to Step 5 to thoroughly verify the test suite and confirm a successful application build.
+Analyzing MMKV Robolectric Compatibility
+I am currently investigating whether MMKV's native .so library functions correctly within the Robolectric JVM environment. By reviewing our deliberate guards in utility classes and test setups, I aim to verify how these native dependencies behave during unit testing to prevent potential runtime crashes.
+Exposing uninitialized MMKV root
+I've spotted a critical oversight in AccountAuthManager.kt. Line 57 invokes YOUTUBE_SIGNED_IN.getBoolean(false) inside readInitialState() without first checking if the MMKV root directory is initialized and non-blank, risking crashes during startup.
+Discovering critical preference access points
+I am zeroing in on DownloadUtil.kt and AccountAuthManager.kt, specifically noting how they retrieve default values via PreferenceUtil.kt. Spotting these exact retrieval patterns on lines 2517-2520 and line 57 gives me the precise leverage needed to track down the underlying sync and authentication state logic.
+Tracing test initialization failure paths
+I am analyzing why AccountAuthManager triggered an ExceptionInInitializerError via PreferenceUtil. Since MMKV fails to load its native library on the host JVM during test execution, uncaught initialization errors are propagating through JVM test threads and breaking specific extraction test cases.
+Investigating uninitialized MMKV failure vectors
+I have discovered that while MMKV.getRootDir() safely executes, PreferenceUtil triggers an ExceptionInInitializerError because its static block calls MMKV.defaultMMKV() without checking if the native library is loaded. This exposes how un-guarded initial state reads in AccountAuthManager crash JVM tests when accessed prematurely.
+Discovering the MMKV initialization failure
+I've just spotted the root cause at line 281 in PreferenceUtil.kt. The static initializer directly calls MMKV.defaultMMKV() without verifying initialization status. This triggers an IllegalStateException during unit tests where the Android context and native libraries aren't properly loaded yet.
+Tracing cascading initialization failures
+I am now tracking how the uninitialized MMKV call poisoned PreferenceUtil during unit tests. Because runCatching swallowed the initial ExceptionInInitializerError, subsequent calls to PreferenceUtil are throwing NoClassDefFoundError, breaking downstream components like FastMediaExtractor and cascading the test failures.
+Guarding uninitialized storage calls
+I am patching the remaining unprotected storage accesses by adding robust MMKV.getRootDir() checks inside DownloadUtil and AccountAuthManager. By verifying that the underlying store is actually ready before reading authentication state or building extractor arguments, I will permanently prevent these initialization crashes during test runs.
+Looked through project
+Searched project
+
+Read 39 files
+
+WelcomeScreen.kt
+
+VaultShareReceiverActivity.kt
+
+VaultShareHelper.kt
+
+FastMediaExtractor.kt
+
+DownloadUtil.kt
+
+AccountAuthManager.kt
+
+ParallelRangeDownloader.kt
+
+DownloaderV2.kt
+
+FastPlaylistAndAudioExtractor.kt
+
+YouTubeMusicSyncHelper.kt
+
+BrokenSiteReportUtil.kt
+
+QualityPickerCoordinator.kt
+
+PlayerModels.kt
+
+PlaybackAndPlaytimeScreens.kt
+
+MediaLibraryActions.kt
+
+EqualizerSheet.kt
+
+VideoPlayerContent.kt
+
+AudioPlayerContent.kt
+
+ImageViewerContent.kt
+
+LarkPlayerSheets.kt
+
+design_guidelines/SKILL.md
+
+robolectric-testing/SKILL.md
+
+YouTubeSignInScreen.kt
+
+Downloader.kt
+
+YouTubeMusicFixTests.kt
+
+LarkCloneAndSettingsTests.kt
+
+WelcomeAndUpdateScreenTests.kt
+
+VaultShareAndMediaViewerTests.kt
+
+PreferenceUtil.kt
+
+SnapTubeParityAndBugFixTests.kt
+
+OpenIssuesRegressionTests.kt
+
+PlayTabViewModel.kt
+
+DownloadTabViewModel.kt
+
+ParallelRangeDownloaderTest.kt
+
+FileUtil.kt
+
+strings.xml
+
+Theme.kt
+
+BetterTubeMascot.kt
+
+VaultCryptoEngineTest.kt
+
+Edited 21 files
+
+AccountAuthManager.kt
+
+YouTubeSignInScreen.kt
+
+YouTubeMusicSyncHelper.kt
+
+FastMediaExtractor.kt
+
+ParallelRangeDownloader.kt
+
+DownloadUtil.kt
+
+strings.xml
+
+BrokenSiteReportUtil.kt
+
+QualityPickerCoordinator.kt
+
+PlayTabViewModel.kt
+
+MediaLibraryActions.kt
+
+VaultShareHelper.kt
+
+VaultShareReceiverActivity.kt
+
+WelcomeScreen.kt
+
+PlayerModels.kt
+
+PlaybackAndPlaytimeScreens.kt
+
+EqualizerSheet.kt
+
+LarkPlayerSheets.kt
+
+AudioPlayerContent.kt
+
+VideoPlayerContent.kt
+
+ImageViewerContent.kt
+Failed to list directory contents
+Failed to read file
+Failed to read file
+Failed to read file
+Failed to list directory contents
+Failed to read file
+Failed to read file
+Fix YouTube speed and auth
+Done
+Enforce Vault share true move
+Done
+Fix onboarding diagram and footer
+Done
+Unify player and playtime theme
+Done
+
+Verify tests and app build
+Failed
+
+Quota limits exceeded
+````
+
+Gemini Falsh latest continue after hydrogein rate limit : 
+```
+Thought for 5m 22s
+Verify Previous Build Progress
+I am examining the test failure in fastExtractBeforeYtDlp_returnsSingleInfoForYouTubeMusic from the recent hydrogen run. By analyzing this specific assertion issue, I will ensure the verification and build phases align properly with the prior Gemini implementation.
+Debug Test Initialization Failures
+I see two test failures stemming from a NoClassDefFoundError at AccountAuthManager.kt:57, triggered by an initializer error during YouTubeMusicFixTests. I am now investigating how App context or preference flags on that line are failing during test startup.
+Analyze Preference Utility Initialization
+I am inspecting PreferenceUtil.kt to check if the MMKV instance initializes properly upon class load. Since AccountAuthManager relies on these preferences during startup, I need to verify how kv is instantiated to resolve the NoClassDefFoundError crashing the current test suite.
+Investigating AccountAuthManager Class Error
+I am examining AccountAuthManager.kt around line 57 to understand the boolean checks for sign-in state, specifically why a NoClassDefFoundError was triggered during execution of these credential validations.
+Uncovering the Initialization Bug
+I have successfully pinpointed the exact crash origin in the stack trace, revealing an uninitialized MMKV dependency. My focus now shifts to determining the correct lifecycle hook to invoke MMKV.initialize() before the main SDK thread attempts to access default storage.
+Investigating Robolectric Test Configuration
+I am examining App.onCreate() and noting that MMKV.initialize(this) only executes in tests configured with @Config(application = App::class). By reviewing YouTubeMusicFixTests.kt, I see how the current test runner setup relates to this application initialization requirement.
+Analyzing PreferenceUtil MMKV Initialization
+I notice YouTubeMusicFixTests.kt uses Application::class instead of App::class, omitting MMKV.initialize(). Since PreferenceUtil eagerly or lazily accesses MMKV.defaultMMKV(), accessing it before initialization triggers an IllegalStateException. I am evaluating PreferenceUtil.kt's lazy delegate to see how it handles uninitialized states safely via runCatching.
+Inspecting PreferenceUtil Fallback Logic
+I am scrutinizing PreferenceUtil.kt to see how it recovers when MMKV.defaultMMKV() throws. By inspecting the custom getter and fallback initialization using App.context, I am determining if this mechanism gracefully handles uninitialized test contexts before moving on to analyze DownloadUtil.kt.
+Tracing DownloadUtil Preference Access
+I am now inspecting DownloadUtil.kt to track how accessing properties like YOUTUBE_DATA_SYNC_ID triggers PreferenceUtil. Because this singleton immediately initializes MMKV.defaultMMKV(), uninitialized test contexts without MMKV.initialize() will inevitably crash with an IllegalStateException.
+Analyzing test setup configurations
+I notice every test class uniformly applies the SDK 36 configuration alongside the Application class. Examining YouTubeMusicFixTests.kt specifically, the setup method correctly retrieves the application context via ApplicationProvider and assigns it to App.context, standardizing our test environment initialization.
+Examining preference utility implementation details
+I am currently analyzing the PreferenceUtil object, specifically scrutinizing line 281 and the initialization of kv. Since DarkThemePreference avoids immediate storage access by using a default parameter, I need to trace how MMKV is instantiated here to prevent potential premature loading issues during runtime execution.
+Fixing uninitialized MMKV crash risks
+I have identified that accessing PreferenceUtil before MMKV.initialize triggers an IllegalStateException during tests. I am now designing a self-healing mechanism for the kv property that catches this failure, automatically initializes MMKV using App.context when available, and ensures safe fallback execution without crashing.
+Adapting test setup for context
+I am updating the test initialization logic to properly assign the application context before preferences are accessed. By ensuring the test environment explicitly seeds App.context during setup, I can prevent lingering initialization exceptions and guarantee robust state management across the test suite execution.
+Aligning MMKV safety patterns
+I am evaluating how PlayerRuntimeBridge safely guards storage access by checking the root directory status. I plan to align PreferenceUtil and other components with this robust pattern to ensure consistency across the codebase and prevent unhandled initialization exceptions.
+Securing AccountAuthManager initialization logic
+I see that AccountAuthManager evaluates storage flags immediately upon class loading via readInitialState(). Because this calls un-guarded preference lookups, I need to wrap these checks in runCatching blocks to prevent cascading ExceptionInInitializerError crashes when MMKV lacks proper context initialization.
+Securing AccountSessionState preference reads
+I am now wrapping the remaining account session property lookups in runCatching blocks to safely handle any uninitialized MMKV states. Concurrently, I am reviewing PreferenceUtil's lazy root directory check to ensure it reliably self-initializes MMKV on demand without throwing unexpected exceptions.
+Refactoring extension properties for safety
+I am inspecting the extension functions in PreferenceUtil.kt to ensure every primitive read and write operation securely delegates to the kv instance. By verifying these accessors, I am confirming that no unguarded storage calls slip through, guaranteeing consistent and crash-free preference handling throughout the entire application lifecycle.
+Initializing MMKV preference utility
+I am currently working on updating PreferenceUtil.kt, specifically focusing on the lazy initialization of MMKV. I am ensuring that the application context is safely retrieved and passed to MMKV.initialize within a robust error-handling block to prevent any startup crashes.
+Verifying AccountAuthManager initial state logic
+I am now examining readInitialState() within AccountAuthManager.kt. My focus is on evaluating how session cookies, boolean preference flags for login status, and user profile details like name and avatar are retrieved safely using robust error handling to determine the initial account session state.
+Verifying existing context scope imports
+I am currently examining the import statements in PreferenceUtil.kt and have confirmed that the application context is already directly in scope via com.bettertube.app.App.Companion.context, streamlining how I access it for our preference utility functions.
+Resolving PreferenceUtil explicit imports
+I am currently addressing the issues in PreferenceUtil.kt around lines 280-298. By implementing explicit imports and type declarations within the MMKV initialization block, I am working to ensure robust error handling and prevent potential compilation failures tied to implicit references.
+Fixing MMKV initialization return types
+I noticed a type inference error within the runCatching block caused by ambiguous statement returns during MMKV.initialize. I am restructuring the fallback logic and refining the context acquisition checks to resolve compilation constraints and ensure the getter correctly yields an instance.
+Executing engine matrix checks
+With unit tests passing successfully, I am now running validation scripts for the engine matrix following our guidelines, ensuring all integration checks and pipeline configurations align correctly before finalizing this build phase.
+Validating and drafting test suites
+Having successfully passed the engine matrix validation and self-tests, I am now focusing on implementing thorough unit and Robolectric tests specifically tailored to verify the new functionality in BrokenSiteReportUtil.formatUser.
+Implementing specific regression test cases
+I am now actively mapping out and adding targeted test cases to OpenIssuesRegressionTests.kt, focusing specifically on verifying YouTube error formatting across signed-in and signed-out states, unified player palette behaviors, and ensuring vault imports correctly purge direct file sources.
+Inspecting test framework requirements
+I am examining OpenIssuesRegressionTests.kt to determine its underlying testing infrastructure. By checking the imports and class declaration, specifically line 28, I need to figure out if it relies on a standard JUnit setup or requires a Robolectric runner to handle Android Context dependencies properly.
+Designing verification error tests
+I am now structuring new unit tests in YouTubeMusicFixTests.kt to specifically validate error formatting logic. My primary focus is verifying that 'Sign in to confirm you are not a bot' prompts return the expected session verification message when user sign-in status is active.
+Aligning theme and extraction arguments
+I am checking our Lark palette constants against standard OLED and accent definitions, and simultaneously validating that signed-in app configurations correctly append TV client parameters and data sync identifiers before tackling media import cleanup logic.
+Integrating required imports and tests
+I am now adding the necessary imports, including Uri, Color, and LarkPalette, directly into YouTubeMusicFixTests.kt alongside the new test methods to ensure the test suite compiles successfully and accurately verifies the recent playback and UI color fixes.
+Resuming the verification and build
+I am picking up right where Gemini 4 Hydrogen left off, reviewing our available skills like Android CLI and Robolectric testing to ensure a seamless continuation of the build and verification workflow.
+Analyzing missing test imports
+I am currently examining the YouTubeMusicFixTests.kt file, specifically noting the @RunWith and @Config annotations at lines 23-24. I see a discrepancy because the preceding lines lack the corresponding JUnit and Robolectric imports, and I need to resolve these missing dependencies to ensure the test setup is correct.
+Investigating YouTube music fix tests
+I am currently reviewing YouTubeMusicFixTests.kt, specifically examining lines 9 through 21. These lines contain critical imports for Color, LarkPalette, and BetterTubeColors that support the new regression tests outlined in the recent compaction summary.
+Investigating test file structure
+Scanning YouTubeMusicFixTests.kt revealed standard container limitations regarding git repositories. I am currently reviewing the specific test methods, focusing on the implementation details between lines 34 and 96 to understand how youtubeMusic_isRecognizedAsYouTubeAnd is structured before proceeding with further analysis.
+Analyzing authentication error logic
+I am examining the conditional block handling authentication and cookie errors in BrokenSiteReportUtil.kt. Specifically, I am evaluating how it verifies signed-in YouTube status via FastMediaExtractor to better understand the failure modes around media extraction and user session states.
+Mapping LarkPalette color tokens
+I am aligning the LarkPalette definitions, mapping AccentOrange directly to BetterTubeColors.Accent and AudioGoldTitle to BetterTubeColors.AccentSecondary, ensuring visual consistency across these UI elements.
+Analyzing YouTube extractor arguments
+I am examining the buildYouTubeExtractorArgs function in DownloadUtil.kt, focusing on parameters like skipTranslatedSubs, forInfoFetch, and playerClientOverride across lines 2508 to 2540 to understand how these arguments are structured for extractor configuration.
+Evaluating client override conditions
+I am now assessing the logic determining the player_client arguments, weighing whether an override is specified against authentication status and URL type to select appropriate client configurations like android, ios, or tv.
+Examining direct source deletion
+I am currently analyzing the deleteSourceDirectly function to understand how local files are handled after being encrypted and imported into the vault, specifically focusing on whether writable file URIs trigger immediate clean-up operations.
+Drafting comprehensive test implementations
+I am now mapping out the test logic to verify that temporary media files are successfully cleaned up upon vault import, and I am preparing the complete test file structure alongside the necessary Android and testing imports for YouTubeMusicFixTests.kt.
+Verifying user-friendly error formatting
+I am now setting up the verification steps in my test suite, focusing on confirming that formatUserFriendlyError correctly returns the expected session details, while integrating the necessary imports and Robolectric runner annotations for execution.
+Comparing LarkPalette color mappings
+I am now extending the test suite to validate the LarkPalette color scheme, ensuring its accent and gradient values precisely match the expected BetterTube standard OLED and accent definitions.
+Validating YouTube extractor arguments
+I am now writing a test to ensure signed-in states correctly append TV clients and data sync IDs. By mocking a Netscape cookie file and updating preference flags, I am verifying that the generated extractor arguments precisely match the expected configuration parameters for authenticated requests.
+Testing vault media import deletion
+I am now completing the vault import test by asserting the outcome count and verifying that the original dummy source file is successfully deleted from the cache directory post-import, ensuring proper cleanup behavior during media category processing.
+Verifying string resource matches
+I've just confirmed that the YouTube session verification string exists and aligns precisely with our requirements. Currently, I am shifting my focus to inspect the YouTube-related codebase to ensure all associated implementations are consistent and error-free.
+Inspecting test suite implementation details
+I am now thoroughly reviewing the contents of YouTubeMusicFixTests.kt, specifically examining lines one through thirty-three to verify package imports, dependencies, and test setup structures before proceeding with further validation.
+Executing unit tests via Gradle
+I am now running the updated test suite using Gradle with the necessary symlink configuration to ensure the environment paths resolve correctly. This will validate our recent test modifications for the YouTube Music fix directly against the debug build.
+Isolating initialization failure causes
+I am tracing the ExceptionInInitializerError back to the test suite and investigating the NoClassDefFoundError in the crypto engine. By pinpointing the root cause of this cascading initialization failure, I aim to resolve the missing dependency disrupting our test execution.
+Analyzing YouTube Extractor Arguments
+I am examining the specific implementation within buildYouTubeExtractorArgs_usesMobileClientsForYouTubeMusic(), focusing particularly on line 93 where DownloadUtil.buildYouTubeExtractorArgs is invoked with musicUrl, ensuring skipTranslatedSubs is false and forInfoFetch is properly configured for our current extraction pathway.
+Investigating download utility imports
+I am examining the initialization phase of DownloadUtil and VaultCryptoEngine, specifically focusing on the import statements on lines 21 through 23 of DownloadUtil.kt, which reference the application context and audio download directory from the App companion object to understand their dependencies.
+Investigating Gradle test failure
+I am currently analyzing the Gradle error trace, focusing on the NoClassDefFoundError at line 261 of VaultCryptoEngine.kt during the vaultImportTrueMove_deletesDirectFileSource test, to determine why DownloadUtil or VaultCryptoEngine failed.
+Investigating preference utility calls
+I am examining VaultCryptoEngine.kt at line 261, tracing how VAULT_BIO_WRAPPED_KEY.getString("") invokes PreferenceUtil.getString. This deep dive into the retrieval mechanism is shedding light on the unexpected failure I encountered earlier on line 93.
+Investigating PreferenceUtil state flow
+I am currently analyzing lines 411 through 413 in PreferenceUtil.kt, focusing closely on the templateListStateFlow initialization and how DatabaseUtil.getTemplateFlow() leverages sharing strategies within the application scope to manage subscriber lifecycles efficiently.
+Investigating database initialization flows
+I am examining DatabaseUtil.kt, focusing specifically on the Room database builder initialization on line 19. Additionally, I am analyzing the asynchronous flow collection inside the init block starting at line 31 to understand how template updates are handled within the application scope.
+Uncovering circular initialization deadlock
+I've identified a circular dependency between PreferenceUtil and DatabaseUtil. Initializing PreferenceUtil triggers a database flow query while DatabaseUtil's init block simultaneously calls back into PreferenceUtil during class loading, creating a deadlock risk within the Robolectric test environment setup.
+Analyzing initialization state flow
+I am examining the static initialization block of PreferenceUtil, specifically focusing on how templateListStateFlow is established via DatabaseUtil.getTemplateFlow(). I need to trace this stateIn operator's execution context within the application scope to understand the current reactive stream setup.
+Investigating test initialization issues
+I just spotted the culprit on line 213 of the test suite. The uninitialized applicationScope lateinit variable in YouTubeMusicFixTests.kt is causing the setup routine to fail right before execution. I am analyzing how the test context instantiates this scope to resolve the crash.
+Diagnosing class initialization cascading failures
+I have uncovered the root cause of the cascading initialization errors. Because applicationScope was omitted during setup, loading PreferenceUtil triggered an unhandled exception during class initialization, permanently breaking subsequent calls with NoClassDefFoundError. I am now mapping out the exact initialization sequence to fix this.
+Evaluating robust fallback scopes
+I am now assessing how to prevent these crashes permanently. By providing a default CoroutineScope with a SupervisorJob and Dispatchers.Main.immediate directly in App.kt, or initializing it within the test suite's setup, I can ensure applicationScope remains safely defined even during early test execution.
+Refactoring scope initialization strategy
+I am updating App.kt to pre-initialize applicationScope directly in its companion object with a SupervisorJob. This eliminates the lateinit vulnerability entirely, guaranteeing a valid coroutine scope exists the moment the application class loads and preventing any cascading initialization crashes during our test suite execution.
+Evaluating application context leakage
+I am examining the static context declaration in App.kt to determine potential lifecycle risks. By checking how this field is initialized and accessed relative to applicationScope, I aim to ensure there are no unsafe memory retention issues or missing fallback mechanisms.
+Analyzing eager property initialization
+I am investigating PreferenceUtil.kt to inspect the templateListStateFlow property. Since PreferenceUtil is a singleton object, accessing any of its fields will eagerly trigger database collection via applicationScope, potentially initiating unintended background work upon class loading rather than waiting for lazy consumption.
+Uncovering database initialization hazards
+I am scrutinizing DatabaseUtil to trace how it builds the Room database upon class loading, verifying that App.context is reliably available during tests and runtime. This reveals how singleton property accesses interact with context dependencies and might trigger early database instantiations.
+Tracing test execution sequence
+I am examining the test order and execution flow to pinpoint when buildYouTubeExtractorArgs first invokes PreferenceUtil. By mapping out these initial calls, I can see how MMKV and property extensions trigger the underlying database reads during specific test cases.
+Refactoring application scope initialization
+I am now updating App.kt to replace the lateinit applicationScope with an immediate default initialization using a SupervisorJob. Simultaneously, I am reviewing the PreferenceUtil modifications around lines 411 to 414 to ensure these concurrency adjustments integrate smoothly across the dependency graph.
+Evaluating lazy state flow initialization
+I am assessing whether to make templateListStateFlow lazy to defer evaluation, noting that using standard property delegation maintains the expected return type. Since DatabaseUtil handles its own collection logic independently on startup, this lazy approach avoids premature evaluation during class loading without disrupting existing callers.
+Investigating biometric key retrieval mechanics
+I am tracing VaultCryptoEngine.ensureActiveKeyForWrite to line 142, focusing on the call to unlockWithDeviceKeystoreLocked. Moving deeper into line 261 of that method, I see how it attempts to fetch the encoded string from VAULT_BIO_WRAPPED_KEY, which is crucial for understanding how the device keystore handles locked states.
+Applying critical initialization and state fixes
+I resolved the PreferenceUtil initialization crash and am now applying surgical edits across App.kt, PreferenceUtil.kt, and the test suite. By properly establishing the application scope, converting the state flow to lazy initialization, and ensuring MMKV is ready, I will allow master key generation to succeed.
+Examining test setup initialization
+I am currently reviewing the setup method in YouTubeMusicFixTests.kt. By inspecting how the application context and coroutine scope are assigned to App, I can better understand the test environment configuration and ensure dependencies are correctly mocked before execution.
+Troubleshooting MMKV library initialization
+I am examining the stack trace for the UnsatisfiedLinkError. The MMKV native library failed to load because it could not be found in the java.library.path during initialization, pointing to a missing dependency configuration or incorrect native binary packaging in the current environment.
+Discovering Missing Native Library Dependencies
+I have just realized that the unit tests are failing because MMKV.initialize attempts to load the native library on the JVM without libmmkv.so present, directly triggering an UnsatisfiedLinkError. I now need to figure out how to mock or supply this dependency for our Robolectric environment.
+Examining PreferenceUtil initialization logic
+I am now inspecting the PreferenceUtil object implementation, specifically focusing on the MMKV root directory check and the context retrieval logic within lines 281 to 301 to ensure proper startup configuration.
+Investigating MMKV test initialization anomalies
+I noticed that only YouTubeMusicFixTests.kt explicitly calls MMKV.initialize across the entire test suite, raising the critical question of how other tests manage to execute successfully without this setup. I am currently examining files like LarkCloneAndSettingsTests.kt to uncover their underlying initialization mechanism.
+Investigating Robolectric MMKV initialization failure
+I am currently analyzing why MMKV.defaultMMKV() throws errors within the Robolectric JVM environment. By examining the implementation in PreferenceUtil, I see the underlying initialization is failing during tests, and I need to figure out how to bypass or properly mock this dependency.
+Uncovering MMKV native loading issues
+I realize that MMKV attempts to load its native libmmkv.so library, which inherently fails on the JVM during Robolectric tests with an UnsatisfiedLinkError. I am now investigating whether implementing an in-memory fallback map, like a ConcurrentHashMap, can bypass this native dependency roadblock for unit testing.
+Pinpointing static initialization failure
+I have discovered the exact root cause: PreferenceUtil eagerly evaluates mutableAppSettingsStateFlow upon class load, invoking MMKV.defaultMMKV() and triggering System.loadLibrary("mmkv"). Because the native library is missing on the JVM, this throws an UnsatisfiedLinkError directly inside the static initialization block.
+Designing resilient in-memory fallback
+I am now designing a robust fallback mechanism for PreferenceUtil to catch any native loading Throwable in JVM environments. By gracefully redirecting storage calls to an in-memory map during Robolectric tests while preserving real MMKV usage in production, I can completely eliminate initialization crashes and ensure full test fidelity.
+Synthesizing storage interface design
+I have finally unified all access points behind the kv wrapper. Designing this clean backend interface with explicit decoding methods for integers and strings gives me an extremely elegant abstraction layer that completely streamlines data retrieval.
+Implementing concrete backend fallback
+Building upon this abstraction, I am now writing the underlying initialization logic. I am leveraging a thread-safe concurrent hash map alongside MMKV integration, ensuring robust lazy loading and seamless fallback handling to keep data operations entirely reliable across varying runtime environments.
+Exposing complete storage method set
+I am rounding out the concrete storage backend implementation by mapping out the remaining encode routines. Ensuring every primitive type has explicit support guarantees type safety and complete parity with the underlying MMKV engine before I wire it into the broader caching architecture.
+Finalizing in-memory fallback engine
+I am wrapping up the fallback mechanism by implementing the complete method set for the in-memory storage backend. By mirroring every decoding and encoding routine locally, I guarantee uninterrupted execution and reliable state management even when native disk persistence initialization completely fails.
+Verifying zero-friction migration path
+I am confirming that my adapter pattern successfully preserves the existing API contract. With over sixty call sites compiling without modification and proper fallback routing established for both native and JVM testing environments, the transition to this new backend abstraction is completely transparent and robust.
+Celebrating Recent Test Successes
+I am thrilled to see eight out of nine tests now passing successfully, including crucial validations for direct file source deletion and the proper configuration of YouTube extractor arguments for both signed-in TV clients and mobile YouTube Music usage.
+Investigating test failure discrepancies
+I am currently analyzing the failing test case to understand the exact mismatch between the expected YouTube verification error message and the actual sign-in requirement notice returned by the system.
+Debugging uninitialized MMKV root directory
+I discovered that the test mismatch stems from an uninitialized MMKV root directory in the Robolectric environment, causing MMKV.getRootDir() to return null. This evaluates the signed-in YouTube check to false and triggers the generic authentication error instead of the session verification message.
+Refining conditional logic checks
+I am now updating the YouTube URL and MMKV root directory validation logic in BrokenSiteReportUtil.kt, ensuring the conditional checks for signed-in states are handled correctly and robustly before proceeding further.
+Executing final engine matrix checks
+Having successfully passed the full unit test suite, I am now initiating the engine matrix validation and self-test scripts per our contributor guidelines to ensure complete compatibility across all configurations.
+Finalizing all completed feature verifications
+I have successfully finished verifying every pending item. The YouTube and YouTube Music speed enhancements, parallel acceleration, and session validation are fully checked. Additionally, the Vault share true-move deletion logic and the comprehensive onboarding five-screen diagram layout are completely validated and ready.
+Looked through project
+Searched project
+
+Read 17 files
+
+App.kt
+
+PreferenceUtil.kt
+
+YouTubeMusicFixTests.kt
+
+OpenIssuesRegressionTests.kt
+
+BetterTubeBugFixTests.kt
+
+BrokenSiteReportUtil.kt
+
+PlayerModels.kt
+
+Theme.kt
+
+DownloadUtil.kt
+
+MediaLibraryActions.kt
+
+strings.xml
+
+VaultCryptoEngine.kt
+
+TEST-com.bettertube.app.YouTubeMusicFixTests.xml
+
+DatabaseUtil.kt
+
+AndroidManifest.xml
+
+VaultShareAndMediaViewerTests.kt
+
+LarkCloneAndSettingsTests.kt
+
+Edited 5 files
+
+PreferenceUtil.kt
+
+AccountAuthManager.kt
+
+YouTubeMusicFixTests.kt
+
+App.kt
+
+BrokenSiteReportUtil.kt
+Failed to read file
+Fix YouTube speed and auth
+Done
+Enforce Vault share true move
+Done
+Fix onboarding diagram and footer
+Done
+Unify player and playtime theme
+Done
+Verify tests and app build
+Done
+All requested features, fixes, and regression tests have been implemented and verified. The full unit test suite and engine matrix checks pass, and the application compiles successfully.
+```
+
+
+
+
+i think this is a full context so you dont miss up 

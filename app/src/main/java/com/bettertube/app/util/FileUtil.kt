@@ -262,6 +262,89 @@ object FileUtil {
             rawName.substringBeforeLast('.', rawName).ifBlank { "media" }
         }
 
+    fun resolveDisplayFileName(pathOrUri: String): String {
+        if (pathOrUri.isBlank()) return ""
+        if (!pathOrUri.startsWith("content://")) {
+            return File(pathOrUri).name
+        }
+        val uri = Uri.parse(pathOrUri)
+        val queried =
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) c.getString(idx) else null
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()
+        return queried?.takeIf { it.isNotBlank() }
+            ?: runCatching { DocumentFile.fromSingleUri(context, uri)?.name }.getOrNull()
+            ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+    }
+
+    fun copyFileToBetterTubeSafTree(
+        treeUriString: String,
+        sourceFile: File,
+        subfolder: String,
+        displayName: String,
+        mimeType: String,
+    ): String? {
+        if (treeUriString.isBlank() || !sourceFile.exists() || sourceFile.length() <= 0L) return null
+        return runCatching {
+            val treeUri = Uri.parse(treeUriString)
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return null
+            if (!rootDoc.exists() || !rootDoc.canWrite()) return null
+
+            val rootName = rootDoc.name.orEmpty()
+            val btRoot =
+                if (rootName.equals(BETTERTUBE_ROOT_FOLDER, ignoreCase = true)) {
+                    rootDoc
+                } else {
+                    rootDoc.findFile(BETTERTUBE_ROOT_FOLDER)?.takeIf { it.isDirectory }
+                        ?: rootDoc.createDirectory(BETTERTUBE_ROOT_FOLDER)
+                        ?: return null
+                }
+            val targetFolder =
+                if (subfolder.isBlank()) {
+                    btRoot
+                } else {
+                    btRoot.findFile(subfolder)?.takeIf { it.isDirectory }
+                        ?: btRoot.createDirectory(subfolder)
+                        ?: return null
+                }
+
+            val baseStem = displayName.substringBeforeLast('.', displayName).ifBlank { "media" }
+            val ext = displayName.substringAfterLast('.', "").lowercase(java.util.Locale.US)
+            var candidateName = displayName
+            var counter = 1
+            while (targetFolder.findFile(candidateName) != null) {
+                candidateName =
+                    if (ext.isNotBlank()) "${baseStem}_$counter.$ext" else "${baseStem}_$counter"
+                counter++
+            }
+
+            val created = targetFolder.createFile(mimeType, candidateName) ?: return null
+            val wrote =
+                context.contentResolver.openOutputStream(created.uri)?.use { out ->
+                    sourceFile.inputStream().use { input -> input.copyTo(out) }
+                    true
+                } ?: false
+            if (!wrote) {
+                runCatching { created.delete() }
+                return null
+            }
+            created.uri.toString()
+        }.getOrNull()
+    }
+
     fun deleteFile(path: String) =
         path.runCatching {
             if (File(path).delete()) return@runCatching true
@@ -407,11 +490,31 @@ object FileUtil {
 
     fun Context.getCookiesFile() = File(getConfigDirectory(), "cookies.txt")
 
-    fun getExternalTempDir() =
-        File(getExternalDownloadDirectory(), "tmp").apply {
+    const val BETTERTUBE_ROOT_FOLDER = "BetterTube"
+    const val BETTERTUBE_VIDEOS_FOLDER = "BetterTubeVideos"
+    const val BETTERTUBE_AUDIOS_FOLDER = "BetterTubeAudios"
+    const val BETTERTUBE_IMAGES_FOLDER = "BetterTubeImages"
+
+    fun isWritableDirectory(dir: File): Boolean =
+        runCatching {
+            if (!dir.exists()) dir.mkdirs()
+            if (!dir.isDirectory) return@runCatching false
+            val probe = File(dir, ".bettertube_write_probe")
+            probe.createNewFile().also { created -> if (created) probe.delete() }
+        }.getOrDefault(false)
+
+    fun getExternalTempDir(): File {
+        val publicTemp = File(getBetterTubeRootDirectory(), "tmp")
+        if (isWritableDirectory(publicTemp)) {
+            publicTemp.createEmptyFile(".nomedia")
+            return publicTemp
+        }
+        val appFallback = context.getExternalFilesDir("tmp") ?: File(context.cacheDir, "tmp")
+        return appFallback.apply {
             mkdirs()
             createEmptyFile(".nomedia")
         }
+    }
 
     fun Context.getSdcardTempDir(child: String?): File =
         getExternalTempDir().run { child?.let { resolve(it) } ?: this }
@@ -420,18 +523,32 @@ object FileUtil {
 
     fun Context.getInternalTempDir() = File(filesDir, "tmp")
 
-    internal fun getExternalDownloadDirectory() =
-        File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "BetterTube",
-            )
-            .also { it.mkdir() }
+    fun getBetterTubeRootDirectory(ensureExists: Boolean = true): File =
+        File(Environment.getExternalStorageDirectory(), BETTERTUBE_ROOT_FOLDER).also {
+            if (ensureExists) runCatching { it.mkdirs() }
+        }
 
-    internal fun getExternalPrivateDownloadDirectory() =
-        File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            PRIVATE_DIRECTORY_SUFFIX,
-        )
+    fun getBetterTubeVideosDirectory(ensureExists: Boolean = true): File =
+        File(getBetterTubeRootDirectory(ensureExists), BETTERTUBE_VIDEOS_FOLDER).also {
+            if (ensureExists) runCatching { it.mkdirs() }
+        }
+
+    fun getBetterTubeAudiosDirectory(ensureExists: Boolean = true): File =
+        File(getBetterTubeRootDirectory(ensureExists), BETTERTUBE_AUDIOS_FOLDER).also {
+            if (ensureExists) runCatching { it.mkdirs() }
+        }
+
+    fun getBetterTubeImagesDirectory(ensureExists: Boolean = true): File =
+        File(getBetterTubeRootDirectory(ensureExists), BETTERTUBE_IMAGES_FOLDER).also {
+            if (ensureExists) runCatching { it.mkdirs() }
+        }
+
+    internal fun getExternalDownloadDirectory(): File = getBetterTubeRootDirectory()
+
+    internal fun getExternalPrivateDownloadDirectory(): File =
+        File(getBetterTubeRootDirectory(), PRIVATE_DIRECTORY_SUFFIX).also {
+            runCatching { it.mkdirs() }
+        }
 
     fun File.createEmptyFile(fileName: String): Result<File> =
         this.runCatching {

@@ -44,6 +44,7 @@ import com.bettertube.app.ui.common.SettingsProvider
 import com.bettertube.app.ui.components.BetterDialog
 import com.bettertube.app.ui.components.BetterTubeMascot
 import com.bettertube.app.ui.components.MascotPose
+import com.bettertube.app.ui.page.tools.VaultMascotOrbitalHalo
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.MediaItemCategory
@@ -57,6 +58,14 @@ class VaultShareReceiverActivity : AppCompatActivity() {
     private sealed interface VaultShareUiState {
         data object Importing : VaultShareUiState
 
+        data object ConfirmingMove : VaultShareUiState
+
+        data class RemovalRequired(
+            val lockedCount: Int,
+            val primaryCategory: MediaItemCategory,
+            val canRetrySystemDelete: Boolean,
+        ) : VaultShareUiState
+
         data class Completed(
             val lockedCount: Int,
             val primaryCategory: MediaItemCategory,
@@ -65,10 +74,40 @@ class VaultShareReceiverActivity : AppCompatActivity() {
 
     private var uiState by mutableStateOf<VaultShareUiState>(VaultShareUiState.Importing)
     private var importGeneration = 0
+    private var activeImportResult: com.bettertube.app.util.VaultShareImportResult? = null
 
     private val deleteOriginalLauncher =
-        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { _ ->
-            // After user confirms or declines MediaStore original removal, completion card stays interactive
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { activityResult ->
+            val result = activeImportResult ?: return@registerForActivityResult
+            if (activityResult.resultCode == RESULT_OK) {
+                lifecycleScope.launch {
+                    MediaLibraryActions.cleanupNonVaultedRecordsAfterOriginalRemoval(
+                        paths = result.resolvedOriginalPaths,
+                        uris = result.pendingDeleteUris,
+                    )
+                    if (result.unresolvedUris.isEmpty()) {
+                        uiState =
+                            VaultShareUiState.Completed(
+                                lockedCount = result.lockedCount,
+                                primaryCategory = result.primaryCategory,
+                            )
+                    } else {
+                        uiState =
+                            VaultShareUiState.RemovalRequired(
+                                lockedCount = result.lockedCount,
+                                primaryCategory = result.primaryCategory,
+                                canRetrySystemDelete = false,
+                            )
+                    }
+                }
+            } else {
+                uiState =
+                    VaultShareUiState.RemovalRequired(
+                        lockedCount = result.lockedCount,
+                        primaryCategory = result.primaryCategory,
+                        canRetrySystemDelete = result.pendingDeleteUris.isNotEmpty(),
+                    )
+            }
         }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -92,7 +131,16 @@ class VaultShareReceiverActivity : AppCompatActivity() {
                         contentAlignment = Alignment.Center,
                     ) {
                         when (val current = uiState) {
-                            VaultShareUiState.Importing -> {
+                            VaultShareUiState.Importing,
+                            VaultShareUiState.ConfirmingMove -> {
+                                val progressLabel =
+                                    stringResource(
+                                        if (current is VaultShareUiState.ConfirmingMove) {
+                                            R.string.vault_share_confirming_move
+                                        } else {
+                                            R.string.vault_importing_progress
+                                        }
+                                    )
                                 Surface(
                                     modifier =
                                         Modifier.fillMaxWidth()
@@ -107,29 +155,70 @@ class VaultShareReceiverActivity : AppCompatActivity() {
                                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
+                                        VaultMascotOrbitalHalo(
+                                            active = true,
+                                            ringSize = 112.dp,
+                                        ) {
+                                            BetterTubeMascot(
+                                                pose = MascotPose.EyesCovered,
+                                                contentDescription = stringResource(R.string.cd_vault_locked_badge),
+                                                modifier = Modifier.size(92.dp),
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        Text(
+                                            text = progressLabel,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+
+                            is VaultShareUiState.RemovalRequired -> {
+                                val bodyText =
+                                    stringResource(
+                                        if (current.canRetrySystemDelete) {
+                                            R.string.vault_share_remove_original_body
+                                        } else {
+                                            R.string.vault_share_readonly_original_body
+                                        }
+                                    )
+                                BetterDialog(
+                                    title = stringResource(R.string.vault_share_remove_original_title),
+                                    message = bodyText,
+                                    icon = Icons.Outlined.Lock,
+                                    primaryText =
+                                        stringResource(
+                                            if (current.canRetrySystemDelete) {
+                                                R.string.vault_share_remove_original_cta
+                                            } else {
+                                                R.string.vault_share_keep_anyway_cta
+                                            }
+                                        ),
+                                    secondaryText = stringResource(R.string.vault_share_cancel_revert_cta),
+                                    onPrimaryClick = {
+                                        if (current.canRetrySystemDelete) {
+                                            launchPendingDeleteRequestOrFallback()
+                                        } else {
+                                            uiState =
+                                                VaultShareUiState.Completed(
+                                                    lockedCount = current.lockedCount,
+                                                    primaryCategory = current.primaryCategory,
+                                                )
+                                        }
+                                    },
+                                    onSecondaryClick = { cancelMoveAndRollbackVaultCopy() },
+                                    onDismissRequest = { cancelMoveAndRollbackVaultCopy() },
+                                    headerContent = {
                                         BetterTubeMascot(
                                             pose = MascotPose.EyesCovered,
                                             contentDescription = stringResource(R.string.cd_vault_locked_badge),
-                                            modifier = Modifier.size(92.dp),
+                                            modifier = Modifier.size(96.dp),
                                         )
-                                        Spacer(modifier = Modifier.height(14.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                color = MaterialTheme.betterTubeColors.accent,
-                                                strokeWidth = 3.dp,
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.vault_share_locking_progress),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                    }
-                                }
+                                    },
+                                    modifier = Modifier.widthIn(max = 420.dp),
+                                )
                             }
 
                             is VaultShareUiState.Completed -> {
@@ -180,6 +269,7 @@ class VaultShareReceiverActivity : AppCompatActivity() {
         }
 
         val generation = ++importGeneration
+        activeImportResult = null
         uiState = VaultShareUiState.Importing
         lifecycleScope.launch {
             val result = VaultShareHelper.importSharedMediaToVault(applicationContext, incomingIntent)
@@ -187,23 +277,69 @@ class VaultShareReceiverActivity : AppCompatActivity() {
             if (result.lockedCount <= 0) {
                 makeToast(R.string.vault_share_no_media)
                 finish()
-            } else {
+                return@launch
+            }
+
+            activeImportResult = result
+            if (result.pendingDeleteUris.isNotEmpty()) {
+                launchPendingDeleteRequestOrFallback()
+            } else if (result.unresolvedUris.isEmpty()) {
                 uiState =
                     VaultShareUiState.Completed(
                         lockedCount = result.lockedCount,
                         primaryCategory = result.primaryCategory,
                     )
-                val deleteSender =
-                    MediaLibraryActions.createMediaStoreDeleteIntentSender(
-                        applicationContext,
-                        result.pendingDeleteUris,
+            } else {
+                uiState =
+                    VaultShareUiState.RemovalRequired(
+                        lockedCount = result.lockedCount,
+                        primaryCategory = result.primaryCategory,
+                        canRetrySystemDelete = false,
                     )
-                if (deleteSender != null) {
-                    runCatching {
-                        deleteOriginalLauncher.launch(IntentSenderRequest.Builder(deleteSender).build())
-                    }
-                }
             }
+        }
+    }
+
+    private fun launchPendingDeleteRequestOrFallback() {
+        val result = activeImportResult ?: return
+        val deleteSender =
+            MediaLibraryActions.createMediaStoreDeleteIntentSender(
+                applicationContext,
+                result.pendingDeleteUris,
+            )
+        if (deleteSender != null) {
+            uiState = VaultShareUiState.ConfirmingMove
+            val launched =
+                runCatching {
+                    deleteOriginalLauncher.launch(IntentSenderRequest.Builder(deleteSender).build())
+                    true
+                }.getOrDefault(false)
+            if (!launched) {
+                uiState =
+                    VaultShareUiState.RemovalRequired(
+                        lockedCount = result.lockedCount,
+                        primaryCategory = result.primaryCategory,
+                        canRetrySystemDelete = false,
+                    )
+            }
+        } else {
+            uiState =
+                VaultShareUiState.RemovalRequired(
+                    lockedCount = result.lockedCount,
+                    primaryCategory = result.primaryCategory,
+                    canRetrySystemDelete = false,
+                )
+        }
+    }
+
+    private fun cancelMoveAndRollbackVaultCopy() {
+        val result = activeImportResult
+        lifecycleScope.launch {
+            if (result != null && result.importedRecordIds.isNotEmpty()) {
+                MediaLibraryActions.rollbackVaultImport(applicationContext, result.importedRecordIds)
+            }
+            makeToast(R.string.vault_share_reverted_toast)
+            finish()
         }
     }
 

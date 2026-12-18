@@ -301,7 +301,7 @@ class GrowthByDesignUxTests {
     }
 
     @Test
-    fun welcomeScreen_exposesHandwrittenSubtitleTaglineAndMascotContentDescription() {
+    fun welcomeScreen_exposesOnboardingPagerTaglineAndMascotContentDescription() {
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
                 WelcomeScreen(onGetStarted = {})
@@ -309,7 +309,7 @@ class GrowthByDesignUxTests {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("welcome_handwritten_subtitle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_onboarding_pager").assertIsDisplayed()
         composeTestRule.onNodeWithTag("welcome_footer_tagline").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("BetterTube mascot").assertExists()
     }

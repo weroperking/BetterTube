@@ -6,7 +6,9 @@ import android.net.Uri
 import android.os.Build
 import com.bettertube.app.App
 import com.bettertube.app.R
+import com.bettertube.app.util.PreferenceUtil.getBoolean
 import com.bettertube.app.util.PreferenceUtil.getString
+import com.tencent.mmkv.MMKV
 
 object BrokenSiteReportUtil {
 
@@ -22,15 +24,33 @@ object BrokenSiteReportUtil {
         return host?.takeIf { it.isNotEmpty() } ?: "unknown"
     }
 
+    fun isCancellationNoise(message: String?): Boolean {
+        if (message.isNullOrBlank()) return false
+        return message.contains("LazyStandaloneCoroutine", ignoreCase = true) ||
+            message.contains("DiagnosticCoroutineContextException", ignoreCase = true) ||
+            message.contains("JobCancellationException", ignoreCase = true) ||
+            message.contains("kotlinx.coroutines.CancellationException", ignoreCase = true) ||
+            message.contains("Cancelling", ignoreCase = false) &&
+            message.contains("Coroutine", ignoreCase = true)
+    }
+
     fun sanitizeErrorExcerpt(errorMessage: String, host: String): String {
-        val cleaned =
+        val rawLines =
             errorMessage
+                .lines()
+                .filterNot { line -> isCancellationNoise(line) }
+        val filteredRaw = rawLines.joinToString("\n").trim()
+        val cleaned =
+            filteredRaw
                 .replace(FULL_URL_REGEX) { match ->
                     val matchedHost = extractHostOnly(match.value)
                     if (matchedHost != "unknown") "https://$matchedHost/..." else "https://$host/..."
                 }
                 .trim()
-        if (cleaned.isEmpty()) return "Extraction or download failed without details."
+        if (cleaned.isEmpty()) {
+            val hostHint = if (host != "unknown" && host.isNotBlank()) " ($host)" else ""
+            return "Extraction or download failed$hostHint. Try retrying or switching player client."
+        }
         if (cleaned.length <= 600) return cleaned
 
         val lines = cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -124,13 +144,23 @@ object BrokenSiteReportUtil {
         return suggestedLoginUrl(failedUrl)
     }
 
+    fun isMembersOnlyError(message: String?): Boolean {
+        if (message.isNullOrBlank()) return false
+        val lower = message.lowercase()
+        return lower.contains("join this channel to get access") ||
+            lower.contains("members-only content") ||
+            lower.contains("members only content") ||
+            lower.contains("available to this channel's members")
+    }
+
     fun formatUserFriendlyError(
         context: Context,
         rawMessage: String?,
         isDownload: Boolean = false,
+        url: String = "",
     ): String {
         val raw = rawMessage?.trim().orEmpty()
-        if (raw.isEmpty()) {
+        if (raw.isEmpty() || isCancellationNoise(raw)) {
             return context.getString(
                 if (isDownload) R.string.error_generic_download else R.string.error_generic_extraction
             )
@@ -139,6 +169,9 @@ object BrokenSiteReportUtil {
         return when {
             isDrmProtectedError(raw) -> {
                 context.getString(R.string.error_drm_protected)
+            }
+            isMembersOnlyError(raw) -> {
+                context.getString(R.string.error_youtube_members_only)
             }
             isPartialYouTubeFormatWarning(raw) && !lower.contains("error:") -> {
                 context.getString(R.string.warning_partial_formats_notice)
@@ -151,7 +184,13 @@ object BrokenSiteReportUtil {
                 context.getString(R.string.error_site_impersonation_blocked)
             }
             isAuthenticationOrCookieError(raw) -> {
-                context.getString(R.string.error_auth_required)
+                val signedInYouTube =
+                    FastMediaExtractor.isLikelyYouTubeUrl(url) &&
+                        runCatching { YOUTUBE_SIGNED_IN.getBoolean(false) }.getOrDefault(false)
+                context.getString(
+                    if (signedInYouTube) R.string.error_youtube_session_verify
+                    else R.string.error_auth_required
+                )
             }
             isPartialYouTubeFormatWarning(raw) -> {
                 context.getString(R.string.error_yt_partial_formats)

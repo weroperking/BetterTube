@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,22 +37,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.BrightnessHigh
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Replay10
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,9 +51,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +70,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -93,18 +84,22 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.bettertube.app.R
-import com.bettertube.app.ui.theme.betterTubeColors
+import com.bettertube.app.ui.components.BetterTubeMascot
+import com.bettertube.app.ui.components.MascotPose
+import com.bettertube.app.ui.components.MediaViewerItem
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.LocalVideoThumbKey
+import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.VaultMediaStreaming
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerContent(
+    itemId: String = "",
     mediaPath: String,
     title: String,
     subtitle: String?,
@@ -112,26 +107,58 @@ fun VideoPlayerContent(
     isCurrentPage: Boolean,
     autoPlayOnOpen: Boolean,
     pageCounterLabel: String?,
+    allTracks: List<MediaViewerItem> = emptyList(),
+    currentIndex: Int = 0,
+    canHideToVault: Boolean = true,
     hasPrev: Boolean,
     hasNext: Boolean,
     onPrevTrack: () -> Unit,
     onNextTrack: () -> Unit,
+    onSelectTrack: (Int) -> Unit = {},
+    onSwitchToAudioMode: () -> Unit = {},
     onShareMedia: () -> Unit,
+    onItemRenamed: (newTitle: String, newPath: String) -> Unit = { _, _ -> },
+    onItemRemoved: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val coroutineScope = rememberCoroutineScope()
     val audioManager =
         remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
+    val initialSettings = remember { PlayerRuntimeBridge.currentSettings() }
 
     var aspectMode by remember { mutableStateOf(VideoAspectMode.Fit) }
+    var aspectToastVisible by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var repeatMode by remember { mutableStateOf(PlayerRepeatMode.Off) }
-    var sleepTimer by remember { mutableStateOf(SleepTimerPreset.Off) }
+    var isShuffle by remember { mutableStateOf(false) }
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepEndOfTrack by remember { mutableStateOf(initialSettings.sleepEndOfTrack) }
+    var sleepRemainingSec by remember { mutableLongStateOf(0L) }
     var keepScreenOn by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var isPowerSavingDim by remember { mutableStateOf(false) }
+
+    var showMoreSheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showSleepSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showEqSheet by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+
+    var eqEnabled by remember { mutableStateOf(initialSettings.equalizerEnabled) }
+    var eqPresetIndex by remember { mutableIntStateOf(initialSettings.equalizerPresetIndex) }
+    var eqBands by remember {
+        mutableStateOf(
+            resolveEqBandsForSelection(
+                initialSettings.equalizerPresetIndex,
+                initialSettings.equalizerCustomBands,
+            )
+        )
+    }
+    val eqController = remember { AndroidEqualizerController() }
 
     var hasStartedPlayback by remember(mediaPath, autoPlayOnOpen) { mutableStateOf(autoPlayOnOpen) }
     var isPlaying by remember { mutableStateOf(autoPlayOnOpen) }
@@ -141,6 +168,7 @@ fun VideoPlayerContent(
     var controlsVisible by remember { mutableStateOf(true) }
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderPos by remember { mutableFloatStateOf(0f) }
+    var sessionCounted by remember(mediaPath) { mutableStateOf(false) }
 
     var gestureOverlay by remember { mutableStateOf<GestureHudOverlay>(GestureHudOverlay.None) }
     var doubleTapFeedback by remember { mutableStateOf<DoubleTapSeekFeedback?>(null) }
@@ -148,9 +176,17 @@ fun VideoPlayerContent(
 
     val exoPlayer =
         remember(mediaPath) {
+            val handleFocus = !initialSettings.playTogetherWithOtherApps
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(VaultMediaStreaming.createDataSourceFactory(context))
+                )
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
+                    handleFocus,
                 )
                 .build()
                 .apply {
@@ -176,9 +212,57 @@ fun VideoPlayerContent(
             }
     }
 
+    LaunchedEffect(eqEnabled, eqBands, exoPlayer) {
+        eqController.attach(exoPlayer.audioSessionId)
+        eqController.apply(eqEnabled, eqBands)
+    }
+
     LaunchedEffect(isCurrentPage, exoPlayer) {
         if (!isCurrentPage && exoPlayer.isPlaying) {
             exoPlayer.pause()
+        }
+    }
+
+    LaunchedEffect(sleepMinutes) {
+        if (sleepMinutes > 0) {
+            sleepRemainingSec = sleepMinutes * 60L
+            while (sleepRemainingSec > 0L) {
+                delay(1000L)
+                sleepRemainingSec -= 1L
+            }
+            exoPlayer.pause()
+            sleepMinutes = 0
+        } else {
+            sleepRemainingSec = 0L
+        }
+    }
+
+    LaunchedEffect(isPlaying, isCurrentPage) {
+        if (isPlaying && isCurrentPage && !sessionCounted) {
+            sessionCounted = true
+            PlayerRuntimeBridge.incrementSessions()
+        }
+        var accSec = 0
+        while (isPlaying && isCurrentPage) {
+            delay(1000L)
+            accSec += 1
+            if (accSec >= 5) {
+                PlayerRuntimeBridge.recordPlaytime(
+                    isAudio = false,
+                    deltaSeconds = accSec,
+                    title = title,
+                    creator = subtitle.orEmpty(),
+                )
+                accSec = 0
+            }
+        }
+        if (accSec > 0) {
+            PlayerRuntimeBridge.recordPlaytime(
+                isAudio = false,
+                deltaSeconds = accSec,
+                title = title,
+                creator = subtitle.orEmpty(),
+            )
         }
     }
 
@@ -190,32 +274,39 @@ fun VideoPlayerContent(
                     if (playing) hasStartedPlayback = true
                 }
 
+                override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                    eqController.attach(audioSessionId)
+                    eqController.apply(eqEnabled, eqBands)
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     isBuffering =
                         playbackState == Player.STATE_BUFFERING &&
                             (exoPlayer.playWhenReady || hasStartedPlayback)
                     if (playbackState == Player.STATE_READY) {
                         durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                        eqController.attach(exoPlayer.audioSessionId)
+                        eqController.apply(eqEnabled, eqBands)
                     }
                     if (playbackState == Player.STATE_ENDED) {
-                        if (repeatMode == PlayerRepeatMode.One) {
+                        if (sleepEndOfTrack) {
+                            exoPlayer.pause()
+                            sleepEndOfTrack = false
+                            PlayerRuntimeBridge.updateSleepEndOfTrack(false)
+                        } else if (repeatMode == PlayerRepeatMode.One) {
                             exoPlayer.seekTo(0L)
                             exoPlayer.play()
                         } else if (repeatMode == PlayerRepeatMode.All && hasNext) {
                             onNextTrack()
-                        } else if (sleepTimer == SleepTimerPreset.EndOfTrack) {
-                            exoPlayer.pause()
                         }
                     }
                 }
             }
         exoPlayer.addListener(listener)
-
         val window = activity?.window
-        if (keepScreenOn && isCurrentPage) {
+        if (keepScreenOn && isCurrentPage && !isPowerSavingDim) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             exoPlayer.removeListener(listener)
@@ -223,7 +314,10 @@ fun VideoPlayerContent(
     }
 
     DisposableEffect(exoPlayer) {
-        onDispose { exoPlayer.release() }
+        onDispose {
+            eqController.release()
+            exoPlayer.release()
+        }
     }
 
     LaunchedEffect(exoPlayer, isSeeking, isCurrentPage) {
@@ -257,30 +351,29 @@ fun VideoPlayerContent(
         }
     }
 
+    LaunchedEffect(aspectMode, aspectToastVisible) {
+        if (aspectToastVisible) {
+            delay(2000L)
+            aspectToastVisible = false
+        }
+    }
+
     BoxWithConstraints(
         modifier =
             Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(Color.Black)
                 .pointerInput(isLocked) {
                     detectTapGestures(
                         onTap = { controlsVisible = !controlsVisible },
                         onDoubleTap = { offset ->
                             if (!isLocked) {
                                 val isRightHalf = offset.x > (size.width / 2f)
-                                if (isRightHalf) {
-                                    val target =
-                                        (exoPlayer.currentPosition + 10000L)
-                                            .coerceAtMost(durationMs.coerceAtLeast(0L))
-                                    exoPlayer.seekTo(target)
-                                    currentPositionMs = target
-                                    doubleTapFeedback = DoubleTapSeekFeedback(isForward = true)
-                                } else {
-                                    val target =
-                                        (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
-                                    exoPlayer.seekTo(target)
-                                    currentPositionMs = target
-                                    doubleTapFeedback = DoubleTapSeekFeedback(isForward = false)
-                                }
+                                val delta = if (isRightHalf) 10_000L else -10_000L
+                                val maxDur = if (durationMs > 0L) durationMs else Long.MAX_VALUE
+                                val target = (exoPlayer.currentPosition + delta).coerceIn(0L, maxDur)
+                                exoPlayer.seekTo(target)
+                                currentPositionMs = target
+                                doubleTapFeedback = DoubleTapSeekFeedback(isForward = isRightHalf)
                             }
                         },
                     )
@@ -293,16 +386,14 @@ fun VideoPlayerContent(
                         if (isRightHalf && audioManager != null) {
                             val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                             val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            val delta = if (dragAmount < 0) 1 else -1
-                            val newVol = (currentVol + delta).coerceIn(0, maxVol)
+                            val newVol = (currentVol + if (dragAmount < 0) 1 else -1).coerceIn(0, maxVol)
                             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVol, 0)
-                            val pct = ((newVol.toFloat() / maxVol.toFloat()) * 100f).toInt()
+                            val pct = if (maxVol > 0) ((newVol.toFloat() / maxVol) * 100f).toInt() else 0
                             gestureOverlay = GestureHudOverlay.Volume(pct)
                         } else if (!isRightHalf && activity != null) {
                             val lp = activity.window.attributes
-                            val currentB = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
-                            val delta = (-dragAmount / 300f)
-                            val newB = (currentB + delta).coerceIn(0.05f, 1.0f)
+                            val curB = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                            val newB = (curB + (-dragAmount / 300f)).coerceIn(0.05f, 1.0f)
                             lp.screenBrightness = newB
                             activity.window.attributes = lp
                             gestureOverlay = GestureHudOverlay.Brightness((newB * 100f).toInt())
@@ -317,17 +408,12 @@ fun VideoPlayerContent(
                             change.consume()
                             if (durationMs > 0L) {
                                 val deltaMs = (dragAmount * 250L).toLong()
-                                val target =
-                                    (exoPlayer.currentPosition + deltaMs).coerceIn(0L, durationMs)
+                                val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, durationMs)
                                 exoPlayer.seekTo(target)
                                 currentPositionMs = target
                                 val deltaSec = ((target - horizontalScrubStartMs) / 1000L).toInt()
                                 gestureOverlay =
-                                    GestureHudOverlay.Seek(
-                                        horizontalScrubStartMs,
-                                        target,
-                                        deltaSec,
-                                    )
+                                    GestureHudOverlay.Seek(horizontalScrubStartMs, target, deltaSec)
                             }
                         },
                     )
@@ -343,15 +429,9 @@ fun VideoPlayerContent(
             modifier =
                 when (aspectMode) {
                     VideoAspectMode.Ratio16x9 ->
-                        Modifier.fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .align(Alignment.Center)
-                            .border(1.dp, MaterialTheme.betterTubeColors.borderSubtle)
+                        Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
                     VideoAspectMode.Ratio4x3 ->
-                        Modifier.fillMaxWidth()
-                            .aspectRatio(4f / 3f)
-                            .align(Alignment.Center)
-                            .border(1.dp, MaterialTheme.betterTubeColors.borderSubtle)
+                        Modifier.fillMaxWidth().aspectRatio(4f / 3f).align(Alignment.Center)
                     else -> Modifier.fillMaxSize()
                 },
             contentAlignment = Alignment.Center,
@@ -370,22 +450,16 @@ fun VideoPlayerContent(
                         isClickable = false
                         isFocusable = false
                         resizeMode =
-                            when (aspectMode) {
-                                VideoAspectMode.WideFill -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                VideoAspectMode.Ratio16x9 -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                VideoAspectMode.Ratio4x3 -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                VideoAspectMode.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
+                            if (aspectMode == VideoAspectMode.WideFill)
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            else AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 },
                 update = { view ->
                     view.resizeMode =
-                        when (aspectMode) {
-                            VideoAspectMode.WideFill -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                            VideoAspectMode.Ratio16x9 -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            VideoAspectMode.Ratio4x3 -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            VideoAspectMode.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        }
+                        if (aspectMode == VideoAspectMode.WideFill)
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else AspectRatioFrameLayout.RESIZE_MODE_FIT
                 },
             )
 
@@ -400,73 +474,103 @@ fun VideoPlayerContent(
             }
         }
 
+        // Lark center transport cluster (visible when controls shown or paused initially)
         if (!hasStartedPlayback && !isPlaying && !isBuffering) {
-            Box(
-                modifier =
-                    Modifier.size(72.dp)
-                        .align(Alignment.Center)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.betterTubeColors.accent)
-                        .clickable {
-                            hasStartedPlayback = true
-                            exoPlayer.play()
-                        }
-                        .testTag("player_center_play_button"),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.PlayArrow,
-                    contentDescription = stringResource(R.string.player_play),
-                    tint = MaterialTheme.betterTubeColors.onAccent,
-                    modifier = Modifier.size(40.dp),
-                )
+                IconButton(
+                    onClick = {
+                        val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                        exoPlayer.seekTo(target)
+                        currentPositionMs = target
+                    },
+                    modifier = Modifier.testTag("player_rewind_10_button"),
+                ) {
+                    Icon(
+                        imageVector = LarkIcons.Rewind10,
+                        contentDescription = stringResource(R.string.player_replay_10),
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+
+                Box(
+                    modifier =
+                        Modifier.size(64.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                hasStartedPlayback = true
+                                exoPlayer.play()
+                            }
+                            .testTag("player_center_play_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = LarkIcons.PlaySolid,
+                        contentDescription = stringResource(R.string.player_play),
+                        tint = Color.White,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val raw = exoPlayer.currentPosition + 10_000L
+                        val target = if (durationMs > 0L) raw.coerceAtMost(durationMs) else raw
+                        exoPlayer.seekTo(target)
+                        currentPositionMs = target
+                    },
+                    modifier = Modifier.testTag("player_forward_10_button"),
+                ) {
+                    Icon(
+                        imageVector = LarkIcons.Forward10,
+                        contentDescription = stringResource(R.string.player_forward_10),
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
             }
         }
 
         if (isBuffering) {
             CircularProgressIndicator(
-                modifier = Modifier.size(48.dp).align(Alignment.Center),
-                color = MaterialTheme.betterTubeColors.accent,
+                modifier = Modifier.size(46.dp).align(Alignment.Center),
+                color = Color.White,
                 strokeWidth = 3.dp,
             )
         }
 
         doubleTapFeedback?.let { feedback ->
-            Box(
+            Surface(
+                shape = CircleShape,
+                color = LarkPalette.SheetBackground.copy(alpha = 0.9f),
                 modifier =
                     Modifier.align(
                             if (feedback.isForward) Alignment.CenterEnd else Alignment.CenterStart
                         )
-                        .padding(horizontal = 48.dp),
-                contentAlignment = Alignment.Center,
+                        .padding(horizontal = 48.dp)
+                        .size(70.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.betterTubeColors.surfaceCard.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-                    modifier = Modifier.size(72.dp),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector =
-                                if (feedback.isForward) Icons.Outlined.Forward10
-                                else Icons.Outlined.Replay10,
-                            contentDescription = null,
-                            tint = MaterialTheme.betterTubeColors.accent,
-                            modifier = Modifier.size(32.dp),
-                        )
-                        Text(
-                            text = if (feedback.isForward) "+10s" else "-10s",
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                    Icon(
+                        imageVector =
+                            if (feedback.isForward) LarkIcons.Forward10
+                            else LarkIcons.Rewind10,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                    Text(
+                        text = if (feedback.isForward) "+10s" else "-10s",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
                 }
             }
         }
@@ -478,55 +582,39 @@ fun VideoPlayerContent(
             modifier = Modifier.align(Alignment.Center),
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.betterTubeColors.surfaceCard.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-                modifier = Modifier.padding(16.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = LarkPalette.SheetBackground.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, LarkPalette.SheetBorder),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     when (val overlay = gestureOverlay) {
                         is GestureHudOverlay.Volume -> {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
-                                contentDescription = null,
-                                tint = MaterialTheme.betterTubeColors.accent,
-                            )
+                            Icon(LarkIcons.VolumeHud, null, tint = LarkPalette.AccentOrange)
                             Text(
-                                text =
-                                    stringResource(R.string.player_volume_hud, overlay.percent),
+                                text = stringResource(R.string.player_volume_hud, overlay.percent),
+                                color = Color.White,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                         is GestureHudOverlay.Brightness -> {
-                            Icon(
-                                imageVector = Icons.Outlined.BrightnessHigh,
-                                contentDescription = null,
-                                tint = MaterialTheme.betterTubeColors.accent,
-                            )
+                            Icon(LarkIcons.BrightnessHud, null, tint = LarkPalette.AccentOrange)
                             Text(
-                                text =
-                                    stringResource(R.string.player_brightness_hud, overlay.percent),
+                                text = stringResource(R.string.player_brightness_hud, overlay.percent),
+                                color = Color.White,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                         is GestureHudOverlay.Seek -> {
-                            val sign =
-                                if (overlay.deltaSec >= 0) "+${overlay.deltaSec}s"
-                                else "${overlay.deltaSec}s"
+                            val sign = if (overlay.deltaSec >= 0) "+${overlay.deltaSec}s" else "${overlay.deltaSec}s"
                             Text(
                                 text =
                                     "$sign (${MediaLibraryActions.formatDurationText((overlay.targetMs / 1000L).toInt())})",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                color = MaterialTheme.betterTubeColors.accent,
+                                color = LarkPalette.AccentOrange,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             )
                         }
                         GestureHudOverlay.None -> Unit
@@ -544,7 +632,8 @@ fun VideoPlayerContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.betterTubeColors.accent,
+                    color = LarkPalette.DarkButtonBg,
+                    border = BorderStroke(1.dp, LarkPalette.AccentOrange.copy(alpha = 0.7f)),
                     modifier =
                         Modifier.minimumInteractiveComponentSize()
                             .clickable { isLocked = false }
@@ -555,19 +644,21 @@ fun VideoPlayerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.betterTubeColors.onAccent,
+                        BetterTubeMascot(
+                            pose = MascotPose.SmirkBadge,
+                            playEntranceChoreography = false,
                             modifier = Modifier.size(20.dp),
+                        )
+                        Icon(
+                            imageVector = LarkIcons.LockClosed,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = stringResource(R.string.player_unlock_screen),
-                            style =
-                                MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                            color = MaterialTheme.betterTubeColors.onAccent,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
@@ -584,20 +675,17 @@ fun VideoPlayerContent(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
+                // Lark Top Bar: < Title ... [1/N] [1x] [⋮]
                 Row(
                     modifier =
                         Modifier.fillMaxWidth()
                             .background(
                                 Brush.verticalGradient(
-                                    colors =
-                                        listOf(
-                                            MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
-                                            Color.Transparent,
-                                        )
+                                    colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
                                 )
                             )
                             .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
@@ -605,164 +693,100 @@ fun VideoPlayerContent(
                         modifier = Modifier.testTag("player_close_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = LarkIcons.BackChevron,
                             contentDescription = stringResource(R.string.cd_close),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    )
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style =
-                                MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text =
-                                subtitle?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(R.string.player_title),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    BetterTubeMascot(
+                        pose = MascotPose.SmirkBadge,
+                        playEntranceChoreography = false,
+                        modifier = Modifier.padding(end = 6.dp).size(22.dp),
+                    )
 
                     if (pageCounterLabel != null) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.betterTubeColors.surfaceCard,
-                            border =
-                                BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-                            modifier =
-                                Modifier.padding(horizontal = 4.dp)
-                                    .testTag("media_viewer_counter_badge"),
+                            color = LarkPalette.DarkButtonBg,
+                            border = BorderStroke(1.dp, LarkPalette.DarkButtonBorder),
+                            modifier = Modifier.padding(end = 4.dp).testTag("media_viewer_counter_badge"),
                         ) {
                             Text(
                                 text = pageCounterLabel,
-                                style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
                     }
 
+                    // Lark Speed gauge button (e.g., 1x)
                     Surface(
+                        onClick = { showSpeedSheet = true },
                         shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.18f),
-                        border =
-                            BorderStroke(
-                                1.dp,
-                                MaterialTheme.betterTubeColors.accent.copy(alpha = 0.45f),
-                            ),
-                        modifier =
-                            Modifier.minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { aspectMode = aspectMode.next() }
-                                .testTag("player_wide_view_button"),
+                        color = Color.Transparent,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("player_speed_button"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector =
-                                    if (aspectMode == VideoAspectMode.WideFill)
-                                        Icons.Outlined.FullscreenExit
-                                    else Icons.Outlined.Fullscreen,
-                                contentDescription = stringResource(aspectMode.labelRes),
-                                tint = MaterialTheme.betterTubeColors.accent,
-                                modifier = Modifier.size(16.dp),
+                                imageVector = LarkIcons.SpeedDial,
+                                contentDescription = stringResource(R.string.player_speed),
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp),
                             )
                             Text(
-                                text = stringResource(aspectMode.labelRes),
-                                style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text = formatCompactSpeedLabel(playbackSpeed),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
                             )
                         }
                     }
 
                     IconButton(
-                        onClick = { isLocked = true },
-                        modifier = Modifier.testTag("player_lock_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LockOpen,
-                            contentDescription = stringResource(R.string.player_lock_screen),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { showSettingsSheet = true },
+                        onClick = { showMoreSheet = true },
                         modifier = Modifier.testTag("player_settings_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.player_settings_title),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            imageVector = LarkIcons.MoreDots,
+                            contentDescription = stringResource(R.string.player_more_cd),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
 
+                // Lark Bottom Controls: Seekbar + Timestamps + Play/Pause & 4 circular action buttons
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
                             .background(
                                 Brush.verticalGradient(
-                                    colors =
-                                        listOf(
-                                            Color.Transparent,
-                                            MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
-                                        )
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                                 )
                             )
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
-                    val totalDurationSec = (durationMs / 1000L).toInt()
-                    val currentPosSec = (currentPositionMs / 1000L).toInt()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = MediaLibraryActions.formatDurationText(currentPosSec),
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = MediaLibraryActions.formatDurationText(totalDurationSec),
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
                     val progressFraction =
-                        if (durationMs > 0L)
-                            (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        if (durationMs > 0L) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
                         else 0f
 
                     Slider(
@@ -781,182 +805,343 @@ fun VideoPlayerContent(
                         },
                         colors =
                             SliderDefaults.colors(
-                                thumbColor = MaterialTheme.betterTubeColors.accent,
-                                activeTrackColor = MaterialTheme.betterTubeColors.accent,
-                                inactiveTrackColor = MaterialTheme.betterTubeColors.borderSubtle,
+                                thumbColor = LarkPalette.AccentOrange,
+                                activeTrackColor = LarkPalette.AccentOrange,
+                                inactiveTrackColor = LarkPalette.SheetBorder,
                             ),
                         modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
                     )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = MediaLibraryActions.formatDurationText((currentPositionMs / 1000L).toInt()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFD5D7DC),
+                        )
+                        Text(
+                            text = MediaLibraryActions.formatDurationText((durationMs / 1000L).toInt()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFD5D7DC),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Lark 4 circular bottom buttons + Play/Pause
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Play/Pause toggle (always accessible in bottom bar + preserves testTag)
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.betterTubeColors.surfaceCard,
-                            border =
-                                BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-                            modifier =
-                                Modifier.minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable {
-                                        val nextIdx =
-                                            (AVAILABLE_PLAYBACK_SPEEDS.indexOf(playbackSpeed) + 1) %
-                                                AVAILABLE_PLAYBACK_SPEEDS.size
-                                        playbackSpeed = AVAILABLE_PLAYBACK_SPEEDS[nextIdx]
-                                    }
-                                    .testTag("player_speed_button"),
-                        ) {
-                            Text(
-                                text = String.format(Locale.US, "%.2fx", playbackSpeed),
-                                style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            )
-                        }
-
-                        IconButton(
                             onClick = {
-                                val target = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
-                                exoPlayer.seekTo(target)
-                                currentPositionMs = target
+                                if (exoPlayer.isPlaying) {
+                                    exoPlayer.pause()
+                                } else {
+                                    hasStartedPlayback = true
+                                    exoPlayer.play()
+                                }
                             },
-                            modifier = Modifier.testTag("player_rewind_10_button"),
+                            shape = CircleShape,
+                            color = LarkPalette.DarkButtonBg,
+                            border = BorderStroke(1.dp, LarkPalette.DarkButtonBorder),
+                            modifier = Modifier.size(48.dp).testTag("player_play_pause_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Replay10,
-                                contentDescription = stringResource(R.string.player_replay_10),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector =
+                                        if (isPlaying) LarkIcons.PauseSolid else LarkIcons.PlaySolid,
+                                    contentDescription =
+                                        stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
 
-                        IconButton(
-                            onClick = onPrevTrack,
-                            enabled = hasPrev,
-                            modifier = Modifier.testTag("player_prev_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SkipPrevious,
-                                contentDescription = stringResource(R.string.player_prev_track),
-                                tint =
-                                    if (hasPrev) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = 0.4f
-                                    ),
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-
-                        Box(
-                            modifier =
-                                Modifier.size(60.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.betterTubeColors.accent)
-                                    .clickable {
-                                        if (exoPlayer.isPlaying) {
-                                            exoPlayer.pause()
-                                        } else {
-                                            hasStartedPlayback = true
-                                            exoPlayer.play()
-                                        }
-                                    }
-                                    .testTag("player_play_pause_button"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector =
-                                    if (isPlaying) Icons.Outlined.Pause
-                                    else Icons.Outlined.PlayArrow,
-                                contentDescription =
-                                    stringResource(
-                                        if (isPlaying) R.string.player_pause
-                                        else R.string.player_play
-                                    ),
-                                tint = MaterialTheme.betterTubeColors.onAccent,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onNextTrack,
-                            enabled = hasNext,
-                            modifier = Modifier.testTag("player_next_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SkipNext,
-                                contentDescription = stringResource(R.string.player_next_track),
-                                tint =
-                                    if (hasNext) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = 0.4f
-                                    ),
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-
-                        IconButton(
+                        // Headphones -> Switch Video to Lark Audio Player
+                        Surface(
                             onClick = {
-                                val rawTarget = exoPlayer.currentPosition + 10000L
-                                val target =
-                                    if (durationMs > 0L) rawTarget.coerceAtMost(durationMs)
-                                    else rawTarget
-                                exoPlayer.seekTo(target)
-                                currentPositionMs = target
+                                exoPlayer.pause()
+                                onSwitchToAudioMode()
                             },
-                            modifier = Modifier.testTag("player_forward_10_button"),
+                            shape = CircleShape,
+                            color = LarkPalette.DarkButtonBg,
+                            border = BorderStroke(1.dp, LarkPalette.DarkButtonBorder),
+                            modifier = Modifier.size(48.dp).testTag("player_switch_audio_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Forward10,
-                                contentDescription = stringResource(R.string.player_forward_10),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = LarkIcons.Headphones,
+                                    contentDescription = stringResource(R.string.player_switch_to_audio),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
 
-                        IconButton(
-                            onClick = { FileUtil.openFile(mediaPath, hintTitle = title) {} },
-                            modifier = Modifier.testTag("player_open_external_button"),
+                        // Aspect Ratio / Wide View toggle
+                        Surface(
+                            onClick = {
+                                aspectMode = aspectMode.next()
+                                aspectToastVisible = true
+                            },
+                            shape = CircleShape,
+                            color = LarkPalette.DarkButtonBg,
+                            border = BorderStroke(1.dp, LarkPalette.DarkButtonBorder),
+                            modifier = Modifier.size(48.dp).testTag("player_wide_view_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = stringResource(R.string.player_open_external),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp),
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = LarkIcons.AspectExpand,
+                                    contentDescription = stringResource(aspectMode.labelRes),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Text(
+                                    text = stringResource(aspectMode.labelRes),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                    color = LarkPalette.AccentOrange,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        // Lock screen controls
+                        Surface(
+                            onClick = { isLocked = true },
+                            shape = CircleShape,
+                            color = LarkPalette.DarkButtonBg,
+                            border = BorderStroke(1.dp, LarkPalette.DarkButtonBorder),
+                            modifier = Modifier.size(48.dp).testTag("player_lock_button"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = LarkIcons.LockUnlocked,
+                                    contentDescription = stringResource(R.string.player_lock_screen),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+
+                        // Queue sheet
+                        Surface(
+                            onClick = { showQueueSheet = true },
+                            shape = CircleShape,
+                            color = LarkPalette.DarkButtonBg,
+                            border = BorderStroke(1.dp, LarkPalette.DarkButtonBorder),
+                            modifier = Modifier.size(48.dp).testTag("player_queue_button"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = LarkIcons.QueueList,
+                                    contentDescription = stringResource(R.string.player_queue_cd),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (showSettingsSheet) {
-            PlayerSettingsSheet(
-                isVideo = true,
+        // Power saving dim overlay
+        if (isPowerSavingDim) {
+            Box(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .background(LarkPalette.PowerSavingOverlay)
+                        .clickable { isPowerSavingDim = false }
+                        .testTag("player_power_saving_overlay"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    BetterTubeMascot(
+                        pose = MascotPose.EyesCovered,
+                        playEntranceChoreography = false,
+                        modifier = Modifier.size(56.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.player_power_saving_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (showMoreSheet) {
+            LarkMoreOptionsSheet(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                mediaPath = mediaPath,
+                isPicture = false,
+                isVideoMode = true,
+                canSwitchAudioVideo = true,
+                canHideToVault = canHideToVault,
+                isPowerSavingDim = isPowerSavingDim,
+                onRename = { showRenameDialog = true },
+                onSwitchAudioVideo = {
+                    exoPlayer.pause()
+                    onSwitchToAudioMode()
+                },
+                onOpenEqualizer = { showEqSheet = true },
+                onShare = onShareMedia,
+                onOpenSpeed = { showSpeedSheet = true },
+                onOpenSleepTimer = { showSleepSheet = true },
+                onTogglePowerSaving = { isPowerSavingDim = !isPowerSavingDim },
+                onHideToVault = {
+                    coroutineScope.launch {
+                        PlayerRuntimeBridge.hideToVault(
+                            context = context,
+                            mediaPath = mediaPath,
+                            idHint = itemId,
+                            title = title,
+                            category = MediaItemCategory.Video,
+                        ).onSuccess { moved ->
+                            if (moved) onItemRemoved()
+                        }
+                    }
+                },
+                onOpenExternal = { FileUtil.openFile(mediaPath, hintTitle = title) {} },
+                onDelete = {
+                    coroutineScope.launch {
+                        PlayerRuntimeBridge.deleteToTrash(context, mediaPath, itemId).onSuccess { ok ->
+                            if (ok) onItemRemoved()
+                        }
+                    }
+                },
+                onDismiss = { showMoreSheet = false },
+            )
+        }
+
+        if (showSpeedSheet) {
+            LarkSpeedSheet(
                 currentSpeed = playbackSpeed,
-                currentAspect = aspectMode,
-                currentRepeat = repeatMode,
-                currentSleepTimer = sleepTimer,
-                keepScreenOn = keepScreenOn,
                 onSpeedSelected = { playbackSpeed = it },
-                onAspectSelected = { aspectMode = it },
-                onRepeatSelected = { repeatMode = it },
-                onSleepTimerSelected = { sleepTimer = it },
-                onToggleKeepScreenOn = { keepScreenOn = it },
-                onOpenExternal = {
-                    showSettingsSheet = false
-                    FileUtil.openFile(mediaPath, hintTitle = title) {}
+                onDismiss = { showSpeedSheet = false },
+            )
+        }
+
+        if (showSleepSheet) {
+            LarkSleepTimerSheet(
+                selectedMinutes = sleepMinutes,
+                playLastOneToEnd = sleepEndOfTrack,
+                onSelectMinutes = { sleepMinutes = it },
+                onToggleEndOfTrack = { enabled ->
+                    sleepEndOfTrack = enabled
+                    PlayerRuntimeBridge.updateSleepEndOfTrack(enabled)
                 },
-                onShareMedia = {
-                    showSettingsSheet = false
-                    onShareMedia()
+                onDismiss = { showSleepSheet = false },
+            )
+        }
+
+        if (showQueueSheet) {
+            val progressFraction =
+                if (durationMs > 0L) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            LarkQueueSheet(
+                allTracks =
+                    allTracks.ifEmpty {
+                        listOf(MediaViewerItem(itemId, mediaPath, title, subtitle, MediaItemCategory.Video, thumbnailUrl))
+                    },
+                currentIndex = currentIndex,
+                isPlaying = isPlaying,
+                progressFraction = progressFraction,
+                repeatMode = repeatMode,
+                isShuffle = isShuffle,
+                onTogglePlayPause = {
+                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                 },
-                onDismiss = { showSettingsSheet = false },
+                onSetRepeatMode = { repeatMode = it },
+                onToggleShuffle = { isShuffle = !isShuffle },
+                onSelectTrack = { idx ->
+                    showQueueSheet = false
+                    onSelectTrack(idx)
+                },
+                onDismiss = { showQueueSheet = false },
+            )
+        }
+
+        if (showEqSheet) {
+            val progressFraction =
+                if (durationMs > 0L) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            EqualizerSheet(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                mediaPath = mediaPath,
+                isPlaying = isPlaying,
+                progressFraction = progressFraction,
+                eqEnabled = eqEnabled,
+                selectedPresetIndex = eqPresetIndex,
+                bandsDb = eqBands,
+                onTogglePlayPause = {
+                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                },
+                onToggleEnabled = { enabled ->
+                    eqEnabled = enabled
+                    PlayerRuntimeBridge.updateEqualizerEnabled(enabled)
+                },
+                onSelectPreset = { presetIdx ->
+                    eqPresetIndex = presetIdx
+                    eqBands =
+                        resolveEqBandsForSelection(
+                            presetIdx,
+                            PlayerRuntimeBridge.currentSettings().equalizerCustomBands,
+                        )
+                    PlayerRuntimeBridge.updateEqualizerPreset(presetIdx)
+                },
+                onBandChanged = { bandIdx, newDb ->
+                    val updated = eqBands.toMutableList().also { it[bandIdx] = newDb }
+                    eqBands = updated
+                    eqPresetIndex = 0
+                    eqEnabled = true
+                    PlayerRuntimeBridge.updateEqualizerEnabled(true)
+                    PlayerRuntimeBridge.updateEqualizerPreset(0, updated)
+                },
+                onDismiss = { showEqSheet = false },
+            )
+        }
+
+        if (showRenameDialog) {
+            LarkRenameDialog(
+                initialTitle = title,
+                onConfirmRename = { newName ->
+                    showRenameDialog = false
+                    coroutineScope.launch {
+                        PlayerRuntimeBridge.renameMedia(context, mediaPath, itemId, newName)
+                            .onSuccess { updatedPath ->
+                                onItemRenamed(newName, updatedPath)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.player_rename_success, newName),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            .onFailure {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.player_rename_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                    }
+                },
+                onDismiss = { showRenameDialog = false },
             )
         }
     }

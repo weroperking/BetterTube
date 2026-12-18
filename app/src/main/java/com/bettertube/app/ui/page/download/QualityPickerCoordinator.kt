@@ -312,6 +312,7 @@ class QualityPickerCoordinator(
                                 context = App.context,
                                 rawMessage = rawError,
                                 isDownload = false,
+                                url = url,
                             )
                         _qualitySheetState.value =
                             QualitySheetState.Error(

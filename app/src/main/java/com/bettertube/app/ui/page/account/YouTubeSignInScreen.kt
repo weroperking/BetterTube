@@ -383,6 +383,7 @@ fun YouTubeSignInScreen(
                                                 val onYouTubeSite =
                                                     host == "m.youtube.com" ||
                                                         host == "www.youtube.com" ||
+                                                        host == "music.youtube.com" ||
                                                         host == "youtube.com"
                                                 if (
                                                     detected &&

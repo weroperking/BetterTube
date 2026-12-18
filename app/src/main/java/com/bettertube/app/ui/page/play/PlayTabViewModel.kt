@@ -135,7 +135,11 @@ class PlayTabViewModel(
     val allLibraryItems: StateFlow<List<PlayLibraryItem>> =
         combine(historyFlow, metadataCache) { history, metaMap ->
                 enqueueMissingMetadataExtraction(history)
-                history.map { info ->
+                val deduplicatedHistory =
+                    history.distinctBy { info ->
+                        info.videoPath.ifBlank { "id_${info.id}" }
+                    }
+                deduplicatedHistory.map { info ->
                     val cached = metaMap[info.id]
                     val cleanTitle = FastMediaExtractor.decodeHtmlEntities(info.videoTitle)
                     val cleanAuthor = FastMediaExtractor.decodeHtmlEntities(info.videoAuthor)
@@ -399,11 +403,17 @@ class PlayTabViewModel(
         }
     }
 
-    fun rescanLocalFolders() {
+    @Volatile
+    private var lastAutoRescanAtMs: Long = 0L
+
+    fun rescanLocalFolders(notifyUser: Boolean = false) {
         if (_isRestoring.value) return
+        val now = System.currentTimeMillis()
+        if (!notifyUser && now - lastAutoRescanAtMs < 1_500L) return
         _isRestoring.value = true
         viewModelScope.launch {
             val res = runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(appContext) }.getOrNull()
+            lastAutoRescanAtMs = System.currentTimeMillis()
             _isRestoring.value = false
             if (res != null && res.restoredCount > 0) {
                 _uiMessages.tryEmit(
@@ -413,6 +423,8 @@ class PlayTabViewModel(
                         res.restoredCount,
                     )
                 )
+            } else if (notifyUser) {
+                _uiMessages.tryEmit(appContext.getString(R.string.play_restore_nothing_new))
             }
         }
     }
@@ -509,6 +521,7 @@ class PlayTabViewModel(
                             context = appContext,
                             rawMessage = rawError,
                             isDownload = true,
+                            url = task.url,
                         ),
                     rawErrorForReport = rawError,
                 )

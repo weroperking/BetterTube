@@ -1,11 +1,8 @@
 package com.bettertube.app.ui.page.settings
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -28,12 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +56,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.documentfile.provider.DocumentFile
 import com.bettertube.app.App
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.RadioRow
@@ -65,8 +66,11 @@ import com.bettertube.app.ui.components.ToggleRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.DOWNLOAD_TREE_URI
+import com.bettertube.app.util.FileUtil
+import com.bettertube.app.util.MediaLibraryRestoreUtil
 import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.PreferenceUtil.getString
+import kotlinx.coroutines.launch
 
 private data class SpeedLimitPreset(
     val rateLimitEnabled: Boolean,
@@ -90,38 +94,13 @@ fun DownloadSettingsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     var showMaxTasksDialog by rememberSaveable { mutableStateOf(false) }
     var showSpeedLimitDialog by rememberSaveable { mutableStateOf(false) }
 
-    val folderUpdatedText = stringResource(R.string.download_path_updated)
-    val folderPickerLauncher =
-        rememberLauncherForActivityResult(
-            contract =
-                object : ActivityResultContracts.OpenDocumentTree() {
-                    override fun createIntent(context: Context, input: Uri?): Intent {
-                        return super.createIntent(context, input).apply {
-                            addFlags(
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && input != null) {
-                                putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
-                            }
-                        }
-                    }
-                }
-        ) { uri ->
-            if (uri != null) {
-                App.updateDownloadFolder(uri)
-                Toast.makeText(context, folderUpdatedText, Toast.LENGTH_SHORT).show()
-            }
+    val rootDisplayPath =
+        appSettings.downloadPathDisplay.ifBlank {
+            FileUtil.getBetterTubeRootDirectory().absolutePath
         }
-
-    val currentPath =
-        appSettings.downloadPathDisplay.ifBlank { App.videoDownloadDir }
 
     val speedLimitSummary = formatSpeedLimitLabel(appSettings.rateLimit, appSettings.maxRate)
 
@@ -138,15 +117,9 @@ fun DownloadSettingsScreen(
         ) {
             item {
                 SettingsGroupCard {
-                    DownloadSettingDetailRow(
-                        title = stringResource(R.string.download_path),
-                        subtitle = currentPath,
-                        onClick = {
-                            val initialUri =
-                                DOWNLOAD_TREE_URI.getString().takeIf { it.isNotBlank() }?.let(Uri::parse)
-                            folderPickerLauncher.launch(initialUri)
-                        },
-                        testTag = "download_path_row",
+                    OrganizedStorageLocationSection(
+                        rootPath = rootDisplayPath,
+                        modifier = Modifier.testTag("download_path_row"),
                     )
                     SettingsGroupDivider()
                     DownloadSettingDetailRow(
@@ -244,6 +217,164 @@ private fun DownloadSettingDetailRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+@Composable
+private fun OrganizedStorageLocationSection(
+    rootPath: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isDirectWritable =
+        remember(rootPath) {
+            FileUtil.isWritableDirectory(FileUtil.getBetterTubeRootDirectory())
+        }
+    var hasSafGrant by
+        remember(rootPath) {
+            val saved = DOWNLOAD_TREE_URI.getString()
+            val valid =
+                saved.isNotBlank() &&
+                    runCatching {
+                        val doc = DocumentFile.fromTreeUri(context, Uri.parse(saved))
+                        doc != null && doc.exists() && doc.canWrite()
+                    }.getOrDefault(false)
+            mutableStateOf(valid)
+        }
+    val folderGrantLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree()
+        ) { pickedUri ->
+            if (pickedUri != null) {
+                scope.launch {
+                    MediaLibraryRestoreUtil.restoreFromTreeUri(context, pickedUri)
+                    PreferenceUtil.encodeString(DOWNLOAD_TREE_URI, pickedUri.toString())
+                    hasSafGrant = true
+                }
+            }
+        }
+
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.storage_location_fixed_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f),
+                border =
+                    BorderStroke(
+                        1.dp,
+                        MaterialTheme.betterTubeColors.accent.copy(alpha = 0.4f),
+                    ),
+            ) {
+                Text(
+                    text = stringResource(R.string.storage_location_locked_badge),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.betterTubeColors.accent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = rootPath,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.betterTubeColors.accent,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.storage_location_fixed_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val folders =
+                listOf(
+                    FileUtil.BETTERTUBE_VIDEOS_FOLDER,
+                    FileUtil.BETTERTUBE_AUDIOS_FOLDER,
+                    FileUtil.BETTERTUBE_IMAGES_FOLDER,
+                )
+            folders.forEach { folderName ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.betterTubeColors.surfaceElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = folderName,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDirectWritable) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text =
+                    stringResource(
+                        if (hasSafGrant) R.string.storage_location_folder_granted
+                        else R.string.storage_location_saf_desc
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (hasSafGrant) MaterialTheme.betterTubeColors.accent
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!hasSafGrant) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val initialUri =
+                            runCatching {
+                                DocumentsContract.buildTreeDocumentUri(
+                                    "com.android.externalstorage.documents",
+                                    "primary:BetterTube",
+                                )
+                            }.getOrNull()
+                        folderGrantLauncher.launch(initialUri)
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.betterTubeColors.accent,
+                        ),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("grant_bettertube_folder_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.storage_location_grant_folder_access),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -469,7 +600,7 @@ private fun DownloadSettingsScreenPreview() {
             DownloadSettingsScreen(
                 appSettings =
                     PreferenceUtil.AppSettings(
-                        downloadPathDisplay = "/storage/emulated/0/Download/BetterTube",
+                        downloadPathDisplay = "/storage/emulated/0/BetterTube",
                         maxWifiTasks = 5,
                         maxMobileTasks = 2,
                         cellularDownload = true,

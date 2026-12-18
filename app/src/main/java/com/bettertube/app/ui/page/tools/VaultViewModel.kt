@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 enum class VaultStage {
     OnboardingIntro,
@@ -70,6 +71,9 @@ class VaultViewModel(
 
     private val _pinError = MutableStateFlow<String?>(null)
     val pinError: StateFlow<String?> = _pinError.asStateFlow()
+
+    private val _isPinProcessing = MutableStateFlow(false)
+    val isPinProcessing: StateFlow<Boolean> = _isPinProcessing.asStateFlow()
 
     private val _activeCategory = MutableStateFlow(MediaItemCategory.Video)
     val activeCategory: StateFlow<MediaItemCategory> = _activeCategory.asStateFlow()
@@ -170,9 +174,13 @@ class VaultViewModel(
         if (initialCategory != null) {
             _activeCategory.value = initialCategory
         }
+        _isPinProcessing.value = false
         if (!VaultSecurityUtil.isLockRequired() && !VaultSecurityUtil.isFirstOpen()) {
-            VaultCryptoEngine.unlockIfNoLockRequired(appContext)
-            viewModelScope.launch { MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext) }
+            viewModelScope.launch(Dispatchers.IO) {
+                VaultCryptoEngine.unlockIfNoLockRequired(appContext)
+                MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
+            }
         }
         _stage.value = initialStage()
     }
@@ -206,7 +214,7 @@ class VaultViewModel(
     }
 
     fun onDigitPressed(digit: Int) {
-        if (digit !in 0..9) return
+        if (_isPinProcessing.value || digit !in 0..9) return
         val current = _enteredPin.value
         if (current.length >= 4) return
         _pinError.value = null
@@ -218,6 +226,7 @@ class VaultViewModel(
     }
 
     fun onBackspacePressed() {
+        if (_isPinProcessing.value) return
         _pinError.value = null
         _enteredPin.update { if (it.isNotEmpty()) it.dropLast(1) else it }
     }
@@ -232,21 +241,31 @@ class VaultViewModel(
 
             VaultStage.ConfirmCreatePin -> {
                 if (pin == pendingFirstPin) {
-                    VaultSecurityUtil.savePin(pin)
-                    pendingFirstPin = ""
-                    _enteredPin.value = ""
-                    _messages.tryEmit(appContext.getString(R.string.vault_pin_saved))
-                    _stage.value =
-                        if (returnToSecurityAfterPin) {
-                            returnToSecurityAfterPin = false
-                            inOnboardingFlow = false
-                            VaultSecurityUtil.setOnboardingCompleted(true)
-                            VaultStage.SecuritySettings
-                        } else {
-                            inOnboardingFlow = false
-                            VaultSecurityUtil.setOnboardingCompleted(true)
-                            VaultStage.Unlocked
+                    _isPinProcessing.value = true
+                    viewModelScope.launch {
+                        try {
+                            withContext(Dispatchers.Default) {
+                                VaultSecurityUtil.savePin(pin)
+                                VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
+                            }
+                            pendingFirstPin = ""
+                            _enteredPin.value = ""
+                            _messages.tryEmit(appContext.getString(R.string.vault_pin_saved))
+                            _stage.value =
+                                if (returnToSecurityAfterPin) {
+                                    returnToSecurityAfterPin = false
+                                    inOnboardingFlow = false
+                                    VaultSecurityUtil.setOnboardingCompleted(true)
+                                    VaultStage.SecuritySettings
+                                } else {
+                                    inOnboardingFlow = false
+                                    VaultSecurityUtil.setOnboardingCompleted(true)
+                                    VaultStage.Unlocked
+                                }
+                        } finally {
+                            _isPinProcessing.value = false
                         }
+                    }
                 } else {
                     pendingFirstPin = ""
                     _enteredPin.value = ""
@@ -256,19 +275,31 @@ class VaultViewModel(
             }
 
             VaultStage.EnterPin -> {
-                if (VaultSecurityUtil.verifyPin(pin)) {
-                    _enteredPin.value = ""
-                    _pinError.value = null
-                    if (VaultSecurityUtil.isOnboardingPending()) {
-                        VaultSecurityUtil.setOnboardingCompleted(true)
+                _isPinProcessing.value = true
+                viewModelScope.launch {
+                    try {
+                        val verified =
+                            withContext(Dispatchers.Default) {
+                                VaultSecurityUtil.verifyPin(pin)
+                            }
+                        if (verified) {
+                            _enteredPin.value = ""
+                            _pinError.value = null
+                            if (VaultSecurityUtil.isOnboardingPending()) {
+                                VaultSecurityUtil.setOnboardingCompleted(true)
+                            }
+                            launch(Dispatchers.IO) {
+                                MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                                VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
+                            }
+                            _stage.value = VaultStage.Unlocked
+                        } else {
+                            _enteredPin.value = ""
+                            _pinError.value = appContext.getString(R.string.vault_pin_incorrect)
+                        }
+                    } finally {
+                        _isPinProcessing.value = false
                     }
-                    viewModelScope.launch {
-                        MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
-                    }
-                    _stage.value = VaultStage.Unlocked
-                } else {
-                    _enteredPin.value = ""
-                    _pinError.value = appContext.getString(R.string.vault_pin_incorrect)
                 }
             }
 
@@ -280,11 +311,20 @@ class VaultViewModel(
 
             VaultStage.ConfirmChangePin -> {
                 if (pin == pendingFirstPin) {
-                    VaultSecurityUtil.savePin(pin)
-                    pendingFirstPin = ""
-                    _enteredPin.value = ""
-                    _stage.value = VaultStage.SecuritySettings
-                    _messages.tryEmit(appContext.getString(R.string.vault_pin_updated))
+                    _isPinProcessing.value = true
+                    viewModelScope.launch {
+                        try {
+                            withContext(Dispatchers.Default) {
+                                VaultSecurityUtil.savePin(pin)
+                            }
+                            pendingFirstPin = ""
+                            _enteredPin.value = ""
+                            _stage.value = VaultStage.SecuritySettings
+                            _messages.tryEmit(appContext.getString(R.string.vault_pin_updated))
+                        } finally {
+                            _isPinProcessing.value = false
+                        }
+                    }
                 } else {
                     pendingFirstPin = ""
                     _enteredPin.value = ""
@@ -300,16 +340,27 @@ class VaultViewModel(
     }
 
     fun onBiometricSucceeded() {
-        VaultSecurityUtil.onBiometricUnlocked()
-        _enteredPin.value = ""
-        _pinError.value = null
-        if (VaultSecurityUtil.isOnboardingPending()) {
-            VaultSecurityUtil.setOnboardingCompleted(true)
-        }
+        if (_isPinProcessing.value) return
+        _isPinProcessing.value = true
         viewModelScope.launch {
-            MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+            try {
+                withContext(Dispatchers.Default) {
+                    VaultSecurityUtil.onBiometricUnlocked()
+                }
+                _enteredPin.value = ""
+                _pinError.value = null
+                if (VaultSecurityUtil.isOnboardingPending()) {
+                    VaultSecurityUtil.setOnboardingCompleted(true)
+                }
+                launch(Dispatchers.IO) {
+                    MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                    VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
+                }
+                _stage.value = VaultStage.Unlocked
+            } finally {
+                _isPinProcessing.value = false
+            }
         }
-        _stage.value = VaultStage.Unlocked
     }
 
     fun onBiometricError(error: String) {
@@ -367,6 +418,7 @@ class VaultViewModel(
     }
 
     fun cancelPinChangeOrCreation(): Boolean {
+        if (_isPinProcessing.value) return true
         _enteredPin.value = ""
         _pinError.value = null
         pendingFirstPin = ""

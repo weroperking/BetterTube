@@ -66,17 +66,29 @@ object MediaLibraryRestoreUtil {
     }
 
     internal fun buildDedupeKeys(existing: List<DownloadedVideoInfo>): Pair<HashSet<String>, HashSet<Pair<String, Long>>> {
-        val paths = HashSet<String>(existing.size * 2)
-        val nameSizePairs = HashSet<Pair<String, Long>>(existing.size)
+        val paths = HashSet<String>(existing.size * 3)
+        val nameSizePairs = HashSet<Pair<String, Long>>(existing.size * 2)
         existing.forEach { info ->
-            if (info.videoPath.isNotBlank()) paths += info.videoPath
-            if (info.originalPath.isNotBlank()) paths += info.originalPath
+            if (info.videoPath.isNotBlank()) {
+                paths += info.videoPath
+                if (!info.videoPath.startsWith("content://")) {
+                    runCatching { File(info.videoPath).canonicalPath }.getOrNull()?.let { paths += it }
+                }
+            }
+            if (info.originalPath.isNotBlank()) {
+                paths += info.originalPath
+                if (!info.originalPath.startsWith("content://")) {
+                    runCatching { File(info.originalPath).canonicalPath }.getOrNull()?.let { paths += it }
+                }
+            }
             val pathName = extractFileName(info.videoPath)
             if (pathName.isNotBlank() && info.fileSizeBytes > 0L) {
                 nameSizePairs += pathName.lowercase(Locale.US) to info.fileSizeBytes
             }
             if (info.videoTitle.isNotBlank() && info.fileSizeBytes > 0L) {
-                val ext = extractExtension(info.videoPath)
+                val ext = extractExtension(info.videoPath).ifBlank {
+                    extractExtension(pathName)
+                }
                 if (ext.isNotBlank()) {
                     nameSizePairs += "${info.videoTitle.lowercase(Locale.US)}.$ext" to info.fileSizeBytes
                 }
@@ -131,6 +143,7 @@ object MediaLibraryRestoreUtil {
     suspend fun scanAndRestoreExistingMedia(context: Context): RestoreScanResult =
         withContext(Dispatchers.IO) {
             scanMutex.withLock {
+                runCatching { DatabaseUtil.deduplicateActiveLibraryRecords() }
                 val discovered = mutableListOf<DiscoveredMediaEntry>()
                 val subtitlesByParent = HashMap<String, MutableList<String>>()
                 val seenCandidatePaths = HashSet<String>()
@@ -173,6 +186,7 @@ object MediaLibraryRestoreUtil {
     suspend fun restoreFromTreeUri(context: Context, treeUri: Uri): RestoreScanResult =
         withContext(Dispatchers.IO) {
             scanMutex.withLock {
+                runCatching { DatabaseUtil.deduplicateActiveLibraryRecords() }
                 runCatching {
                     context.contentResolver.takePersistableUriPermission(
                         treeUri,
@@ -295,8 +309,17 @@ object MediaLibraryRestoreUtil {
         val privateRoot = runCatching { context.filesDir.canonicalPath }.getOrNull().orEmpty()
         val candidateRoots =
             listOfNotNull(
+                FileUtil.getBetterTubeRootDirectory(),
+                FileUtil.getBetterTubeVideosDirectory(),
+                FileUtil.getBetterTubeAudiosDirectory(),
+                FileUtil.getBetterTubeImagesDirectory(),
                 App.videoDownloadDir.takeIf { it.isNotBlank() }?.let(::File),
                 App.audioDownloadDir.takeIf { it.isNotBlank() }?.let(::File),
+                App.imageDownloadDir.takeIf { it.isNotBlank() }?.let(::File),
+                File(
+                    context.getExternalFilesDir(null) ?: context.filesDir,
+                    FileUtil.BETTERTUBE_ROOT_FOLDER,
+                ),
                 File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                     "BetterTube",
@@ -531,7 +554,9 @@ object MediaLibraryRestoreUtil {
     private fun extractFileName(pathOrUri: String): String {
         if (pathOrUri.isBlank()) return ""
         return if (pathOrUri.startsWith("content://")) {
-            Uri.parse(pathOrUri).lastPathSegment?.substringAfterLast('/').orEmpty()
+            runCatching { FileUtil.resolveDisplayFileName(pathOrUri) }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: Uri.parse(pathOrUri).lastPathSegment?.substringAfterLast('/').orEmpty()
         } else {
             File(pathOrUri).name
         }

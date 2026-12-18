@@ -295,21 +295,64 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             }
         }
 
+    private fun isCancellationThrowable(throwable: Throwable?): Boolean {
+        var current: Throwable? = throwable
+        var depth = 0
+        val visited = HashSet<Throwable>()
+        while (current != null && depth < 10 && visited.add(current)) {
+            if (current is CancellationException || current is YoutubeDL.CanceledException) {
+                return true
+            }
+            val className = current::class.java.name
+            val message = current.message.orEmpty()
+            if (className.contains("CancellationException", ignoreCase = true) ||
+                className.contains("JobCancellationException", ignoreCase = true) ||
+                className.contains("CanceledException", ignoreCase = true) ||
+                BrokenSiteReportUtil.isCancellationNoise(message)
+            ) {
+                return true
+            }
+            if (current.suppressedExceptions.any { sup -> isCancellationThrowable(sup) }) {
+                return true
+            }
+            current = current.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun buildCleanErrorReport(throwable: Throwable, url: String): String {
+        val host = BrokenSiteReportUtil.extractHostOnly(url)
+        val raw =
+            buildString {
+                throwable.message?.takeIf { it.isNotBlank() }?.let { append(it) }
+                val causeMsg = throwable.cause?.message?.takeIf { it.isNotBlank() }
+                if (!causeMsg.isNullOrBlank() && !contains(causeMsg)) {
+                    if (isNotEmpty()) append('\n')
+                    append(causeMsg)
+                }
+            }.ifBlank { throwable.toString() }
+        return BrokenSiteReportUtil.sanitizeErrorExcerpt(raw, host)
+    }
+
     private fun Task.updateRunningProgress(
         progressPercentage: Float,
         text: String,
         onUpdated: (progressInt: Int, title: String) -> Unit = { _, _ -> },
     ) {
         val clampedPct = progressPercentage.coerceIn(0f, 99f)
-        val progress = clampedPct / 100f
+        val rawProgress = clampedPct / 100f
+        var effectivePctInt = clampedPct.toInt()
         val title =
             synchronized(stateLock) {
                 val prevState = taskStateMap[this] ?: return@synchronized null
                 val preState = prevState.downloadState
                 if (preState is Running) {
+                    val monotonicProgress = maxOf(preState.progress, rawProgress)
+                    effectivePctInt = (monotonicProgress * 100f).toInt().coerceIn(0, 99)
                     taskStateMap[this] =
                         prevState.copy(
-                            downloadState = preState.copy(progress = progress, progressText = text)
+                            downloadState = preState.copy(progress = monotonicProgress, progressText = text)
                         )
                     prevState.viewState.title
                 } else {
@@ -317,7 +360,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 }
             }
         if (title != null) {
-            onUpdated(clampedPct.toInt(), title)
+            onUpdated(effectivePctInt, title)
         }
     }
 
@@ -469,23 +512,15 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
                     }
                     .onFailure { throwable ->
-                        if (
-                            throwable is YoutubeDL.CanceledException ||
-                                throwable is CancellationException
-                        ) {
+                        if (isCancellationThrowable(throwable)) {
                             return@onFailure
                         }
                         task.downloadState = Error(throwable = throwable, action = FetchInfo)
-                        val host = BrokenSiteReportUtil.extractHostOnly(url)
                         NotificationUtil.notifyError(
                             title = viewState.title,
                             textId = R.string.fetch_info_error_msg,
                             notificationId = notificationId,
-                            report =
-                                BrokenSiteReportUtil.sanitizeErrorExcerpt(
-                                    throwable.message ?: throwable.toString(),
-                                    host,
-                                ),
+                            report = buildCleanErrorReport(throwable, url),
                         )
                     }
             }
@@ -604,10 +639,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         markCompleted(pathList.firstOrNull(), text)
                     }
                     .onFailure { throwable ->
-                        if (
-                            throwable is YoutubeDL.CanceledException ||
-                                throwable is CancellationException
-                        ) {
+                        if (isCancellationThrowable(throwable)) {
                             return@onFailure
                         }
 
@@ -615,29 +647,90 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         if (isYouTube && preferences.extractAudio) {
                             val directPath =
                                 runCatching {
-                                    val targetDir =
-                                        File(
-                                            if (preferences.privateDirectory) App.privateDownloadDir
-                                            else App.audioDownloadDir
-                                        )
-                                    YouTubeMusicSyncHelper.downloadDirectAudioStream(
-                                        watchUrl = url,
-                                        targetDir = targetDir,
-                                        customTitle = preferences.newTitle.ifBlank { info?.title.orEmpty() },
-                                        preferredExt = if (preferences.audioConvertFormat == CONVERT_MP3) "mp3" else "m4a",
-                                        cookieHeader = preferences.cookieHeader,
-                                        progressCallback = { pct, text ->
-                                            updateRunningProgress(pct, text) { progressInt, title ->
-                                                NotificationUtil.notifyProgress(
-                                                    notificationId = notificationId,
-                                                    progress = progressInt,
-                                                    text = text,
-                                                    title = title,
-                                                    taskId = id,
+                                    val stagingDir =
+                                        File(appContext.cacheDir, "ytm_direct_${id.hashCode()}")
+                                            .apply { mkdirs() }
+                                    try {
+                                        val downloadedTempPath =
+                                            YouTubeMusicSyncHelper.downloadDirectAudioStream(
+                                                watchUrl = url,
+                                                targetDir = stagingDir,
+                                                customTitle =
+                                                    preferences.newTitle.ifBlank { info?.title.orEmpty() },
+                                                preferredExt =
+                                                    if (preferences.audioConvertFormat == CONVERT_MP3) "mp3"
+                                                    else "m4a",
+                                                cookieHeader = preferences.cookieHeader,
+                                                progressCallback = { pct, text ->
+                                                    updateRunningProgress(pct, text) { progressInt, title ->
+                                                        NotificationUtil.notifyProgress(
+                                                            notificationId = notificationId,
+                                                            progress = progressInt,
+                                                            text = text,
+                                                            title = title,
+                                                            taskId = id,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        val tempFile = downloadedTempPath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
+                                        if (tempFile != null) {
+                                            val ext = tempFile.extension.ifBlank { "m4a" }
+                                            val persistedPath =
+                                                DownloadUtil.persistFileToOrganizedStorage(
+                                                    sourceTempFile = tempFile,
+                                                    sanitizedTitle =
+                                                        tempFile.nameWithoutExtension.ifBlank {
+                                                            DownloadUtil.sanitizeStrictTrackFilename(
+                                                                preferences.newTitle.ifBlank {
+                                                                    info?.title.orEmpty()
+                                                                }
+                                                            )
+                                                        },
+                                                    ext = ext,
+                                                    isImageOrGif = false,
+                                                    mediaUrl = url,
+                                                    preferences = preferences,
+                                                )
+                                            if (!preferences.privateMode) {
+                                                val cleanTitle =
+                                                    DownloadUtil.sanitizeDownloadTitle(
+                                                        rawTitle =
+                                                            preferences.newTitle.ifBlank {
+                                                                info?.title.orEmpty()
+                                                            },
+                                                        extractor = info?.extractorKey.orEmpty(),
+                                                        id = info?.id.orEmpty(),
+                                                    )
+                                                com.bettertube.app.util.DatabaseUtil.insertInfoReturning(
+                                                    com.bettertube.app.database.objects.DownloadedVideoInfo(
+                                                        id = 0,
+                                                        videoTitle = cleanTitle,
+                                                        videoAuthor =
+                                                            info?.uploader
+                                                                ?: info?.channel
+                                                                ?: "",
+                                                        videoUrl = url,
+                                                        thumbnailUrl =
+                                                            viewState.thumbnailUrl.orEmpty(),
+                                                        videoPath = persistedPath,
+                                                        extractor =
+                                                            info?.extractorKey?.ifBlank { "YouTube" }
+                                                                ?: "YouTube",
+                                                        durationSeconds = info?.duration?.toInt() ?: 0,
+                                                        fileSizeBytes = tempFile.length(),
+                                                        qualityTag = ext.uppercase(java.util.Locale.US),
+                                                        hasSubtitles = false,
+                                                    )
                                                 )
                                             }
-                                        },
-                                    )
+                                            persistedPath
+                                        } else {
+                                            null
+                                        }
+                                    } finally {
+                                        stagingDir.deleteRecursively()
+                                    }
                                 }.getOrNull()
 
                             if (directPath != null) {
@@ -650,16 +743,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
 
                         downloadState = Error(throwable = throwable, action = Download)
-                        val host = BrokenSiteReportUtil.extractHostOnly(url)
                         NotificationUtil.notifyError(
                             title = viewState.title,
                             textId = R.string.download_error_msg,
                             notificationId = notificationId,
-                            report =
-                                BrokenSiteReportUtil.sanitizeErrorExcerpt(
-                                    throwable.message ?: throwable.toString(),
-                                    host,
-                                ),
+                            report = buildCleanErrorReport(throwable, url),
                         )
                     }
             }
@@ -695,9 +783,10 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         markCompleted(pathList.firstOrNull(), text)
                     }
                     .onFailure { throwable ->
-                        if (throwable is CancellationException) {
+                        if (isCancellationThrowable(throwable)) {
                             return@onFailure
                         }
+                        val currentFloorPct = ((downloadState as? Running)?.progress ?: 0f) * 100f
                         val fallbackInfo = info
                         if (fallbackInfo != null) {
                             Log.w(TAG, "Adaptive direct download failed (${throwable.message}); falling back to yt-dlp", throwable)
@@ -705,6 +794,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 videoInfo = fallbackInfo,
                                 taskId = id,
                                 downloadPreferences = preferences,
+                                minProgressFloor = currentFloorPct,
                                 progressCallback = { progressPercentage, _, text ->
                                     updateRunningProgress(progressPercentage, text) { progressInt, title ->
                                         NotificationUtil.notifyProgress(
@@ -725,22 +815,26 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 markCompleted(pathList.firstOrNull(), text)
                                 return@launch
                             }.onFailure { fallbackErr ->
+                                if (isCancellationThrowable(fallbackErr)) {
+                                    return@onFailure
+                                }
                                 downloadState = Error(throwable = fallbackErr, action = Download)
-                                val host = BrokenSiteReportUtil.extractHostOnly(url)
                                 NotificationUtil.notifyError(
                                     title = viewState.title,
                                     textId = R.string.download_error_msg,
                                     notificationId = notificationId,
-                                    report =
-                                        BrokenSiteReportUtil.sanitizeErrorExcerpt(
-                                            fallbackErr.message ?: fallbackErr.toString(),
-                                            host,
-                                        ),
+                                    report = buildCleanErrorReport(fallbackErr, url),
                                 )
                                 return@launch
                             }
                         }
                         downloadState = Error(throwable = throwable, action = Download)
+                        NotificationUtil.notifyError(
+                            title = viewState.title,
+                            textId = R.string.download_error_msg,
+                            notificationId = notificationId,
+                            report = buildCleanErrorReport(throwable, url),
+                        )
                     }
             }
         downloadState = Running(job = job, taskId = id)
@@ -775,9 +869,10 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         markCompleted(pathList.firstOrNull(), text)
                     }
                     .onFailure { throwable ->
-                        if (throwable is CancellationException) {
+                        if (isCancellationThrowable(throwable)) {
                             return@onFailure
                         }
+                        val currentFloorPct = ((downloadState as? Running)?.progress ?: 0f) * 100f
                         val fallbackInfo = info
                         if (!spec.isImageOrGif && fallbackInfo != null) {
                             Log.w(TAG, "Direct stream failed (${throwable.message}); falling back to yt-dlp", throwable)
@@ -785,6 +880,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 videoInfo = fallbackInfo,
                                 taskId = id,
                                 downloadPreferences = preferences,
+                                minProgressFloor = currentFloorPct,
                                 progressCallback = { progressPercentage, _, text ->
                                     updateRunningProgress(progressPercentage, text) { progressInt, title ->
                                         NotificationUtil.notifyProgress(
@@ -805,32 +901,25 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 markCompleted(pathList.firstOrNull(), text)
                                 return@launch
                             }.onFailure { fallbackErr ->
+                                if (isCancellationThrowable(fallbackErr)) {
+                                    return@onFailure
+                                }
                                 downloadState = Error(throwable = fallbackErr, action = Download)
-                                val host = BrokenSiteReportUtil.extractHostOnly(url)
                                 NotificationUtil.notifyError(
                                     title = viewState.title,
                                     textId = R.string.download_error_msg,
                                     notificationId = notificationId,
-                                    report =
-                                        BrokenSiteReportUtil.sanitizeErrorExcerpt(
-                                            fallbackErr.message ?: fallbackErr.toString(),
-                                            host,
-                                        ),
+                                    report = buildCleanErrorReport(fallbackErr, url),
                                 )
                                 return@launch
                             }
                         }
                         downloadState = Error(throwable = throwable, action = Download)
-                        val host = BrokenSiteReportUtil.extractHostOnly(url)
                         NotificationUtil.notifyError(
                             title = viewState.title,
                             textId = R.string.download_error_msg,
                             notificationId = notificationId,
-                            report =
-                                BrokenSiteReportUtil.sanitizeErrorExcerpt(
-                                    throwable.message ?: throwable.toString(),
-                                    host,
-                                ),
+                            report = buildCleanErrorReport(throwable, url),
                         )
                     }
             }
@@ -891,23 +980,15 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
                     }
                     .onFailure { throwable ->
-                        if (
-                            throwable is YoutubeDL.CanceledException ||
-                                throwable is CancellationException
-                        ) {
+                        if (isCancellationThrowable(throwable)) {
                             return@onFailure
                         }
                         downloadState = Error(throwable = throwable, action = Download)
-                        val host = BrokenSiteReportUtil.extractHostOnly(url)
                         NotificationUtil.notifyError(
                             title = viewState.title,
                             textId = R.string.download_error_msg,
                             notificationId = notificationId,
-                            report =
-                                BrokenSiteReportUtil.sanitizeErrorExcerpt(
-                                    throwable.message ?: throwable.toString(),
-                                    host,
-                                ),
+                            report = buildCleanErrorReport(throwable, url),
                         )
                     }
                     .onSuccess {

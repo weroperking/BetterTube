@@ -201,7 +201,7 @@ object FastMediaExtractor {
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(180, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.MINUTES)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -1332,13 +1332,18 @@ object FastMediaExtractor {
 
             // Always inspect videos (regular video pins, story_pin_data, v.pinimg.com, og:video, WebView intercepted)
             // BEFORE concluding it's an image pin (fixes #15).
-            val deepVideos = FastSocialExtractors.extractPinterestVideoUrlsDeep(rootObj, html)
+            val deepVideos = FastSocialExtractors.extractPinterestVideoUrlsDeep(rootObj, html, finalUrl)
             val discoveredVideos =
-                (deepVideos + extraVideos)
-                    .map(::unescapeJsonUrl)
-                    .filter { it.startsWith("http") && (it.contains(".mp4", ignoreCase = true) || it.contains(".m3u8", ignoreCase = true) || it.contains("pinimg.com/videos", ignoreCase = true)) }
-                    .sortedBy { if (it.contains(".m3u8", ignoreCase = true)) 1 else 0 }
-                    .distinct()
+                FastSocialExtractors.deduplicatePinterestVideoUrls(
+                    (deepVideos + extraVideos)
+                        .map(::unescapeJsonUrl)
+                        .filter {
+                            it.startsWith("http") &&
+                                (it.contains(".mp4", ignoreCase = true) ||
+                                    it.contains(".m3u8", ignoreCase = true) ||
+                                    it.contains("pinimg.com/videos", ignoreCase = true))
+                        }
+                )
             if (discoveredVideos.isNotEmpty() && !allowVideoFallback) {
                 return null
             }
@@ -3240,15 +3245,38 @@ object FastMediaExtractor {
         }.getOrNull()
 
     internal fun resolveCookiesForUrl(url: String, overrideCookie: String = ""): String {
-        if (overrideCookie.isNotBlank()) return overrideCookie
-        val webViewCookie =
-            runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull().orEmpty()
-        if (webViewCookie.isNotBlank()) return webViewCookie
+        val merged = LinkedHashMap<String, String>()
+        fun absorbHeader(raw: String) {
+            if (raw.isBlank()) return
+            raw.split(';').forEach { part ->
+                val idx = part.indexOf('=')
+                if (idx <= 0) return@forEach
+                val k = part.substring(0, idx).trim()
+                val v = part.substring(idx + 1).trim()
+                if (k.isNotEmpty() && v.isNotEmpty() && !merged.containsKey(k)) {
+                    merged[k] = v
+                }
+            }
+        }
+
+        absorbHeader(overrideCookie)
+        val manager = runCatching { CookieManager.getInstance() }.getOrNull()
+        if (manager != null) {
+            absorbHeader(runCatching { manager.getCookie(url) }.getOrNull().orEmpty())
+            if (isLikelyYouTubeUrl(url)) {
+                absorbHeader(runCatching { manager.getCookie("https://www.youtube.com") }.getOrNull().orEmpty())
+                absorbHeader(runCatching { manager.getCookie("https://music.youtube.com") }.getOrNull().orEmpty())
+            }
+        }
         val cookiesFile = App.context.getCookiesFile()
         if (cookiesFile.exists()) {
-            return parseNetscapeCookiesForUrl(cookiesFile, url)
+            absorbHeader(parseNetscapeCookiesForUrl(cookiesFile, url))
+            if (isLikelyYouTubeUrl(url)) {
+                absorbHeader(parseNetscapeCookiesForUrl(cookiesFile, "https://www.youtube.com"))
+                absorbHeader(parseNetscapeCookiesForUrl(cookiesFile, "https://music.youtube.com"))
+            }
         }
-        return ""
+        return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     private fun parseNetscapeCookiesForUrl(file: File, url: String): String {
@@ -3542,6 +3570,7 @@ object FastMediaExtractor {
         val userAgent: String,
         val androidSdkVersion: Int?,
         val innertubeHost: String,
+        val supportsWebAuth: Boolean = false,
     )
 
     private suspend fun extractYouTubeMetadataFast(url: String, cookieHeader: String = ""): VideoInfo? {
@@ -3555,6 +3584,10 @@ object FastMediaExtractor {
                 else -> "https://www.youtube.com/watch?v=$videoId"
             }
         val targetHost = if (isMusic) "music.youtube.com" else "www.youtube.com"
+        val effectiveCookie =
+            if (AccountAuthManager.hasAuthTokensInCookieHeader(cookieHeader)) cookieHeader
+            else resolveCookiesForUrl(url, cookieHeader)
+        val hasWebAuth = AccountAuthManager.hasAuthTokensInCookieHeader(effectiveCookie)
 
         val clients =
             buildList {
@@ -3562,44 +3595,61 @@ object FastMediaExtractor {
                     add(
                         InnertubeClientProfile(
                             clientName = "ANDROID_MUSIC",
-                            clientVersion = "6.42.52",
+                            clientVersion = "7.29.52",
                             clientNameHeader = "67",
-                            userAgent = "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14) gzip",
+                            userAgent = "com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14) gzip",
                             androidSdkVersion = 34,
                             innertubeHost = "music.youtube.com",
+                            supportsWebAuth = false,
                         )
                     )
                 }
                 add(
                     InnertubeClientProfile(
-                        clientName = "IOS",
-                        clientVersion = "19.29.1",
-                        clientNameHeader = "5",
-                        userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
-                        androidSdkVersion = null,
-                        innertubeHost = targetHost,
+                        clientName = "ANDROID_VR",
+                        clientVersion = "1.62.27",
+                        clientNameHeader = "28",
+                        userAgent = "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                        androidSdkVersion = 32,
+                        innertubeHost = "www.youtube.com",
+                        supportsWebAuth = false,
                     )
                 )
                 add(
                     InnertubeClientProfile(
-                        clientName = "ANDROID_VR",
-                        clientVersion = "1.56.21",
-                        clientNameHeader = "28",
-                        userAgent = "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                        androidSdkVersion = 32,
-                        innertubeHost = "www.youtube.com",
+                        clientName = "IOS",
+                        clientVersion = "20.10.4",
+                        clientNameHeader = "5",
+                        userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)",
+                        androidSdkVersion = null,
+                        innertubeHost = targetHost,
+                        supportsWebAuth = false,
                     )
                 )
                 add(
                     InnertubeClientProfile(
                         clientName = "ANDROID",
-                        clientVersion = "19.29.37",
+                        clientVersion = "20.10.38",
                         clientNameHeader = "3",
-                        userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
+                        userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
                         androidSdkVersion = 34,
                         innertubeHost = targetHost,
+                        supportsWebAuth = false,
                     )
                 )
+                if (hasWebAuth) {
+                    add(
+                        InnertubeClientProfile(
+                            clientName = "TVHTML5",
+                            clientVersion = "7.20250319.10.00",
+                            clientNameHeader = "7",
+                            userAgent = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/7.0 TV Safari/537.36",
+                            androidSdkVersion = null,
+                            innertubeHost = "www.youtube.com",
+                            supportsWebAuth = true,
+                        )
+                    )
+                }
             }
 
         val racedResult =
@@ -3617,8 +3667,9 @@ object FastMediaExtractor {
                                     clientNameHeader = profile.clientNameHeader,
                                     userAgent = profile.userAgent,
                                     androidSdkVersion = profile.androidSdkVersion,
-                                    cookieHeader = cookieHeader,
+                                    cookieHeader = if (profile.supportsWebAuth) effectiveCookie else "",
                                     innertubeHost = profile.innertubeHost,
+                                    supportsWebAuth = profile.supportsWebAuth,
                                 )
                             resultsChannel.trySend(res)
                         }
@@ -3626,14 +3677,14 @@ object FastMediaExtractor {
 
                 var fallbackCandidate: VideoInfo? = null
                 var winner: VideoInfo? = null
-                repeat(clients.size) {
+                for (i in 0 until clients.size) {
                     val info = resultsChannel.receive()
                     if (info != null) {
                         val hasDirectStreamUrl =
                             info.formats.orEmpty().any { fmt -> !fmt.url.isNullOrBlank() && fmt.url.startsWith("http") }
                         if (hasDirectStreamUrl) {
                             winner = info
-                            return@repeat
+                            break
                         } else if (fallbackCandidate == null) {
                             fallbackCandidate = info
                         }
@@ -3657,11 +3708,14 @@ object FastMediaExtractor {
         androidSdkVersion: Int?,
         cookieHeader: String = "",
         innertubeHost: String = "www.youtube.com",
+        supportsWebAuth: Boolean = false,
     ): VideoInfo? {
         return try {
             val payload =
                 JSONObject().apply {
                     put("videoId", videoId)
+                    put("contentCheckOk", true)
+                    put("racyCheckOk", true)
                     put(
                         "context",
                         JSONObject().apply {
@@ -3690,7 +3744,7 @@ object FastMediaExtractor {
                     .header("X-YouTube-Client-Version", clientVersion)
                     .header("Origin", "https://$innertubeHost")
                     .apply {
-                        if (cookieHeader.isNotBlank()) {
+                        if (supportsWebAuth && cookieHeader.isNotBlank()) {
                             header("Cookie", cookieHeader)
                             FastPlaylistAndAudioExtractor.buildYouTubeSapisidAuthHeader(cookieHeader)?.let { (auth, origin) ->
                                 header("Authorization", auth)
@@ -4172,6 +4226,8 @@ object FastMediaExtractor {
         val refererUrl: String,
         val cookieHeader: String,
         val durationSeconds: Int,
+        val videoExpectedBytes: Long = -1L,
+        val audioExpectedBytes: Long = -1L,
     )
 
     fun resolveAdaptiveDirectSpec(
@@ -4297,6 +4353,8 @@ object FastMediaExtractor {
             refererUrl = pageReferer,
             cookieHeader = cookieOverride,
             durationSeconds = durationSec,
+            videoExpectedBytes = (chosenVideo.fileSize ?: chosenVideo.fileSizeApprox ?: -1.0).toLong(),
+            audioExpectedBytes = (chosenAudio.fileSize ?: chosenAudio.fileSizeApprox ?: -1.0).toLong(),
         )
     }
 

@@ -711,24 +711,74 @@ internal object FastSocialExtractors {
      * and `.m3u8` streams (regular video pins, story_pin_data / Idea Pins, carousel pins) BEFORE
      * falling back to `og:image`.
      */
-    internal fun extractPinterestVideoUrlsDeep(pwsRoot: JSONObject?, html: String): List<String> {
-        val mp4Urls = LinkedHashSet<String>()
-        val hlsUrls = LinkedHashSet<String>()
+    internal fun derivePinterestVideoClipKey(url: String): String {
+        val noQuery = url.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        val rawStem = noQuery.substringAfterLast('/').substringBeforeLast('.')
+        val normalizedStem = rawStem.replace(Regex("""(?:_t\d+|_hls|_\d{3,4}[pw])$"""), "")
+        return if (normalizedStem.length >= 16 && normalizedStem.all { it.isLetterOrDigit() || it == '_' || it == '-' }) {
+            normalizedStem
+        } else {
+            Regex("""/videos/(?:mc|iht|hls|expmp4)?/?(?:\d+p/)?(.+?)\.(?:mp4|m3u8)$""", RegexOption.IGNORE_CASE)
+                .find(noQuery)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.replace(Regex("""(?:_t\d+|_hls|_\d{3,4}[pw])$"""), "")
+                ?.trim('/')
+                ?: noQuery
+        }
+    }
 
-        fun addVideoUrl(raw: String?) {
+    internal fun deduplicatePinterestVideoUrls(urls: List<String>): List<String> {
+        if (urls.isEmpty()) return emptyList()
+        fun qualityScore(u: String): Int {
+            val lower = u.lowercase(Locale.US)
+            val extBonus = if (lower.contains(".mp4")) 10_000 else if (lower.contains(".m3u8")) 0 else 5_000
+            val resScore =
+                when {
+                    lower.contains("/1080p/") -> 1080
+                    lower.contains("/720p/") -> 720
+                    lower.contains("/480p/") -> 480
+                    lower.contains("/360p/") -> 360
+                    lower.contains("/expmp4/") -> 700
+                    else -> 500
+                }
+            return extBonus + resScore
+        }
+
+        val bestByClip = LinkedHashMap<String, String>()
+        for (raw in urls) {
+            val clean = raw.trim()
+            if (!clean.startsWith("http")) continue
+            val key = derivePinterestVideoClipKey(clean)
+            val existing = bestByClip[key]
+            if (existing == null || qualityScore(clean) > qualityScore(existing)) {
+                bestByClip[key] = clean
+            }
+        }
+        return bestByClip.values.toList()
+    }
+
+    internal fun extractPinterestVideoUrlsDeep(
+        pwsRoot: JSONObject?,
+        html: String,
+        targetPinUrl: String = "",
+    ): List<String> {
+        val primaryCandidates = mutableListOf<String>()
+        val fallbackCandidates = mutableListOf<String>()
+
+        fun collectVideoUrl(raw: String?, dest: MutableList<String>) {
             val clean = raw?.let { FastMediaExtractor.unescapeJsonUrl(it) }?.trim().orEmpty()
             if (!clean.startsWith("http")) return
             val lower = clean.lowercase(Locale.US)
-            when {
-                lower.contains(".mp4") -> mp4Urls.add(clean)
-                lower.contains(".m3u8") -> hlsUrls.add(clean)
-                lower.contains("pinimg.com/videos/") && !lower.contains("thumbnails") -> {
-                    mp4Urls.add(clean)
-                }
+            if (lower.contains(".mp4") ||
+                lower.contains(".m3u8") ||
+                (lower.contains("pinimg.com/videos/") && !lower.contains("thumbnails"))
+            ) {
+                dest.add(clean)
             }
         }
 
-        fun walkJson(node: Any?) {
+        fun walkJson(node: Any?, dest: MutableList<String>) {
             when (node) {
                 is JSONObject -> {
                     for (listKey in listOf("video_list", "videoList")) {
@@ -758,34 +808,61 @@ internal object FastSocialExtractors {
                                     }
                                 }
                             }
-                            if (bestMp4 != null) mp4Urls.add(bestMp4)
-                            if (bestHls != null) hlsUrls.add(bestHls)
+                            if (bestMp4 != null) dest.add(bestMp4)
+                            if (bestHls != null) dest.add(bestHls)
                         }
                     }
                     for (directKey in listOf("video_url", "videoUrl")) {
-                        addVideoUrl(node.optString(directKey))
+                        collectVideoUrl(node.optString(directKey), dest)
                     }
                     val keys = node.keys()
                     while (keys.hasNext()) {
-                        walkJson(node.opt(keys.next()))
+                        walkJson(node.opt(keys.next()), dest)
                     }
                 }
                 is JSONArray -> {
                     for (i in 0 until node.length()) {
-                        walkJson(node.opt(i))
+                        walkJson(node.opt(i), dest)
                     }
                 }
             }
         }
 
+        val pinId = Regex("""/pin/(\d+)""").find(targetPinUrl)?.groupValues?.getOrNull(1)
         if (pwsRoot != null) {
-            walkJson(pwsRoot)
+            val pinsObj =
+                pwsRoot.optJSONObject("props")
+                    ?.optJSONObject("initialReduxState")
+                    ?.optJSONObject("pins")
+            val primaryPinObj =
+                when {
+                    pinId != null && pinsObj?.optJSONObject(pinId) != null -> pinsObj.optJSONObject(pinId)
+                    pinsObj != null && pinsObj.length() > 0 -> {
+                        val firstKey = pinsObj.keys().next()
+                        pinsObj.optJSONObject(firstKey)
+                    }
+                    else -> null
+                }
+            if (primaryPinObj != null) {
+                walkJson(primaryPinObj, primaryCandidates)
+            }
+            if (primaryCandidates.isEmpty()) {
+                walkJson(pwsRoot, fallbackCandidates)
+            }
         }
 
         Regex("""window\.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__\([^,]+,\s*(\{.*?\})\);""")
             .findAll(html)
             .forEach { match ->
-                runCatching { walkJson(JSONObject(match.groupValues[1])) }
+                runCatching {
+                    val obj = JSONObject(match.groupValues[1])
+                    val pinData = obj.optJSONObject("data")?.optJSONObject("v3GetPinQueryv2")?.optJSONObject("data")
+                    if (pinData != null) {
+                        walkJson(pinData, primaryCandidates)
+                    } else if (primaryCandidates.isEmpty()) {
+                        walkJson(obj, fallbackCandidates)
+                    }
+                }
             }
 
         val ogVid =
@@ -793,14 +870,17 @@ internal object FastSocialExtractors {
                 ?: FastMediaExtractor.extractMetaContent(html, "og:video:secure_url")
                 ?: FastMediaExtractor.extractMetaContent(html, "twitter:player:stream")
         if (!ogVid.isNullOrBlank()) {
-            addVideoUrl(ogVid)
+            collectVideoUrl(ogVid, primaryCandidates)
         }
 
-        Regex("""https?://v\d*\.pinimg\.com/videos/[^"'\s\\<>]+\.(?:mp4|m3u8)(?:\?[^"'\s\\<>]*)?""", RegexOption.IGNORE_CASE)
-            .findAll(html)
-            .forEach { m -> addVideoUrl(m.value) }
+        if (primaryCandidates.isEmpty() && fallbackCandidates.isEmpty()) {
+            Regex("""https?://v\d*\.pinimg\.com/videos/[^"'\s\\<>]+\.(?:mp4|m3u8)(?:\?[^"'\s\\<>]*)?""", RegexOption.IGNORE_CASE)
+                .findAll(html)
+                .forEach { m -> collectVideoUrl(m.value, fallbackCandidates) }
+        }
 
-        return (mp4Urls + hlsUrls).toList()
+        val rawCombined = primaryCandidates.ifEmpty { fallbackCandidates }
+        return deduplicatePinterestVideoUrls(rawCombined)
     }
 
     internal fun looksLikePinterestVideoPin(pwsRoot: JSONObject?, html: String): Boolean {

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,6 +86,7 @@ import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.SettingsGroupCard
 import com.bettertube.app.ui.components.SettingsGroupDivider
 import com.bettertube.app.ui.components.SettingsRow
+import com.bettertube.app.ui.components.player.formatPlaytimeShort
 import com.bettertube.app.ui.theme.BetterTubeColors
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
@@ -102,6 +105,7 @@ fun MainSettingsScreen(
     onOpenShareSheet: () -> Unit,
     modifier: Modifier = Modifier,
     contentRegion: String = "",
+    totalPlaytimeSeconds: Long = 0L,
     accountAvatarUrl: String? = null,
     isAccountSignedIn: Boolean = false,
 ) {
@@ -152,6 +156,23 @@ fun MainSettingsScreen(
                         title = stringResource(R.string.settings_notification_settings),
                         onClick = { onNavigate(SettingsRoute.NotificationSettings) },
                         testTag = "settings_notifications_row",
+                    )
+                    SettingsGroupDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Headphones,
+                        iconTint = accentColor,
+                        title = stringResource(R.string.settings_playback_title),
+                        onClick = { onNavigate(SettingsRoute.PlaybackSettings) },
+                        testTag = "settings_playback_row",
+                    )
+                    SettingsGroupDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.Schedule,
+                        iconTint = accentColor,
+                        title = stringResource(R.string.settings_playtime_title),
+                        value = if (totalPlaytimeSeconds > 0L) formatPlaytimeShort(totalPlaytimeSeconds) else null,
+                        onClick = { onNavigate(SettingsRoute.Playtime) },
+                        testTag = "settings_playtime_row",
                     )
                     SettingsGroupDivider()
                     SettingsRow(

@@ -11,6 +11,10 @@ data class VaultShareImportResult(
     val lockedCount: Int,
     val primaryCategory: MediaItemCategory,
     val pendingDeleteUris: List<Uri> = emptyList(),
+    val importedRecordIds: List<Int> = emptyList(),
+    val unresolvedUris: List<Uri> = emptyList(),
+    val resolvedOriginalPaths: List<String> = emptyList(),
+    val deletedDirectlyCount: Int = 0,
 )
 
 object VaultShareHelper {
@@ -109,15 +113,23 @@ object VaultShareHelper {
         }
 
         var totalLocked = 0
+        var totalDeletedDirectly = 0
         var bestCategory: MediaItemCategory? = null
         var bestCount = -1
         val allPendingDeletes = mutableListOf<Uri>()
+        val allImportedIds = mutableListOf<Int>()
+        val allUnresolvedUris = mutableListOf<Uri>()
+        val allResolvedOriginalPaths = mutableListOf<String>()
 
         grouped.forEach { (category, groupUris) ->
             val outcome = MediaLibraryActions.importMediaIntoVault(context, groupUris, category)
             val imported = outcome.importedCount
             totalLocked += imported
+            totalDeletedDirectly += outcome.deletedDirectlyCount
             allPendingDeletes += outcome.pendingDeleteUris
+            allImportedIds += outcome.importedRecordIds
+            allUnresolvedUris += outcome.unresolvedUris
+            allResolvedOriginalPaths += outcome.resolvedOriginalPaths
             if (imported > bestCount) {
                 bestCount = imported
                 bestCategory = category
@@ -129,6 +141,10 @@ object VaultShareHelper {
             lockedCount = totalLocked,
             primaryCategory = if (totalLocked > 0) bestCategory ?: fallbackCategory else fallbackCategory,
             pendingDeleteUris = allPendingDeletes.distinctBy { it.toString() },
+            importedRecordIds = allImportedIds,
+            unresolvedUris = allUnresolvedUris.distinctBy { it.toString() },
+            resolvedOriginalPaths = allResolvedOriginalPaths.distinct(),
+            deletedDirectlyCount = totalDeletedDirectly,
         )
     }
 

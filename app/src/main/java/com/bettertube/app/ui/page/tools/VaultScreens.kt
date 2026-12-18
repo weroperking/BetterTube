@@ -7,6 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -93,6 +99,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -157,6 +164,7 @@ fun VaultRouteScreen(
     val stage by viewModel.stage.collectAsStateWithLifecycle()
     val enteredPin by viewModel.enteredPin.collectAsStateWithLifecycle()
     val pinError by viewModel.pinError.collectAsStateWithLifecycle()
+    val isPinProcessing by viewModel.isPinProcessing.collectAsStateWithLifecycle()
     val securityState by viewModel.securityState.collectAsStateWithLifecycle()
     val activeCategory by viewModel.activeCategory.collectAsStateWithLifecycle()
     val counts by viewModel.categoryCounts.collectAsStateWithLifecycle()
@@ -304,10 +312,20 @@ fun VaultRouteScreen(
                     VaultStage.ConfirmChangePin -> stringResource(R.string.vault_confirm_new_pin)
                     else -> stringResource(R.string.vault_enter_password)
                 }
+            val processingText =
+                stringResource(
+                    if (stage == VaultStage.EnterPin) {
+                        R.string.vault_unlocking_progress
+                    } else {
+                        R.string.vault_securing_progress
+                    }
+                )
             VaultPinScreen(
                 prompt = promptText,
                 enteredLength = enteredPin.length,
                 errorMessage = pinError,
+                isProcessing = isPinProcessing,
+                processingLabel = processingText,
                 showBiometricButton =
                     stage == VaultStage.EnterPin &&
                         securityState.biometricEnabled &&
@@ -457,10 +475,87 @@ fun VaultRouteScreen(
 }
 
 @Composable
+internal fun VaultMascotOrbitalHalo(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    ringSize: androidx.compose.ui.unit.Dp = 148.dp,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = modifier.size(ringSize), contentAlignment = Alignment.Center) {
+        if (active) {
+            val accent = MaterialTheme.betterTubeColors.accent
+            val subtle = MaterialTheme.betterTubeColors.borderSubtle.copy(alpha = 0.45f)
+            val transition = rememberInfiniteTransition(label = "vault_mascot_halo")
+            val rotationDeg by
+                transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(durationMillis = 1050, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                    label = "halo_rotation",
+                )
+            val pulseAlpha by
+                transition.animateFloat(
+                    initialValue = 0.45f,
+                    targetValue = 0.95f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(durationMillis = 700, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "halo_pulse",
+                )
+            Canvas(
+                modifier =
+                    Modifier.fillMaxSize().testTag("vault_mascot_processing_halo")
+            ) {
+                val strokePx = 3.dp.toPx()
+                val inset = strokePx * 1.5f
+                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val arcTopLeft = Offset(inset, inset)
+                drawArc(
+                    color = subtle,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx),
+                )
+                drawArc(
+                    color = accent.copy(alpha = pulseAlpha),
+                    startAngle = rotationDeg,
+                    sweepAngle = 108f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = accent.copy(alpha = pulseAlpha * 0.45f),
+                    startAngle = rotationDeg + 180f,
+                    sweepAngle = 52f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx * 0.8f, cap = StrokeCap.Round),
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
 private fun VaultPinScreen(
     prompt: String,
     enteredLength: Int,
     errorMessage: String?,
+    isProcessing: Boolean,
+    processingLabel: String,
     showBiometricButton: Boolean,
     onNavigateBack: () -> Unit,
     onDigit: (Int) -> Unit,
@@ -489,6 +584,7 @@ private fun VaultPinScreen(
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },
+                            enabled = !isProcessing,
                             modifier = Modifier.testTag("vault_pin_menu_button"),
                         ) {
                             Icon(
@@ -520,17 +616,22 @@ private fun VaultPinScreen(
 
         Spacer(modifier = Modifier.weight(0.28f))
 
-        BetterTubeMascot(
-            pose = MascotPose.EyesCovered,
-            gazeX = gazeController.targetX,
-            gazeY = (0.28f + enteredLength * 0.08f).coerceAtMost(0.75f),
-            interactive = true,
-            playEntranceChoreography = true,
-            reactionTrigger = enteredLength + (if (errorMessage != null) 100 else 0),
-            isErrorState = errorMessage != null,
-            contentDescription = stringResource(R.string.cd_vault_locked_badge),
-            modifier = Modifier.size(130.dp).testTag("vault_pin_mascot"),
-        )
+        VaultMascotOrbitalHalo(
+            active = isProcessing,
+            ringSize = 148.dp,
+        ) {
+            BetterTubeMascot(
+                pose = MascotPose.EyesCovered,
+                gazeX = gazeController.targetX,
+                gazeY = (0.28f + enteredLength * 0.08f).coerceAtMost(0.75f),
+                interactive = !isProcessing,
+                playEntranceChoreography = true,
+                reactionTrigger = enteredLength + (if (errorMessage != null) 100 else 0),
+                isErrorState = errorMessage != null,
+                contentDescription = stringResource(R.string.cd_vault_locked_badge),
+                modifier = Modifier.size(130.dp).testTag("vault_pin_mascot"),
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -550,7 +651,7 @@ private fun VaultPinScreen(
             modifier = Modifier.testTag("vault_pin_dots"),
         ) {
             repeat(4) { index ->
-                val filled = index < enteredLength
+                val filled = index < enteredLength || isProcessing
                 Box(
                     modifier =
                         Modifier.size(14.dp)
@@ -569,13 +670,24 @@ private fun VaultPinScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         Box(modifier = Modifier.heightIn(min = 22.dp), contentAlignment = Alignment.Center) {
-            if (!errorMessage.isNullOrBlank()) {
-                Text(
-                    text = errorMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
+            when {
+                isProcessing -> {
+                    Text(
+                        text = processingLabel,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.betterTubeColors.accent,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("vault_pin_processing_label"),
+                    )
+                }
+                !errorMessage.isNullOrBlank() -> {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
@@ -597,6 +709,7 @@ private fun VaultPinScreen(
                     rowDigits.forEach { digit ->
                         KeypadDigitButton(
                             digit = digit,
+                            enabled = !isProcessing,
                             onClick = { onDigit(digit) },
                             modifier = Modifier.weight(1f),
                         )
@@ -614,7 +727,7 @@ private fun VaultPinScreen(
                             Modifier.weight(1f)
                                 .heightIn(min = 58.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(role = Role.Button, onClick = onBiometricClick)
+                                .clickable(enabled = !isProcessing, role = Role.Button, onClick = onBiometricClick)
                                 .testTag("vault_keypad_biometric"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -631,6 +744,7 @@ private fun VaultPinScreen(
 
                 KeypadDigitButton(
                     digit = 0,
+                    enabled = !isProcessing,
                     onClick = { onDigit(0) },
                     modifier = Modifier.weight(1f),
                 )
@@ -640,7 +754,7 @@ private fun VaultPinScreen(
                         Modifier.weight(1f)
                             .heightIn(min = 58.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable(role = Role.Button, onClick = onBackspace)
+                            .clickable(enabled = !isProcessing, role = Role.Button, onClick = onBackspace)
                             .testTag("vault_keypad_backspace"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -661,11 +775,13 @@ private fun VaultPinScreen(
 @Composable
 private fun KeypadDigitButton(
     digit: Int,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.betterTubeColors.surfaceCard,
         border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
@@ -676,7 +792,9 @@ private fun KeypadDigitButton(
             Text(
                 text = digit.toString(),
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                color =
+                    if (enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.betterTubeColors.disabledContent,
             )
         }
     }

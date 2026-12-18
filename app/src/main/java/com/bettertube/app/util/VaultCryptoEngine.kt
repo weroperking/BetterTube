@@ -33,6 +33,8 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -523,10 +525,101 @@ object VaultCryptoEngine {
     }
 
     suspend fun syncVaultIndexFromDatabase(context: Context) {
-        val key = getActiveKeyIfUnlocked() ?: return
-        val vaulted = DatabaseUtil.getVaultItems()
-        saveVaultIndex(context, vaulted, key)
+        withContext(Dispatchers.IO) {
+            val key = getActiveKeyIfUnlocked() ?: return@withContext
+            val vaulted = DatabaseUtil.getVaultItems()
+            saveVaultIndex(context, vaulted, key)
+        }
     }
+
+    /**
+     * Self-heals missing Room rows after an APK update, backup restore, or schema migration by
+     * reconciling `vault_index.sec` and any orphan `.sec` blobs inside `.secrets/`.
+     */
+    suspend fun recoverMissingDatabaseEntriesFromIndex(context: Context): Int =
+        withContext(Dispatchers.IO) {
+            val key = getActiveKeyIfUnlocked() ?: return@withContext 0
+            val secretsDir = getSecretsDir(context)
+            val existingPaths = DatabaseUtil.getAllDownloadRecords().mapTo(HashSet()) { it.videoPath }
+            var recoveredCount = 0
+
+            val entries = loadVaultIndex(context, key)
+            entries.forEach { entry ->
+                val blobFile = File(secretsDir, entry.blobFileName)
+                if (!blobFile.isFile || !isBtSecFile(blobFile)) return@forEach
+                val absPath = blobFile.absolutePath
+                if (absPath in existingPaths) return@forEach
+
+                val thumbPath =
+                    entry.thumbBlobFileName
+                        .takeIf { it.isNotBlank() }
+                        ?.let { File(secretsDir, it) }
+                        ?.takeIf { it.isFile && isBtSecFile(it) }
+                        ?.absolutePath
+                        .orEmpty()
+
+                DatabaseUtil.insertInfoReturning(
+                    DownloadedVideoInfo(
+                        id = 0,
+                        videoTitle = entry.videoTitle.ifBlank { blobFile.nameWithoutExtension },
+                        videoAuthor = entry.videoAuthor,
+                        videoUrl = entry.videoUrl,
+                        thumbnailUrl = thumbPath,
+                        videoPath = absPath,
+                        extractor = entry.extractor.ifBlank { "Vault" },
+                        durationSeconds = entry.durationSeconds,
+                        fileSizeBytes = entry.fileSizeBytes,
+                        qualityTag = entry.qualityTag,
+                        hasSubtitles = entry.hasSubtitles,
+                        isTrashed = false,
+                        trashedAtMillis = 0L,
+                        isVaulted = true,
+                        originalPath = entry.originalPath,
+                    )
+                )
+                existingPaths += absPath
+                recoveredCount++
+            }
+
+            secretsDir.listFiles()?.forEach { blob ->
+                if (
+                    blob.isFile &&
+                        blob.name.endsWith(".$ENCRYPTED_BLOB_EXTENSION", ignoreCase = true) &&
+                        !blob.name.endsWith("_th.$ENCRYPTED_BLOB_EXTENSION", ignoreCase = true) &&
+                        blob.name != VAULT_INDEX_FILENAME &&
+                        blob.absolutePath !in existingPaths &&
+                        isBtSecFile(blob)
+                ) {
+                    val header = runCatching { readHeader(blob) }.getOrNull() ?: return@forEach
+                    DatabaseUtil.insertInfoReturning(
+                        DownloadedVideoInfo(
+                            id = 0,
+                            videoTitle = blob.nameWithoutExtension,
+                            videoAuthor = "",
+                            videoUrl = "",
+                            thumbnailUrl = "",
+                            videoPath = blob.absolutePath,
+                            extractor = "Vault",
+                            durationSeconds = 0,
+                            fileSizeBytes = header.plaintextSize,
+                            qualityTag = "",
+                            hasSubtitles = false,
+                            isTrashed = false,
+                            trashedAtMillis = 0L,
+                            isVaulted = true,
+                            originalPath = "",
+                        )
+                    )
+                    existingPaths += blob.absolutePath
+                    recoveredCount++
+                }
+            }
+
+            if (recoveredCount > 0) {
+                syncVaultIndexFromDatabase(context)
+            }
+            recoveredCount
+        }
 
     // ==================== .btvault Encrypted Backup Export & Restore ====================
 

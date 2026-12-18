@@ -48,6 +48,8 @@ enum class SettingsRoute {
     Main,
     DownloadSettings,
     NotificationSettings,
+    PlaybackSettings,
+    Playtime,
     Theme,
     Language,
     Region,
@@ -67,6 +69,8 @@ fun SettingsRoute.hidesBottomNav(): Boolean =
         SettingsRoute.About,
         SettingsRoute.Credits,
         SettingsRoute.Policies,
+        SettingsRoute.PlaybackSettings,
+        SettingsRoute.Playtime,
         SettingsRoute.RecoverDeleted,
         SettingsRoute.Vault,
         SettingsRoute.YouTubeLibrary -> true
@@ -104,6 +108,7 @@ fun SettingsTabRoot(
     val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val ytDlpVersion by viewModel.ytDlpVersion.collectAsStateWithLifecycle()
     val isUpdatingYtDlp by viewModel.isUpdatingYtDlp.collectAsStateWithLifecycle()
+    val ytDlpUpdateStatus by viewModel.ytDlpUpdateStatus.collectAsStateWithLifecycle()
     val accountState by accountViewModel.accountState.collectAsStateWithLifecycle()
     val historyState by accountViewModel.historyState.collectAsStateWithLifecycle()
     val playlistsState by accountViewModel.playlistsState.collectAsStateWithLifecycle()
@@ -185,6 +190,8 @@ fun SettingsTabRoot(
                 vaultedCount = vaultedCount,
                 accountLabel = accountLabel,
                 contentRegion = appSettings.contentRegion,
+                totalPlaytimeSeconds =
+                    appSettings.playtimeMusicSeconds + appSettings.playtimeVideoSeconds,
                 accountAvatarUrl = accountState.avatarUrl,
                 isAccountSignedIn = accountState.isSignedIn,
                 onNavigate = { route -> currentRoute = route },
@@ -205,6 +212,22 @@ fun SettingsTabRoot(
             NotificationSettingsScreen(
                 appSettings = appSettings,
                 onOpenSystemNotificationSettings = viewModel::openNotificationSystemSettings,
+                onNavigateBack = { currentRoute = SettingsRoute.Main },
+                modifier = modifier,
+            )
+        }
+
+        SettingsRoute.PlaybackSettings -> {
+            PlaybackSettingsScreen(
+                appSettings = appSettings,
+                onNavigateBack = { currentRoute = SettingsRoute.Main },
+                modifier = modifier,
+            )
+        }
+
+        SettingsRoute.Playtime -> {
+            PlaytimeScreen(
+                appSettings = appSettings,
                 onNavigateBack = { currentRoute = SettingsRoute.Main },
                 modifier = modifier,
             )
@@ -244,6 +267,7 @@ fun SettingsTabRoot(
                 updateCheckResult = updateCheckResult,
                 ytDlpVersion = ytDlpVersion,
                 isUpdatingYtDlp = isUpdatingYtDlp,
+                ytDlpUpdateStatus = ytDlpUpdateStatus,
                 onCheckForUpdates = viewModel::checkForUpdates,
                 onUpdateYtDlp = viewModel::updateYtDlp,
                 onShareApk = viewModel::prepareApkForShare,

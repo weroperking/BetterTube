@@ -50,6 +50,7 @@ const val SORTING_FIELDS = "sorting_fields"
 const val WELCOME_DIALOG = "welcome_dialog"
 const val VIDEO_DIRECTORY = "download_dir"
 const val AUDIO_DIRECTORY = "audio_dir"
+const val IMAGE_DIRECTORY = "image_dir"
 const val COMMAND_DIRECTORY = "command_directory"
 const val SDCARD_DOWNLOAD = "sdcard_download"
 const val SDCARD_URI = "sd_card_uri"
@@ -205,6 +206,22 @@ const val YOUTUBE_ACCOUNT_AVATAR = "youtube_account_avatar"
 const val YOUTUBE_RESTRICTED_MODE = "youtube_restricted_mode"
 const val YOUTUBE_DATA_SYNC_ID = "youtube_data_sync_id"
 
+const val AUDIO_PLAY_TOGETHER = "audio_play_together"
+const val AUDIO_GAPLESS_PLAYBACK = "audio_gapless_playback"
+const val AUDIO_CROSSFADE_ENABLED = "audio_crossfade_enabled"
+const val AUDIO_CROSSFADE_SECONDS = "audio_crossfade_seconds"
+const val EQ_ENABLED = "eq_enabled"
+const val EQ_PRESET_INDEX = "eq_preset_index"
+const val EQ_CUSTOM_BANDS = "eq_custom_bands"
+const val FAVORITE_MEDIA_PATHS = "favorite_media_paths"
+const val PLAYTIME_MUSIC_SECONDS = "playtime_music_seconds"
+const val PLAYTIME_VIDEO_SECONDS = "playtime_video_seconds"
+const val PLAYTIME_SESSIONS_COUNT = "playtime_sessions_count"
+const val PLAYTIME_LAST_TITLE = "playtime_last_title"
+const val PLAYTIME_TOP_ARTIST = "playtime_top_artist"
+const val PLAYER_KEEP_SCREEN_DIM = "player_keep_screen_dim"
+const val PLAYER_SLEEP_END_OF_TRACK = "player_sleep_end_of_track"
+
 private val StringPreferenceDefaults =
     mapOf(
         SPONSORBLOCK_CATEGORIES to "default",
@@ -229,6 +246,10 @@ private val BooleanPreferenceDefaults =
         NOTIFICATION_TOOLBAR to false,
         EMBED_METADATA to true,
         USE_CUSTOM_AUDIO_PRESET to false,
+        AUDIO_PLAY_TOGETHER to true,
+        AUDIO_GAPLESS_PLAYBACK to false,
+        AUDIO_CROSSFADE_ENABLED to false,
+        EQ_ENABLED to false,
     )
 
 private val IntPreferenceDefaults =
@@ -248,6 +269,8 @@ private val IntPreferenceDefaults =
         DOWNLOAD_TYPE to DownloadType.Video.ordinal,
         MAX_WIFI_TASKS to 6,
         MAX_MOBILE_TASKS to 4,
+        AUDIO_CROSSFADE_SECONDS to 3,
+        EQ_PRESET_INDEX to 1,
     )
 
 private val LongPreferenceDefaults = mapOf(YT_DLP_UPDATE_INTERVAL to DEFAULT_INTERVAL)
@@ -255,7 +278,124 @@ private val LongPreferenceDefaults = mapOf(YT_DLP_UPDATE_INTERVAL to DEFAULT_INT
 fun String.getStringDefault() = StringPreferenceDefaults.getOrElse(this) { "" }
 
 object PreferenceUtil {
-    private val kv: MMKV = MMKV.defaultMMKV()
+    private interface StorageBackend {
+        fun decodeInt(key: String, default: Int): Int
+        fun decodeString(key: String): String?
+        fun decodeBool(key: String, default: Boolean): Boolean
+        fun decodeLong(key: String, default: Long): Long
+        fun decodeStringSet(key: String): Set<String>?
+        fun encode(key: String, value: Int): Boolean
+        fun encode(key: String, value: String): Boolean
+        fun encode(key: String, value: Boolean): Boolean
+        fun encode(key: String, value: Long): Boolean
+        fun encode(key: String, value: Set<String>): Boolean
+        fun containsKey(key: String): Boolean
+    }
+
+    private val inMemoryStorage = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private val inMemoryBackend =
+        object : StorageBackend {
+            override fun decodeInt(key: String, default: Int): Int =
+                (inMemoryStorage[key] as? Number)?.toInt() ?: default
+
+            override fun decodeString(key: String): String? = inMemoryStorage[key] as? String
+
+            override fun decodeBool(key: String, default: Boolean): Boolean =
+                (inMemoryStorage[key] as? Boolean) ?: default
+
+            override fun decodeLong(key: String, default: Long): Long =
+                (inMemoryStorage[key] as? Number)?.toLong() ?: default
+
+            @Suppress("UNCHECKED_CAST")
+            override fun decodeStringSet(key: String): Set<String>? =
+                inMemoryStorage[key] as? Set<String>
+
+            override fun encode(key: String, value: Int): Boolean {
+                inMemoryStorage[key] = value
+                return true
+            }
+
+            override fun encode(key: String, value: String): Boolean {
+                inMemoryStorage[key] = value
+                return true
+            }
+
+            override fun encode(key: String, value: Boolean): Boolean {
+                inMemoryStorage[key] = value
+                return true
+            }
+
+            override fun encode(key: String, value: Long): Boolean {
+                inMemoryStorage[key] = value
+                return true
+            }
+
+            override fun encode(key: String, value: Set<String>): Boolean {
+                inMemoryStorage[key] = value
+                return true
+            }
+
+            override fun containsKey(key: String): Boolean = inMemoryStorage.containsKey(key)
+        }
+
+    private val storageBackend: StorageBackend by lazy {
+        try {
+            val mmkvInstance =
+                runCatching {
+                    if (MMKV.getRootDir().isNullOrBlank()) {
+                        runCatching { com.bettertube.app.App.context }.getOrNull()?.let {
+                            MMKV.initialize(it)
+                        }
+                    }
+                    MMKV.defaultMMKV()
+                }.getOrNull()
+
+            if (mmkvInstance != null) {
+                object : StorageBackend {
+                    override fun decodeInt(key: String, default: Int): Int =
+                        mmkvInstance.decodeInt(key, default)
+
+                    override fun decodeString(key: String): String? =
+                        mmkvInstance.decodeString(key)
+
+                    override fun decodeBool(key: String, default: Boolean): Boolean =
+                        mmkvInstance.decodeBool(key, default)
+
+                    override fun decodeLong(key: String, default: Long): Long =
+                        mmkvInstance.decodeLong(key, default)
+
+                    override fun decodeStringSet(key: String): Set<String>? =
+                        mmkvInstance.decodeStringSet(key)
+
+                    override fun encode(key: String, value: Int): Boolean =
+                        mmkvInstance.encode(key, value)
+
+                    override fun encode(key: String, value: String): Boolean =
+                        mmkvInstance.encode(key, value)
+
+                    override fun encode(key: String, value: Boolean): Boolean =
+                        mmkvInstance.encode(key, value)
+
+                    override fun encode(key: String, value: Long): Boolean =
+                        mmkvInstance.encode(key, value)
+
+                    override fun encode(key: String, value: Set<String>): Boolean =
+                        mmkvInstance.encode(key, value)
+
+                    override fun containsKey(key: String): Boolean =
+                        mmkvInstance.containsKey(key)
+                }
+            } else {
+                inMemoryBackend
+            }
+        } catch (_: Throwable) {
+            inMemoryBackend
+        }
+    }
+
+    private val kv: StorageBackend get() = storageBackend
+
     private val json = Json {
         ignoreUnknownKeys = true
         allowStructuredMapKeys = true
@@ -364,23 +504,20 @@ object PreferenceUtil {
     const val COOKIE_HEADER =
         "# Netscape HTTP Cookie File\n" + "# Auto-generated by BetterTube built-in WebView\n"
 
-    val templateListStateFlow: StateFlow<List<CommandTemplate>> =
+    val templateListStateFlow: StateFlow<List<CommandTemplate>> by lazy {
         DatabaseUtil.getTemplateFlow()
-            .stateIn(applicationScope, started = SharingStarted.Eagerly, emptyList())
+            .stateIn(applicationScope, started = SharingStarted.WhileSubscribed(5_000L), emptyList())
+    }
 
     private val List<CommandTemplate>.selectedTemplate: CommandTemplate?
         get() = find { it.id == TEMPLATE_ID.getInt() }
 
     fun getTemplate(): CommandTemplate {
-        var template: CommandTemplate? = null
-        runBlocking {
-            for (cnt in 1..5) {
-                template = templateListStateFlow.value.selectedTemplate
-                if (template != null) return@runBlocking
-                delay(100)
-            }
-        }
-        return template ?: throw NoSuchElementException()
+        templateListStateFlow.value.selectedTemplate?.let { return it }
+        return runBlocking(Dispatchers.IO) {
+            val templates = DatabaseUtil.getTemplateList()
+            templates.selectedTemplate ?: templates.firstOrNull()
+        } ?: throw NoSuchElementException()
     }
 
     suspend fun initializeTemplateSample() {
@@ -410,7 +547,30 @@ object PreferenceUtil {
         val notificationToolbar: Boolean = false,
         val downloadPathDisplay: String = "",
         val contentRegion: String = "",
+        val playTogetherWithOtherApps: Boolean = true,
+        val gaplessPlayback: Boolean = false,
+        val crossfadeEnabled: Boolean = false,
+        val crossfadeSeconds: Int = 3,
+        val equalizerEnabled: Boolean = false,
+        val equalizerPresetIndex: Int = 1,
+        val equalizerCustomBands: List<Int> = List(10) { 0 },
+        val favoriteMediaPaths: Set<String> = emptySet(),
+        val playtimeMusicSeconds: Long = 0L,
+        val playtimeVideoSeconds: Long = 0L,
+        val playtimeSessionsCount: Int = 0,
+        val playtimeLastTitle: String = "",
+        val playtimeTopArtist: String = "",
+        val keepScreenDim: Boolean = false,
+        val sleepEndOfTrack: Boolean = false,
     )
+
+    private fun decodeCustomBands(raw: String?): List<Int> {
+        val parsed =
+            raw.orEmpty()
+                .split(',')
+                .mapNotNull { it.trim().toIntOrNull()?.coerceIn(-12, 12) }
+        return if (parsed.size == 10) parsed else List(10) { 0 }
+    }
 
     fun getMaxDownloadRate(): String = MAX_RATE.getString()
 
@@ -419,7 +579,7 @@ object PreferenceUtil {
             AppSettings(
                 darkTheme =
                     DarkThemePreference(
-                        darkThemeValue = kv.decodeInt(DARK_THEME_VALUE, DarkThemePreference.ON),
+                        darkThemeValue = DarkThemePreference.ON,
                         isHighContrastModeEnabled = kv.decodeBool(HIGH_CONTRAST, false),
                     ),
                 maxWifiTasks = kv.decodeInt(MAX_WIFI_TASKS, 6).coerceIn(1, 12),
@@ -434,28 +594,146 @@ object PreferenceUtil {
                 notificationToolbar = kv.decodeBool(NOTIFICATION_TOOLBAR, false),
                 downloadPathDisplay = kv.decodeString(DOWNLOAD_PATH_DISPLAY) ?: "",
                 contentRegion = (kv.decodeString(CONTENT_REGION) ?: "").trim().uppercase(Locale.US),
+                playTogetherWithOtherApps = kv.decodeBool(AUDIO_PLAY_TOGETHER, true),
+                gaplessPlayback = kv.decodeBool(AUDIO_GAPLESS_PLAYBACK, false),
+                crossfadeEnabled = kv.decodeBool(AUDIO_CROSSFADE_ENABLED, false),
+                crossfadeSeconds = kv.decodeInt(AUDIO_CROSSFADE_SECONDS, 3).coerceIn(1, 12),
+                equalizerEnabled = kv.decodeBool(EQ_ENABLED, false),
+                equalizerPresetIndex = kv.decodeInt(EQ_PRESET_INDEX, 1).coerceIn(0, 15),
+                equalizerCustomBands = decodeCustomBands(kv.decodeString(EQ_CUSTOM_BANDS)),
+                favoriteMediaPaths = kv.decodeStringSet(FAVORITE_MEDIA_PATHS) ?: emptySet(),
+                playtimeMusicSeconds = kv.decodeLong(PLAYTIME_MUSIC_SECONDS, 0L).coerceAtLeast(0L),
+                playtimeVideoSeconds = kv.decodeLong(PLAYTIME_VIDEO_SECONDS, 0L).coerceAtLeast(0L),
+                playtimeSessionsCount = kv.decodeInt(PLAYTIME_SESSIONS_COUNT, 0).coerceAtLeast(0),
+                playtimeLastTitle = kv.decodeString(PLAYTIME_LAST_TITLE) ?: "",
+                playtimeTopArtist = kv.decodeString(PLAYTIME_TOP_ARTIST) ?: "",
+                keepScreenDim = kv.decodeBool(PLAYER_KEEP_SCREEN_DIM, false),
+                sleepEndOfTrack = kv.decodeBool(PLAYER_SLEEP_END_OF_TRACK, false),
             )
         )
     val AppSettingsStateFlow = mutableAppSettingsStateFlow.asStateFlow()
 
     fun modifyDarkThemePreference(
-        darkThemeValue: Int = AppSettingsStateFlow.value.darkTheme.darkThemeValue,
+        darkThemeValue: Int = DarkThemePreference.ON,
         isHighContrastModeEnabled: Boolean =
             AppSettingsStateFlow.value.darkTheme.isHighContrastModeEnabled,
     ) {
+        val enforcedDark = DarkThemePreference.ON
         mutableAppSettingsStateFlow.update {
             it.copy(
                 darkTheme =
                     it.darkTheme.copy(
-                        darkThemeValue = darkThemeValue,
+                        darkThemeValue = enforcedDark,
                         isHighContrastModeEnabled = isHighContrastModeEnabled,
                     )
             )
         }
         applicationScope.launch(Dispatchers.IO) {
-            kv.encode(DARK_THEME_VALUE, darkThemeValue)
+            kv.encode(DARK_THEME_VALUE, enforcedDark)
             kv.encode(HIGH_CONTRAST, isHighContrastModeEnabled)
         }
+    }
+
+    fun modifyPlayTogether(enabled: Boolean) {
+        kv.encode(AUDIO_PLAY_TOGETHER, enabled)
+        mutableAppSettingsStateFlow.update { it.copy(playTogetherWithOtherApps = enabled) }
+    }
+
+    fun modifyGaplessPlayback(enabled: Boolean) {
+        kv.encode(AUDIO_GAPLESS_PLAYBACK, enabled)
+        mutableAppSettingsStateFlow.update { it.copy(gaplessPlayback = enabled) }
+    }
+
+    fun modifyCrossfade(
+        enabled: Boolean,
+        seconds: Int = AppSettingsStateFlow.value.crossfadeSeconds,
+    ) {
+        val safeSeconds = seconds.coerceIn(1, 12)
+        kv.encode(AUDIO_CROSSFADE_ENABLED, enabled)
+        kv.encode(AUDIO_CROSSFADE_SECONDS, safeSeconds)
+        mutableAppSettingsStateFlow.update {
+            it.copy(crossfadeEnabled = enabled, crossfadeSeconds = safeSeconds)
+        }
+    }
+
+    fun modifyEqualizerEnabled(enabled: Boolean) {
+        kv.encode(EQ_ENABLED, enabled)
+        mutableAppSettingsStateFlow.update { it.copy(equalizerEnabled = enabled) }
+    }
+
+    fun modifyEqualizerPreset(index: Int, bands: List<Int>? = null) {
+        val safeIndex = index.coerceIn(0, 15)
+        val safeBands =
+            bands?.takeIf { it.size == 10 }?.map { it.coerceIn(-12, 12) }
+                ?: AppSettingsStateFlow.value.equalizerCustomBands
+        kv.encode(EQ_PRESET_INDEX, safeIndex)
+        if (bands != null) {
+            kv.encode(EQ_CUSTOM_BANDS, safeBands.joinToString(","))
+        }
+        mutableAppSettingsStateFlow.update {
+            it.copy(equalizerPresetIndex = safeIndex, equalizerCustomBands = safeBands)
+        }
+    }
+
+    fun toggleFavoriteMedia(path: String): Boolean {
+        val clean = path.trim()
+        if (clean.isEmpty()) return false
+        val current = AppSettingsStateFlow.value.favoriteMediaPaths
+        val next = if (clean in current) current - clean else current + clean
+        kv.encode(FAVORITE_MEDIA_PATHS, next)
+        mutableAppSettingsStateFlow.update { it.copy(favoriteMediaPaths = next) }
+        return clean in next
+    }
+
+    fun isMediaFavorite(path: String): Boolean =
+        path.trim() in AppSettingsStateFlow.value.favoriteMediaPaths
+
+    fun recordPlaytimeSeconds(
+        isAudio: Boolean,
+        addedSeconds: Long,
+        title: String? = null,
+        artist: String? = null,
+    ) {
+        val cleanSeconds = addedSeconds.coerceAtLeast(0L)
+        if (cleanSeconds <= 0L && title.isNullOrBlank() && artist.isNullOrBlank()) return
+        mutableAppSettingsStateFlow.update { current ->
+            val nextMusic =
+                if (isAudio) current.playtimeMusicSeconds + cleanSeconds
+                else current.playtimeMusicSeconds
+            val nextVideo =
+                if (!isAudio) current.playtimeVideoSeconds + cleanSeconds
+                else current.playtimeVideoSeconds
+            val nextTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: current.playtimeLastTitle
+            val nextArtist = artist?.trim()?.takeIf { it.isNotEmpty() } ?: current.playtimeTopArtist
+            kv.encode(PLAYTIME_MUSIC_SECONDS, nextMusic)
+            kv.encode(PLAYTIME_VIDEO_SECONDS, nextVideo)
+            if (nextTitle.isNotEmpty()) kv.encode(PLAYTIME_LAST_TITLE, nextTitle)
+            if (nextArtist.isNotEmpty()) kv.encode(PLAYTIME_TOP_ARTIST, nextArtist)
+            current.copy(
+                playtimeMusicSeconds = nextMusic,
+                playtimeVideoSeconds = nextVideo,
+                playtimeLastTitle = nextTitle,
+                playtimeTopArtist = nextArtist,
+            )
+        }
+    }
+
+    fun incrementPlaytimeSessions() {
+        mutableAppSettingsStateFlow.update { current ->
+            val next = current.playtimeSessionsCount + 1
+            kv.encode(PLAYTIME_SESSIONS_COUNT, next)
+            current.copy(playtimeSessionsCount = next)
+        }
+    }
+
+    fun modifyKeepScreenDim(enabled: Boolean) {
+        kv.encode(PLAYER_KEEP_SCREEN_DIM, enabled)
+        mutableAppSettingsStateFlow.update { it.copy(keepScreenDim = enabled) }
+    }
+
+    fun modifySleepEndOfTrack(enabled: Boolean) {
+        kv.encode(PLAYER_SLEEP_END_OF_TRACK, enabled)
+        mutableAppSettingsStateFlow.update { it.copy(sleepEndOfTrack = enabled) }
     }
 
     fun modifyMaxDownloadTasks(wifiTasks: Int, mobileTasks: Int) {
@@ -552,18 +830,10 @@ data class DarkThemePreference(
     }
 
     @Composable
-    fun isDarkTheme(): Boolean {
-        return if (darkThemeValue == FOLLOW_SYSTEM) isSystemInDarkTheme() else darkThemeValue == ON
-    }
+    fun isDarkTheme(): Boolean = true
 
     @Composable
-    fun getDarkThemeDesc(): String {
-        return when (darkThemeValue) {
-            FOLLOW_SYSTEM -> stringResource(R.string.theme_use_system)
-            ON -> stringResource(R.string.theme_dark)
-            else -> stringResource(R.string.theme_light)
-        }
-    }
+    fun getDarkThemeDesc(): String = stringResource(R.string.theme_dark)
 }
 
 object PreferenceStrings {

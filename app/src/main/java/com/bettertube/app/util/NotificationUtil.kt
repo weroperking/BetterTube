@@ -52,7 +52,10 @@ object NotificationUtil {
     private const val RECOMMENDED_NOTIFICATION_ID = 203
     private const val TOOLBAR_NOTIFICATION_ID = 204
     private const val RECOMMENDED_COOLDOWN_MS = 12 * 3_600_000L
+    private const val COLOR_BRAND_ORANGE = 0xFFFF5A00.toInt()
+    private const val COLOR_DARK_BADGE_BG = 0xFF141417.toInt()
     private const val COLOR_SUCCESS_GREEN = 0xFF22C55E.toInt()
+    @Volatile private var cachedBrandBadge: Bitmap? = null
     private lateinit var serviceNotification: Notification
 
     @RequiresApi(Build.VERSION_CODES.O)
@@ -126,8 +129,11 @@ object NotificationUtil {
 
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_bettertube)
+            .setColor(COLOR_BRAND_ORANGE)
+            .setSubText(context.getString(R.string.app_name))
             .setContentTitle(title)
             .setContentText(compactStatus)
+            .setLargeIcon(brandBadgeLargeIcon())
             .setProgress(PROGRESS_MAX, progress, progress <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -140,16 +146,42 @@ object NotificationUtil {
             }
     }
 
-    private fun formatCompactProgressStatus(progress: Int, rawLine: String?): String? {
+    internal fun formatCompactProgressStatus(progress: Int, rawLine: String?): String? {
         if (rawLine.isNullOrBlank()) {
             return if (progress > 0) context.getString(R.string.downloading_progress_format, progress)
             else null
         }
-        val speedMatch = Regex("""at\s+([0-9.]+[A-Za-z]+/s)""").find(rawLine)?.groupValues?.getOrNull(1)
-        val pctLabel =
-            if (progress > 0) context.getString(R.string.downloading_progress_format, progress)
-            else null
-        return listOfNotNull(pctLabel, speedMatch).joinToString(" • ").ifEmpty { rawLine.trim() }
+        val speedMatch =
+            Regex("""(?:at\s+)?([0-9]+(?:\.[0-9]+)?\s*[KMGTP]?i?B/s)""", RegexOption.IGNORE_CASE)
+                .find(rawLine)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.replace(" ", "")
+        val etaMatch =
+            Regex("""ETA\s+([0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)""", RegexOption.IGNORE_CASE)
+                .find(rawLine)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+
+        return when {
+            progress > 0 && !speedMatch.isNullOrBlank() && !etaMatch.isNullOrBlank() ->
+                context.getString(
+                    R.string.notification_progress_speed_eta,
+                    progress,
+                    speedMatch,
+                    etaMatch,
+                )
+            progress > 0 && !speedMatch.isNullOrBlank() ->
+                context.getString(
+                    R.string.notification_progress_pct_speed,
+                    progress,
+                    speedMatch,
+                )
+            progress > 0 -> context.getString(R.string.downloading_progress_format, progress)
+            !speedMatch.isNullOrBlank() -> speedMatch
+            else -> rawLine.trim()
+        }
     }
 
     fun finishNotification(
@@ -163,13 +195,14 @@ object NotificationUtil {
         notificationManager.cancel(notificationId)
         if (!NOTIFICATION.getBoolean() || !NOTIFICATION_COMPLETED.getBoolean()) return
 
-        val resolvedText = text ?: context.getString(R.string.notification_completed_title)
+        val resolvedText = text?.takeIf { it.isNotBlank() } ?: context.getString(R.string.notification_download_saved_to)
         val builder =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_check)
-                .setColor(COLOR_SUCCESS_GREEN)
+                .setColor(COLOR_BRAND_ORANGE)
                 .setContentText(resolvedText)
-                .setSubText(context.getString(R.string.notification_completed_title))
+                .setSubText(context.getString(R.string.notification_download_saved_to))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(resolvedText))
                 .setProgress(PROGRESS_MAX, PROGRESS_MAX, false)
                 .setLargeIcon(withCompletedCheckBadge(largeIcon))
                 .setOngoing(false)
@@ -218,20 +251,69 @@ object NotificationUtil {
                 }
             canvas.drawPath(checkPath, checkPaint)
         } else {
-            val cx = size / 2f
-            val cy = size / 2f
-            val radius = size * 0.42f
-            canvas.drawCircle(cx, cy, radius, circlePaint)
-            checkPaint.strokeWidth = 10f
+            val base = brandBadgeLargeIcon()
+            canvas.drawBitmap(base, 0f, 0f, null)
+            val badgeRadius = size * 0.21f
+            val cx = size - badgeRadius - 6f
+            val cy = size - badgeRadius - 6f
+            val borderPaint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_DARK_BADGE_BG
+                    style = Paint.Style.FILL
+                }
+            canvas.drawCircle(cx, cy, badgeRadius + 3.5f, borderPaint)
+            canvas.drawCircle(cx, cy, badgeRadius, circlePaint)
+            checkPaint.strokeWidth = 6f
             val checkPath =
                 Path().apply {
-                    moveTo(cx - radius * 0.44f, cy + radius * 0.02f)
-                    lineTo(cx - radius * 0.10f, cy + radius * 0.36f)
-                    lineTo(cx + radius * 0.46f, cy - radius * 0.30f)
+                    moveTo(cx - badgeRadius * 0.44f, cy + badgeRadius * 0.02f)
+                    lineTo(cx - badgeRadius * 0.10f, cy + badgeRadius * 0.36f)
+                    lineTo(cx + badgeRadius * 0.46f, cy - badgeRadius * 0.30f)
                 }
             canvas.drawPath(checkPath, checkPaint)
         }
         return output
+    }
+
+    private fun brandBadgeLargeIcon(): Bitmap {
+        cachedBrandBadge?.takeIf { !it.isRecycled }?.let { return it }
+        val size = 128
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val cx = size / 2f
+        val cy = size / 2f
+        val outerRadius = size * 0.45f
+
+        val bgPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_DARK_BADGE_BG
+                style = Paint.Style.FILL
+            }
+        val ringPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BRAND_ORANGE
+                style = Paint.Style.STROKE
+                strokeWidth = 7f
+            }
+        val accentPaint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BRAND_ORANGE
+                style = Paint.Style.FILL
+            }
+        canvas.drawCircle(cx, cy, outerRadius, bgPaint)
+        canvas.drawCircle(cx, cy, outerRadius - 3.5f, ringPaint)
+
+        // Crisp centered BetterTube play glyph inside the emblem
+        val playPath =
+            Path().apply {
+                moveTo(cx - size * 0.11f, cy - size * 0.16f)
+                lineTo(cx + size * 0.19f, cy)
+                lineTo(cx - size * 0.11f, cy + size * 0.16f)
+                close()
+            }
+        canvas.drawPath(playPath, accentPaint)
+        cachedBrandBadge = bitmap
+        return bitmap
     }
 
     fun finishNotificationForCustomCommands(
@@ -242,7 +324,7 @@ object NotificationUtil {
         val builder =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_check)
-                .setColor(COLOR_SUCCESS_GREEN)
+                .setColor(COLOR_BRAND_ORANGE)
                 .setContentText(text)
                 .setProgress(PROGRESS_MAX, PROGRESS_MAX, false)
                 .setLargeIcon(withCompletedCheckBadge(null))
@@ -258,6 +340,7 @@ object NotificationUtil {
         serviceNotification =
             NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_bettertube)
+                .setColor(COLOR_BRAND_ORANGE)
                 .setContentTitle(context.getString(R.string.service_title))
                 .setContentText(text)
                 .setOngoing(true)
@@ -303,11 +386,26 @@ object NotificationUtil {
                     PendingIntent.FLAG_IMMUTABLE or
                     PendingIntent.FLAG_UPDATE_CURRENT,
             )
+        val fallbackMessage = context.getString(textId)
+        val conciseReport =
+            report.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { line ->
+                    line.isNotBlank() &&
+                        !line.startsWith("App version", ignoreCase = true) &&
+                        !line.startsWith("Device info", ignoreCase = true)
+                }
+                ?.take(200)
+                ?: fallbackMessage
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_bettertube)
+            .setColor(COLOR_BRAND_ORANGE)
+            .setSubText(context.getString(R.string.app_name))
             .setContentTitle(title)
-            .setContentText(context.getString(textId))
+            .setContentText(conciseReport)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(conciseReport))
             .setOngoing(false)
+            .setAutoCancel(true)
             .addAction(
                 R.drawable.outline_content_copy_24,
                 context.getString(R.string.copy_error_report),
@@ -340,6 +438,8 @@ object NotificationUtil {
         val notification =
             NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_bettertube)
+                .setColor(COLOR_BRAND_ORANGE)
+                .setLargeIcon(brandBadgeLargeIcon())
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -381,6 +481,8 @@ object NotificationUtil {
         val notification =
             NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_bettertube)
+                .setColor(COLOR_BRAND_ORANGE)
+                .setLargeIcon(brandBadgeLargeIcon())
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -418,6 +520,8 @@ object NotificationUtil {
         val notification =
             NotificationCompat.Builder(context, TOOLBAR_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_bettertube)
+                .setColor(COLOR_BRAND_ORANGE)
+                .setLargeIcon(brandBadgeLargeIcon())
                 .setContentTitle(context.getString(R.string.notification_toolbar_title))
                 .setContentText(context.getString(R.string.notification_toolbar_body))
                 .setOngoing(true)
@@ -463,6 +567,7 @@ object NotificationUtil {
 
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_bettertube)
+            .setColor(COLOR_BRAND_ORANGE)
             .setContentTitle(
                 "[${templateName}_${taskUrl}] " +
                     context.getString(R.string.execute_command_notification)

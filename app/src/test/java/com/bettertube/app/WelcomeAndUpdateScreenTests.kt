@@ -3,6 +3,8 @@ package com.bettertube.app
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -168,7 +170,7 @@ class WelcomeAndUpdateScreenTests {
     }
 
     @Test
-    fun welcomeScreen_rendersHeroStickersMascotAndTriggersGetStarted() {
+    fun welcomeScreen_rendersFiveStepOnboardingPlayStoreDiagramAndTriggersGetStarted() {
         var clicks = 0
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
@@ -178,11 +180,25 @@ class WelcomeAndUpdateScreenTests {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("first_launch_welcome_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("welcome_sticker_top").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("welcome_sticker_bottom").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("welcome_onboarding_pager").assertIsDisplayed()
         composeTestRule.onNodeWithTag("welcome_mascot_hero").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("welcome_get_started_button").performClick()
 
+        // Navigate to Page 3 (Play Store explanation + diagram)
+        composeTestRule.onNodeWithTag("welcome_next_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("welcome_next_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("welcome_play_store_diagram").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("$50", substring = true).onFirst().assertIsDisplayed()
+
+        // Navigate to Page 5 and finish onboarding
+        composeTestRule.onNodeWithTag("welcome_next_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("welcome_next_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("welcome_get_started_button").performClick()
         assertEquals(1, clicks)
     }
 
