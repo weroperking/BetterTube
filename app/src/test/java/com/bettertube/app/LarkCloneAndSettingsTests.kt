@@ -100,7 +100,7 @@ class LarkCloneAndSettingsTests {
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
                 AboutScreen(
-                    updateCheckResult = UpdateUtil.UpdateCheckResult.UpToDate("1.4.6"),
+                    updateCheckResult = UpdateUtil.UpdateCheckResult.UpToDate("1.2.8"),
                     ytDlpVersion = "2026.02.10",
                     isUpdatingYtDlp = false,
                     onCheckForUpdates = {},

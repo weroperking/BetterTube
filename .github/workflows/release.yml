@@ -128,9 +128,14 @@ jobs:
             VERSION="${INPUT_VERSION#v}"
             GIT_TAG="v$VERSION"
           else
-            # Auto-bump the patch version of the latest tag, keeping at least 1.2.3.
-            MIN_FLOOR="1.2.3"
-            MIN_CODE=10203
+            # Auto-bump the patch version of the latest tag, keeping at least the app/build.gradle.kts default (1.2.8).
+            GRADLE_VER=$(grep -Eo '"[0-9]+\.[0-9]+\.[0-9]+"' app/build.gradle.kts | head -n1 | tr -d '"' || true)
+            MIN_FLOOR="${GRADLE_VER:-1.2.8}"
+            IFS='.' read -r F_MAJ F_MIN F_PAT <<< "$MIN_FLOOR"
+            F_MAJ=${F_MAJ:-1}
+            F_MIN=${F_MIN:-2}
+            F_PAT=${F_PAT:-8}
+            MIN_CODE=$((10#$F_MAJ * 10000 + 10#$F_MIN * 100 + 10#$F_PAT))
             LATEST=$(git tag --sort=-version:refname --list 'v*' | head -n1 || true)
             if [ -z "$LATEST" ]; then
               VERSION="$MIN_FLOOR"
