@@ -56,6 +56,7 @@ import com.bettertube.app.util.IMAGE_DIRECTORY
 import com.bettertube.app.util.SDCARD_DOWNLOAD
 import com.bettertube.app.util.SDCARD_URI
 import com.bettertube.app.util.UpdateUtil
+import com.bettertube.app.util.VaultEccMirror
 import com.bettertube.app.util.VIDEO_DIRECTORY
 import com.bettertube.app.util.YT_DLP_VERSION
 import com.tencent.mmkv.MMKV
@@ -128,6 +129,7 @@ class App : Application() {
 
         applicationScope.launch(Dispatchers.IO) {
             delay(2_500L)
+            runCatching { VaultEccMirror.detectAndHealOnStartup(this@App) }
             runCatching { MediaLibraryActions.purgeExpiredTrash(this@App) }
             runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(this@App) }
         }
@@ -186,6 +188,8 @@ class App : Application() {
                 FileUtil.getBetterTubeVideosDirectory(ensureExists = true)
                 FileUtil.getBetterTubeAudiosDirectory(ensureExists = true)
                 FileUtil.getBetterTubeImagesDirectory(ensureExists = true)
+                FileUtil.getVideoSubtitlesDirectory(ensureExists = true)
+                FileUtil.getAudioSubtitlesDirectory(ensureExists = true)
             }
             VIDEO_DIRECTORY.updateString(videoDownloadDir)
             AUDIO_DIRECTORY.updateString(audioDownloadDir)

@@ -144,6 +144,7 @@ import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
+import com.bettertube.app.util.VaultEccMirrorStatus
 import com.bettertube.app.util.VaultMediaStreaming
 import com.bettertube.app.util.VaultSecurityState
 import com.bettertube.app.util.VaultSecurityUtil
@@ -177,6 +178,8 @@ fun VaultRouteScreen(
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
     val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
     val pendingRestoreUri by viewModel.pendingRestoreUri.collectAsStateWithLifecycle()
+    val pendingEccMirrorRestore by viewModel.pendingEccMirrorRestore.collectAsStateWithLifecycle()
+    val eccMirrorStatus by viewModel.eccMirrorStatus.collectAsStateWithLifecycle()
     val restorePinError by viewModel.restorePinError.collectAsStateWithLifecycle()
     val biometricAutoPromptConsumed by
         viewModel.biometricAutoPromptConsumed.collectAsStateWithLifecycle()
@@ -227,6 +230,15 @@ fun VaultRouteScreen(
         ) { uri ->
             if (uri != null) {
                 viewModel.requestRestoreFromUri(uri)
+            }
+        }
+
+    val scanMirrorFolderLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri != null) {
+                viewModel.scanEccMirrorFromTreeUri(uri)
             }
         }
 
@@ -292,8 +304,11 @@ fun VaultRouteScreen(
     when (stage) {
         VaultStage.OnboardingIntro -> {
             VaultOnboardingIntroScreen(
+                eccMirrorStatus = eccMirrorStatus,
                 onNavigateBack = onNavigateBack,
                 onGetStarted = viewModel::startOnboardingPinSetup,
+                onRestoreEccMirror = viewModel::requestRestoreFromEccMirror,
+                onScanMirrorFolder = { scanMirrorFolderLauncher.launch(null) },
                 onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("*/*")) },
                 modifier = modifier,
             )
@@ -412,12 +427,15 @@ fun VaultRouteScreen(
                 securityState = securityState,
                 biometricAvailable = biometricAvailable,
                 backupBusy = backupBusy,
+                eccMirrorStatus = eccMirrorStatus,
                 onNavigateBack = viewModel::closeSecuritySettings,
                 onTogglePassword = viewModel::togglePasswordEnabled,
                 onChangePassword = viewModel::startChangePassword,
                 onToggleBiometric = viewModel::setBiometricEnabled,
                 onExportBackup = { exportBackupLauncher.launch("BetterTube_Vault.btvault") },
                 onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("*/*")) },
+                onScanMirrorFolder = { scanMirrorFolderLauncher.launch(null) },
+                onRestoreEccMirror = viewModel::requestRestoreFromEccMirror,
                 modifier = modifier,
             )
         }
@@ -464,7 +482,7 @@ fun VaultRouteScreen(
         }
     }
 
-    if (pendingRestoreUri != null) {
+    if (pendingRestoreUri != null || pendingEccMirrorRestore) {
         RestoreBackupPinDialog(
             isBusy = backupBusy,
             errorMessage = restorePinError,
@@ -1201,17 +1219,14 @@ private fun VaultHomeScreen(
 @Composable
 private fun VaultCategoryTabRow(
     activeCategory: MediaItemCategory,
-    counts: Map<MediaItemCategory, Int>,
+    @Suppress("UNUSED_PARAMETER") counts: Map<MediaItemCategory, Int>,
     onSelectCategory: (MediaItemCategory) -> Unit,
 ) {
     val tabs =
         listOf(
-            MediaItemCategory.Video to
-                stringResource(R.string.vault_tab_video, counts[MediaItemCategory.Video] ?: 0),
-            MediaItemCategory.Music to
-                stringResource(R.string.vault_tab_music, counts[MediaItemCategory.Music] ?: 0),
-            MediaItemCategory.Picture to
-                stringResource(R.string.vault_tab_photo, counts[MediaItemCategory.Picture] ?: 0),
+            MediaItemCategory.Video to stringResource(R.string.vault_tab_video),
+            MediaItemCategory.Music to stringResource(R.string.vault_tab_music),
+            MediaItemCategory.Picture to stringResource(R.string.vault_tab_photo),
         )
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1589,12 +1604,15 @@ private fun VaultSecuritySettingsScreen(
     securityState: VaultSecurityState,
     biometricAvailable: Boolean,
     backupBusy: Boolean,
+    eccMirrorStatus: VaultEccMirrorStatus?,
     onNavigateBack: () -> Unit,
     onTogglePassword: (Boolean) -> Unit,
     onChangePassword: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
+    onScanMirrorFolder: () -> Unit,
+    onRestoreEccMirror: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1683,6 +1701,27 @@ private fun VaultSecuritySettingsScreen(
                     onClick = { if (!backupBusy) onRestoreBackup() },
                     testTag = "vault_backup_restore_row",
                 )
+
+                SettingsGroupDivider()
+
+                SettingsRow(
+                    icon = Icons.Outlined.Security,
+                    title = stringResource(R.string.vault_ecc_mirror_scan_cta),
+                    iconTint = MaterialTheme.betterTubeColors.accent,
+                    onClick = { if (!backupBusy) onScanMirrorFolder() },
+                    testTag = "vault_security_ecc_scan_row",
+                )
+
+                if (eccMirrorStatus?.hasMirror == true && eccMirrorStatus.itemCount > 0) {
+                    SettingsGroupDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.LockOpen,
+                        title = stringResource(R.string.vault_ecc_mirror_unlock_cta),
+                        iconTint = MaterialTheme.betterTubeColors.accent,
+                        onClick = { if (!backupBusy) onRestoreEccMirror() },
+                        testTag = "vault_security_ecc_restore_row",
+                    )
+                }
             }
         }
     }
@@ -1776,12 +1815,17 @@ private fun RestoreBackupPinDialog(
 
 @Composable
 private fun VaultOnboardingIntroScreen(
+    eccMirrorStatus: VaultEccMirrorStatus?,
     onNavigateBack: () -> Unit,
     onGetStarted: () -> Unit,
+    onRestoreEccMirror: () -> Unit,
+    onScanMirrorFolder: () -> Unit,
     onRestoreBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gazeController = rememberMascotGazeController(initialX = 0f, initialY = 0.2f)
+    val mirrorItemCount = eccMirrorStatus?.takeIf { it.hasMirror && it.itemCount > 0 }?.itemCount
+    val mirrorDetected = mirrorItemCount != null
 
     Column(
         modifier =
@@ -1801,9 +1845,10 @@ private fun VaultOnboardingIntroScreen(
             modifier =
                 Modifier.weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = if (mirrorDetected) Arrangement.Top else Arrangement.Center,
         ) {
             BetterTubeMascot(
                 pose = MascotPose.EyesCovered,
@@ -1812,51 +1857,135 @@ private fun VaultOnboardingIntroScreen(
                 interactive = true,
                 playEntranceChoreography = true,
                 contentDescription = stringResource(R.string.cd_vault_locked_badge),
-                modifier = Modifier.size(124.dp),
+                modifier = Modifier.size(if (mirrorDetected) 80.dp else 112.dp),
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(if (mirrorDetected) 8.dp else 14.dp))
 
             Text(
                 text = stringResource(R.string.vault_onboarding_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style =
+                    if (mirrorDetected) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    else MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = stringResource(R.string.vault_onboarding_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(if (mirrorDetected) 14.dp else 20.dp))
+
+            if (mirrorItemCount != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().testTag("vault_ecc_mirror_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
+                    tonalElevation = 0.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.betterTubeColors.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.vault_ecc_mirror_detected_title),
+                                style =
+                                    MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.vault_ecc_mirror_detected_desc,
+                                    mirrorItemCount,
+                                ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        PrimaryButton(
+                            text = stringResource(R.string.vault_ecc_mirror_unlock_cta),
+                            onClick = onRestoreEccMirror,
+                            leadingIcon = Icons.Outlined.LockOpen,
+                            testTag = "vault_ecc_restore_button",
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             VaultOnboardingStepCard(
                 icon = Icons.Outlined.Password,
                 title = stringResource(R.string.vault_onboarding_pin_only_title),
                 subtitle = stringResource(R.string.vault_onboarding_step_pin_desc),
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SecondaryPillButton(
+                text = stringResource(R.string.vault_ecc_mirror_scan_cta),
+                onClick = onScanMirrorFolder,
+                leadingIcon = Icons.Outlined.Security,
+                testTag = "vault_ecc_scan_folder_button",
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            TextButton(
+                onClick = onRestoreBackup,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("vault_onboarding_restore_backup"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Restore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.vault_backup_restore_button),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
-            PrimaryButton(
-                text = stringResource(R.string.vault_onboarding_get_started),
-                onClick = onGetStarted,
-                testTag = "vault_onboarding_get_started",
-            )
-            SecondaryPillButton(
-                text = stringResource(R.string.vault_backup_restore_button),
-                onClick = onRestoreBackup,
-                leadingIcon = Icons.Outlined.Restore,
-                testTag = "vault_onboarding_restore_backup",
-            )
+            if (!mirrorDetected) {
+                PrimaryButton(
+                    text = stringResource(R.string.vault_onboarding_get_started),
+                    onClick = onGetStarted,
+                    testTag = "vault_onboarding_get_started",
+                )
+            } else {
+                SecondaryPillButton(
+                    text = stringResource(R.string.vault_onboarding_get_started),
+                    onClick = onGetStarted,
+                    testTag = "vault_onboarding_get_started",
+                )
+            }
         }
     }
 }

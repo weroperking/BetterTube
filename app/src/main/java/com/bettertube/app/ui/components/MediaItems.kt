@@ -1,7 +1,7 @@
 package com.bettertube.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,138 +52,203 @@ fun VideoCard(
     onClick: () -> Unit,
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
+    metaText: String? = null,
     testTag: String = "video_card",
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.betterTubeColors.surfaceCard,
-        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-        tonalElevation = 0.dp,
+    val resolvedMeta = metaText?.takeIf { it.isNotBlank() } ?: channelName
+    Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
                 .testTag(testTag),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.betterTubeColors.surfaceElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.PlayCircle,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+
+            if (durationText.isNotBlank()) {
+                Box(
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.betterTubeColors.badgeOverlay)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = durationText,
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                        color = MaterialTheme.betterTubeColors.badgeContent,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
             Box(
                 modifier =
-                    Modifier.fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(14.dp))
+                    Modifier.padding(top = 2.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
                         .background(MaterialTheme.betterTubeColors.surfaceElevated),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!thumbnailUrl.isNullOrBlank()) {
+                if (!avatarUrl.isNullOrBlank()) {
                     AsyncImage(
-                        model = thumbnailUrl,
-                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        model = avatarUrl,
+                        contentDescription = stringResource(R.string.cd_channel_avatar),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Outlined.PlayCircle,
-                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        imageVector = Icons.Outlined.Person,
+                        contentDescription = stringResource(R.string.cd_channel_avatar),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(18.dp),
                     )
-                }
-
-                if (durationText.isNotBlank()) {
-                    Box(
-                        modifier =
-                            Modifier.align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.betterTubeColors.badgeOverlay)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = durationText,
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                            color = MaterialTheme.betterTubeColors.badgeContent,
-                        )
-                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier =
-                        Modifier.size(30.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.betterTubeColors.surfaceElevated),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!avatarUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = avatarUrl,
-                            contentDescription = stringResource(R.string.cd_channel_avatar),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = stringResource(R.string.cd_channel_avatar),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = channelName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                IconButton(
-                    onClick = onDownloadClick,
-                    modifier = Modifier.testTag("${testTag}_download"),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.betterTubeColors.accent,
-                        modifier = Modifier.size(width = 44.dp, height = 34.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = stringResource(R.string.cd_download_action),
-                                tint = MaterialTheme.betterTubeColors.onAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
+                if (resolvedMeta.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = resolvedMeta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+
+            IconButton(
+                onClick = onDownloadClick,
+                modifier = Modifier.testTag("${testTag}_download"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = stringResource(R.string.cd_download_action),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ShortsCard(
+    title: String,
+    viewsText: String,
+    thumbnailUrl: String?,
+    onClick: () -> Unit,
+    onDownloadClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "shorts_card",
+) {
+    Column(
+        modifier =
+            modifier
+                .width(142.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick)
+                .testTag(testTag),
+    ) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .aspectRatio(9f / 14f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.betterTubeColors.surfaceElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.PlayCircle,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = viewsText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onDownloadClick,
+                modifier = Modifier.testTag("${testTag}_download"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = stringResource(R.string.cd_download_action),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -199,85 +264,69 @@ fun SongRow(
     modifier: Modifier = Modifier,
     testTag: String = "song_row",
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.betterTubeColors.surfaceCard,
-        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-        tonalElevation = 0.dp,
+    Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 5.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 12.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
                 .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier =
+                Modifier.size(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.betterTubeColors.surfaceElevated),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier =
-                    Modifier.size(54.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!artworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = artworkUrl,
-                        contentDescription = stringResource(R.string.cd_album_art),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.MusicNote,
-                        contentDescription = stringResource(R.string.cd_album_art),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (!artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artworkUrl,
+                    contentDescription = stringResource(R.string.cd_album_art),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = artistAndPlays,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.MusicNote,
+                    contentDescription = stringResource(R.string.cd_album_art),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
                 )
             }
+        }
 
-            IconButton(
-                onClick = onDownloadClick,
-                modifier = Modifier.testTag("${testTag}_download"),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f),
-                    modifier = Modifier.size(width = 40.dp, height = 32.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Download,
-                            contentDescription = stringResource(R.string.cd_download_action),
-                            tint = MaterialTheme.betterTubeColors.accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = artistAndPlays,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        IconButton(
+            onClick = onDownloadClick,
+            modifier = Modifier.testTag("${testTag}_download"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Download,
+                contentDescription = stringResource(R.string.cd_download_action),
+                tint = MaterialTheme.betterTubeColors.accent,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -294,6 +343,7 @@ private fun MediaItemsPreview() {
                 VideoCard(
                     title = "Open-source Video Engine Deep Dive (4K HDR)",
                     channelName = "BetterTube Labs",
+                    metaText = "BetterTube Labs • 197K",
                     durationText = "12:34",
                     thumbnailUrl = null,
                     avatarUrl = null,

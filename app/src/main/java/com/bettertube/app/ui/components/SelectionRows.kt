@@ -222,9 +222,9 @@ fun SettingsRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -232,9 +232,9 @@ fun SettingsRow(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp),
         )
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
@@ -244,7 +244,7 @@ fun SettingsRow(
             modifier = Modifier.weight(1f),
         )
         if (!value.isNullOrBlank()) {
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
@@ -254,16 +254,16 @@ fun SettingsRow(
             )
         }
         if (trailingContent != null) {
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             trailingContent()
         }
         if (showChevron) {
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.cd_chevron_right),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -276,7 +276,7 @@ fun SettingsGroupCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.betterTubeColors.surfaceCard,
         border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         tonalElevation = 0.dp,

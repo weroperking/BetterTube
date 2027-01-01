@@ -73,9 +73,9 @@ class LarkCloneAndSettingsTests {
     @Test
     fun downloadSettingsScreen_showsOrganizedBetterTubeFoldersWithoutPicker() {
         assertEquals("BetterTube", FileUtil.BETTERTUBE_ROOT_FOLDER)
-        assertEquals("BetterTubeVideos", FileUtil.BETTERTUBE_VIDEOS_FOLDER)
-        assertEquals("BetterTubeAudios", FileUtil.BETTERTUBE_AUDIOS_FOLDER)
-        assertEquals("BetterTubeImages", FileUtil.BETTERTUBE_IMAGES_FOLDER)
+        assertEquals("Videos", FileUtil.BETTERTUBE_VIDEOS_FOLDER)
+        assertEquals("Audios", FileUtil.BETTERTUBE_AUDIOS_FOLDER)
+        assertEquals("Images", FileUtil.BETTERTUBE_IMAGES_FOLDER)
 
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
@@ -88,10 +88,17 @@ class LarkCloneAndSettingsTests {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("download_path_row").assertIsDisplayed()
-        composeTestRule.onNodeWithText("BetterTubeVideos", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("BetterTubeAudios", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("BetterTubeImages", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Downloads/BetterTube").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Videos").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Audios").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Images").assertIsDisplayed()
         composeTestRule.onNodeWithText("Browse", substring = true).assertDoesNotExist()
+        assertTrue(
+            composeTestRule
+                .onAllNodesWithTag("grant_bettertube_folder_button")
+                .fetchSemanticsNodes()
+                .isEmpty()
+        )
     }
 
     @Test
@@ -100,7 +107,7 @@ class LarkCloneAndSettingsTests {
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
                 AboutScreen(
-                    updateCheckResult = UpdateUtil.UpdateCheckResult.UpToDate("1.2.8"),
+                    updateCheckResult = UpdateUtil.UpdateCheckResult.UpToDate("1.3.0"),
                     ytDlpVersion = "2026.02.10",
                     isUpdatingYtDlp = false,
                     onCheckForUpdates = {},

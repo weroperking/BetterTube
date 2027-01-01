@@ -78,6 +78,88 @@ class WelcomeAndUpdateScreenTests {
     }
 
     @Test
+    fun updateNotesFormatter_parsesMarkdownTableAndVerificationFooter() {
+        val release =
+            UpdateUtil.Release(
+                tagName = "v1.2.9",
+                name = "v1.2.9",
+                body =
+                    """
+                    | Target | Artifact |
+                    |--------|----------|
+                    | ARMv8 / arm64 (most modern phones) | BetterTube-armv8-1.2.9.apk |
+                    | ARMv7 (older 32-bit phones) | BetterTube-armv7-1.2.9.apk |
+                    | Universal (works on every device) | BetterTube-universal-1.2.9.apk |
+
+                    All APKs are signed, zipaligned, and verified.
+                    """.trimIndent(),
+            )
+
+        val formatted =
+            UpdateNotesFormatter.format(
+                release = release,
+                fallbackHighlight = "General stability improvements.",
+            )
+
+        assertTrue(formatted.highlights.isEmpty())
+        assertEquals(1, formatted.tables.size)
+        assertEquals(listOf("Target", "Artifact"), formatted.tables[0].headers)
+        assertEquals(3, formatted.tables[0].rows.size)
+        assertEquals(
+            listOf("ARMv8 / arm64 (most modern phones)", "BetterTube-armv8-1.2.9.apk"),
+            formatted.tables[0].rows[0],
+        )
+        assertEquals(
+            listOf("All APKs are signed, zipaligned, and verified."),
+            formatted.footerNotes,
+        )
+    }
+
+    @Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+    @Test
+    fun otaUpdateScreen_rendersStructuredBuildTableWithoutRawPipes() {
+        val release =
+            UpdateUtil.Release(
+                tagName = "v1.2.9",
+                name = "v1.2.9",
+                body =
+                    """
+                    | Target | Artifact |
+                    |--------|----------|
+                    | ARMv8 / arm64 (most modern phones) | BetterTube-armv8-1.2.9.apk |
+                    | Universal (works on every device) | BetterTube-universal-1.2.9.apk |
+
+                    All APKs are signed, zipaligned, and verified.
+                    """.trimIndent(),
+            )
+
+        composeTestRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                OtaUpdateScreen(
+                    state =
+                        UpdateUtil.MandatoryUpdateUiState.Available(
+                            release = release,
+                            currentVersion = "1.2.8",
+                            latestVersion = "1.2.9",
+                            readyApkFile = java.io.File("latest.apk"),
+                            downloadsFileName = "BetterTube-v1.2.9.apk",
+                        ),
+                    onStartUpdate = {},
+                    onInstallOrGrantPermission = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ota_builds_table").assertIsDisplayed()
+        composeTestRule.onNodeWithText("ARMv8 / arm64").assertIsDisplayed()
+        composeTestRule.onNodeWithText("BetterTube-armv8-1.2.9.apk").assertIsDisplayed()
+        composeTestRule.onNodeWithText("All APKs are signed, zipaligned, and verified.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("|", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ota_install_update_button").assertIsDisplayed()
+    }
+
+    @Test
     fun otaUpdateScreen_rendersFullScreenHighlightsAndHandlesActions() {
         var started = 0
         var dismissed = 0
@@ -110,8 +192,8 @@ class WelcomeAndUpdateScreenTests {
 
         composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_mascot_badge").assertIsDisplayed()
-        composeTestRule.onNodeWithText("New update\nv1.2.4").assertIsDisplayed()
-        composeTestRule.onNodeWithText("What's new").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Discover new\nversion v1.2.4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("New version of BetterTube:").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_version_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_highlight_list").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_github_release_pill").assertDoesNotExist()
@@ -236,7 +318,7 @@ class WelcomeAndUpdateScreenTests {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("ota_mandatory_update_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithText("New update\nv1.3.0").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Discover new\nversion v1.3.0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ota_not_now_button").performClick()
         composeTestRule.waitForIdle()
 

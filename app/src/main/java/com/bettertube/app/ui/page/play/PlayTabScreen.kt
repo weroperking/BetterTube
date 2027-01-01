@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -128,6 +130,7 @@ fun PlayTabScreen(
     val activeActionsItem by viewModel.activeActionsItem.collectAsStateWithLifecycle()
     val renameTarget by viewModel.renameTarget.collectAsStateWithLifecycle()
     val convertingItemId by viewModel.convertingItemId.collectAsStateWithLifecycle()
+    val convertingAudioState by viewModel.convertingAudioState.collectAsStateWithLifecycle()
     val isRestoring by viewModel.isRestoring.collectAsStateWithLifecycle()
     var activeViewerItemId by remember { mutableStateOf<Int?>(null) }
 
@@ -176,6 +179,7 @@ fun PlayTabScreen(
         isMultiSelectMode = isMultiSelectMode,
         selectedItemIds = selectedItemIds,
         convertingItemId = convertingItemId,
+        convertingAudioState = convertingAudioState,
         isRestoring = isRestoring,
         onDownloadingItemClick = viewModel::openTaskDetail,
         onFilterSelected = viewModel::setFilter,
@@ -303,6 +307,7 @@ internal fun PlayTabContent(
     isMultiSelectMode: Boolean,
     selectedItemIds: Set<Int>,
     convertingItemId: Int?,
+    convertingAudioState: ConvertingAudioState? = null,
     isRestoring: Boolean = false,
     onDownloadingItemClick: (DownloadingUiItem) -> Unit,
     onFilterSelected: (LibraryMediaFilter) -> Unit,
@@ -328,34 +333,25 @@ internal fun PlayTabContent(
                 .statusBarsPadding()
                 .padding(top = 12.dp)
     ) {
-        if (convertingItemId != null || isRestoring) {
+        if (isRestoring) {
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.betterTubeColors.surfaceCard)
-                        .border(
-                            1.dp,
-                            MaterialTheme.betterTubeColors.borderSubtle,
-                            RoundedCornerShape(14.dp),
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 LinearProgressIndicator(
-                    modifier = Modifier.weight(1f).height(4.dp),
+                    modifier = Modifier.weight(1f).height(3.dp),
                     color = MaterialTheme.betterTubeColors.accent,
                     trackColor = MaterialTheme.betterTubeColors.borderSubtle,
                     strokeCap = StrokeCap.Round,
                 )
                 Text(
-                    text =
-                        stringResource(
-                            if (convertingItemId != null) R.string.play_action_converting_audio
-                            else R.string.play_restore_scanning
-                        ),
+                    text = stringResource(R.string.play_restore_scanning),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -374,36 +370,22 @@ internal fun PlayTabContent(
             ) {
                 if (!isMultiSelectMode && downloadingItems.isNotEmpty()) {
                     item(key = "downloading_header") {
-                        Box(
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.play_downloading_header,
+                                    downloadingItems.size,
+                                ),
+                            style =
+                                MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier =
                                 Modifier.fillMaxWidth()
-                                    .padding(start = 16.dp, end = 24.dp, top = 8.dp),
-                        ) {
-                            Text(
-                                text =
-                                    stringResource(
-                                        R.string.play_downloading_header,
-                                        downloadingItems.size,
-                                    ),
-                                style =
-                                    MaterialTheme.typography.headlineSmall.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier =
-                                    Modifier.align(Alignment.BottomStart)
-                                        .padding(bottom = 8.dp)
-                                        .testTag("play_downloading_header"),
-                            )
-                            BetterTubeMascot(
-                                pose = MascotPose.Peeking,
-                                contentDescription = stringResource(R.string.cd_mascot_hero),
-                                modifier =
-                                    Modifier.align(Alignment.BottomEnd)
-                                        .offset(y = 3.dp)
-                                        .size(width = 88.dp, height = 42.dp),
-                            )
-                        }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .testTag("play_downloading_header"),
+                        )
                     }
 
                     items(
@@ -440,6 +422,12 @@ internal fun PlayTabContent(
                     }
                 }
 
+                if (!isMultiSelectMode && convertingAudioState != null) {
+                    item(key = "converting_audio_row") {
+                        ConvertingAudioProgressRow(state = convertingAudioState)
+                    }
+                }
+
                 if (!isMultiSelectMode && isSearchExpanded) {
                     item(key = "library_search_bar") {
                         LibrarySearchField(
@@ -453,7 +441,7 @@ internal fun PlayTabContent(
                     }
                 }
 
-                if (libraryItems.isEmpty()) {
+                if (libraryItems.isEmpty() && convertingAudioState == null) {
                     item(key = "library_empty_state") {
                         Box(
                             modifier =
@@ -667,128 +655,227 @@ private fun DownloadedSectionHeader(
     activeFilter: LibraryMediaFilter,
     isSearchExpanded: Boolean,
     canTrash: Boolean,
-    showPeekingMascot: Boolean,
+    @Suppress("UNUSED_PARAMETER") showPeekingMascot: Boolean,
     onFilterSelected: (LibraryMediaFilter) -> Unit,
     onEnterMultiSelect: () -> Unit,
     onToggleSearch: () -> Unit,
 ) {
     var filterMenuExpanded by remember { mutableStateOf(false) }
 
-    Column(
+    Row(
         modifier =
             Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.play_downloaded_header),
-                style =
-                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier =
-                    Modifier.align(Alignment.BottomStart)
-                        .padding(bottom = if (showPeekingMascot) 10.dp else 8.dp),
-            )
-            if (showPeekingMascot) {
-                BetterTubeMascot(
-                    pose = MascotPose.Peeking,
-                    contentDescription = stringResource(R.string.cd_mascot_hero),
-                    modifier =
-                        Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 16.dp)
-                            .offset(y = 4.dp)
-                            .size(width = 88.dp, height = 42.dp),
+        Text(
+            text = stringResource(R.string.play_downloaded_header),
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+
+        Box {
+            IconButton(
+                onClick = { filterMenuExpanded = true },
+                modifier = Modifier.testTag("play_filter_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FilterList,
+                    contentDescription = stringResource(R.string.cd_filter),
+                    tint =
+                        if (activeFilter != LibraryMediaFilter.All || filterMenuExpanded) {
+                            MaterialTheme.betterTubeColors.accent
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            DropdownMenu(
+                expanded = filterMenuExpanded,
+                onDismissRequest = { filterMenuExpanded = false },
+                containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
+                border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                FilterDropdownOption(
+                    label = stringResource(R.string.play_filter_all),
+                    icon = Icons.Outlined.VideoLibrary,
+                    selected = activeFilter == LibraryMediaFilter.All,
+                    testTag = "play_filter_all",
+                    onClick = {
+                        filterMenuExpanded = false
+                        onFilterSelected(LibraryMediaFilter.All)
+                    },
+                )
+                FilterDropdownOption(
+                    label = stringResource(R.string.play_filter_music),
+                    icon = Icons.Outlined.MusicNote,
+                    selected = activeFilter == LibraryMediaFilter.MusicOnly,
+                    testTag = "play_filter_music",
+                    onClick = {
+                        filterMenuExpanded = false
+                        onFilterSelected(LibraryMediaFilter.MusicOnly)
+                    },
+                )
+                FilterDropdownOption(
+                    label = stringResource(R.string.play_filter_video),
+                    icon = Icons.Outlined.PlayCircle,
+                    selected = activeFilter == LibraryMediaFilter.VideoOnly,
+                    testTag = "play_filter_video",
+                    onClick = {
+                        filterMenuExpanded = false
+                        onFilterSelected(LibraryMediaFilter.VideoOnly)
+                    },
+                )
+                FilterDropdownOption(
+                    label = stringResource(R.string.play_filter_picture),
+                    icon = Icons.Outlined.Image,
+                    selected = activeFilter == LibraryMediaFilter.PictureEtc,
+                    testTag = "play_filter_picture",
+                    onClick = {
+                        filterMenuExpanded = false
+                        onFilterSelected(LibraryMediaFilter.PictureEtc)
+                    },
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        IconButton(
+            onClick = onEnterMultiSelect,
+            enabled = canTrash,
+            modifier = Modifier.testTag("play_trash_mode_button"),
         ) {
+            Icon(
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = stringResource(R.string.cd_trash_mode),
+                tint =
+                    if (canTrash) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.size(22.dp),
+            )
+        }
 
-            Box(modifier = Modifier.weight(1f)) {
-                HeaderActionSquircle(
-                    icon = Icons.Outlined.FilterList,
-                    contentDescription = stringResource(R.string.cd_filter),
-                    active = activeFilter != LibraryMediaFilter.All || filterMenuExpanded,
-                    enabled = true,
-                    testTag = "play_filter_button",
-                    onClick = { filterMenuExpanded = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        IconButton(
+            onClick = onToggleSearch,
+            modifier = Modifier.testTag("play_search_toggle_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = stringResource(R.string.cd_search_button),
+                tint =
+                    if (isSearchExpanded) MaterialTheme.betterTubeColors.accent
+                    else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
 
-                DropdownMenu(
-                    expanded = filterMenuExpanded,
-                    onDismissRequest = { filterMenuExpanded = false },
-                    containerColor = MaterialTheme.betterTubeColors.surfaceElevated,
-                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    FilterDropdownOption(
-                        label = stringResource(R.string.play_filter_all),
-                        icon = Icons.Outlined.VideoLibrary,
-                        selected = activeFilter == LibraryMediaFilter.All,
-                        testTag = "play_filter_all",
-                        onClick = {
-                            filterMenuExpanded = false
-                            onFilterSelected(LibraryMediaFilter.All)
-                        },
+@Composable
+private fun ConvertingAudioProgressRow(
+    state: ConvertingAudioState,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
+    val thumbModel: Any? =
+        remember(state.thumbnailUrl, state.videoPath) {
+            state.thumbnailUrl?.takeIf { it.isNotBlank() }
+                ?: state.videoPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
+        }
+    val pct = (state.progress.coerceIn(0f, 1f) * 100f)
+
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 10.dp)
+                .testTag("play_converting_row"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // SnapTube-style rounded square with vinyl disc overlay around thumbnail
+        Box(
+            modifier =
+                Modifier.size(84.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.betterTubeColors.surfaceCard),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(72.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (thumbModel != null) {
+                    AsyncImage(
+                        model = thumbModel,
+                        imageLoader = imageLoader,
+                        contentDescription = stringResource(R.string.cd_video_thumbnail),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp).clip(CircleShape),
                     )
-                    FilterDropdownOption(
-                        label = stringResource(R.string.play_filter_music),
-                        icon = Icons.Outlined.MusicNote,
-                        selected = activeFilter == LibraryMediaFilter.MusicOnly,
-                        testTag = "play_filter_music",
-                        onClick = {
-                            filterMenuExpanded = false
-                            onFilterSelected(LibraryMediaFilter.MusicOnly)
-                        },
-                    )
-                    FilterDropdownOption(
-                        label = stringResource(R.string.play_filter_video),
-                        icon = Icons.Outlined.PlayCircle,
-                        selected = activeFilter == LibraryMediaFilter.VideoOnly,
-                        testTag = "play_filter_video",
-                        onClick = {
-                            filterMenuExpanded = false
-                            onFilterSelected(LibraryMediaFilter.VideoOnly)
-                        },
-                    )
-                    FilterDropdownOption(
-                        label = stringResource(R.string.play_filter_picture),
-                        icon = Icons.Outlined.Image,
-                        selected = activeFilter == LibraryMediaFilter.PictureEtc,
-                        testTag = "play_filter_picture",
-                        onClick = {
-                            filterMenuExpanded = false
-                            onFilterSelected(LibraryMediaFilter.PictureEtc)
-                        },
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.betterTubeColors.accent,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
+        }
 
-            HeaderActionSquircle(
-                icon = Icons.Outlined.Delete,
-                contentDescription = stringResource(R.string.cd_trash_mode),
-                active = false,
-                enabled = canTrash,
-                testTag = "play_trash_mode_button",
-                onClick = onEnterMultiSelect,
-                modifier = Modifier.weight(1f),
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = state.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { state.progress.coerceIn(0.02f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                color = MaterialTheme.betterTubeColors.accent,
+                trackColor = MaterialTheme.betterTubeColors.borderSubtle,
+                strokeCap = StrokeCap.Round,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.play_converting_label),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.play_converting_percent, pct),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("play_converting_percent"),
+                )
+            }
+        }
 
-            HeaderActionSquircle(
-                icon = Icons.Outlined.Search,
-                contentDescription = stringResource(R.string.cd_search_button),
-                active = isSearchExpanded,
-                enabled = true,
-                testTag = "play_search_toggle_button",
-                onClick = onToggleSearch,
-                modifier = Modifier.weight(1f),
+        Box(
+            modifier = Modifier.size(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.SwapHoriz,
+                contentDescription = stringResource(R.string.play_converting_label),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
@@ -1031,76 +1118,113 @@ private fun DownloadedLibraryRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PaperclipCard(
-        onClick = onClick,
-        isSearchHighlighted = isSearchHighlighted || isSelected,
-        showPaperclip = !isMultiSelectMode,
-        cornerRadius = 20.dp,
-        contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+    val rowBg =
+        if (isSearchHighlighted || isSelected) {
+            MaterialTheme.betterTubeColors.surfaceCard
+        } else {
+            Color.Transparent
+        }
+    Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 5.dp)
+                .background(rowBg)
+                .clickable(onClick = onClick)
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
                 .testTag("play_library_row_${item.info.id}"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isMultiSelectMode) {
-                SelectionCircle(selected = isSelected)
-                Spacer(modifier = Modifier.width(12.dp))
-            }
+        if (isMultiSelectMode) {
+            SelectionCircle(selected = isSelected)
+            Spacer(modifier = Modifier.width(12.dp))
+        }
 
-            val context = LocalContext.current
-            val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
-            val resolvedThumbModel: Any? =
-                remember(item.info.thumbnailUrl, item.info.videoPath, item.category) {
-                    val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
-                    val localPath = item.info.videoPath.trim()
-                    val localFile =
-                        localPath.takeIf { it.isNotBlank() }?.let { p ->
-                            if (p.startsWith("content://")) Uri.parse(p) else File(p)
-                        }
+        val context = LocalContext.current
+        val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
+        val resolvedThumbModel: Any? =
+            remember(item.info.thumbnailUrl, item.info.videoPath, item.category) {
+                val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
+                val localPath = item.info.videoPath.trim()
+                val localFile =
+                    localPath.takeIf { it.isNotBlank() }?.let { p ->
+                        if (p.startsWith("content://")) Uri.parse(p) else File(p)
+                    }
 
-                    when (item.category) {
-                        MediaItemCategory.Picture -> {
-                            if (
-                                localFile != null &&
-                                    ((localFile is File && localFile.exists()) || localFile is Uri)
-                            ) {
-                                localFile
-                            } else {
-                                remoteUrl
-                            }
-                        }
-                        MediaItemCategory.Video -> {
-                            val videoKey =
-                                localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
-                            val localVideoFile =
-                                localPath.takeIf { it.isNotBlank() }?.let { File(it) }
-                            if (
-                                localVideoFile != null &&
-                                    localVideoFile.exists() &&
-                                    localVideoFile.length() > 0L
-                            ) {
-                                videoKey
-                            } else {
-                                remoteUrl ?: videoKey
-                            }
-                        }
-                        MediaItemCategory.Music -> {
-                            remoteUrl ?: localFile
+                when (item.category) {
+                    MediaItemCategory.Picture -> {
+                        if (
+                            localFile != null &&
+                                ((localFile is File && localFile.exists()) || localFile is Uri)
+                        ) {
+                            localFile
+                        } else {
+                            remoteUrl
                         }
                     }
+                    MediaItemCategory.Video -> {
+                        val videoKey =
+                            localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
+                        val localVideoFile =
+                            localPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                        if (
+                            localVideoFile != null &&
+                                localVideoFile.exists() &&
+                                localVideoFile.length() > 0L
+                        ) {
+                            videoKey
+                        } else {
+                            remoteUrl ?: videoKey
+                        }
+                    }
+                    MediaItemCategory.Music -> {
+                        remoteUrl ?: localFile
+                    }
                 }
+            }
 
-            Box(
-                modifier =
-                    Modifier.size(width = 76.dp, height = 56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.betterTubeColors.surfaceElevated),
-                contentAlignment = Alignment.Center,
+        Box(
+            modifier =
+                Modifier.size(84.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.betterTubeColors.surfaceCard),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector =
+                    when (item.category) {
+                        MediaItemCategory.Music -> Icons.Outlined.MusicNote
+                        MediaItemCategory.Picture -> Icons.Outlined.Image
+                        MediaItemCategory.Video -> Icons.Outlined.PlayCircle
+                    },
+                contentDescription = stringResource(R.string.cd_video_thumbnail),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(28.dp),
+            )
+
+            if (resolvedThumbModel != null) {
+                AsyncImage(
+                    model = resolvedThumbModel,
+                    imageLoader = imageLoader,
+                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
+            MiddleEllipsisTaggedTitle(
+                title = item.info.videoTitle,
+                qualityTag = item.qualityTag,
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
                     imageVector =
@@ -1109,104 +1233,71 @@ private fun DownloadedLibraryRow(
                             MediaItemCategory.Picture -> Icons.Outlined.Image
                             MediaItemCategory.Video -> Icons.Outlined.PlayCircle
                         },
-                    contentDescription = stringResource(R.string.cd_video_thumbnail),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(14.dp),
                 )
 
-                if (resolvedThumbModel != null) {
-                    AsyncImage(
-                        model = resolvedThumbModel,
-                        imageLoader = imageLoader,
-                        contentDescription = stringResource(R.string.cd_video_thumbnail),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                val metaParts = buildList {
+                    if (item.category != MediaItemCategory.Picture && item.durationSeconds > 0) {
+                        add(MediaLibraryActions.formatDurationText(item.durationSeconds))
+                    }
+                    if (item.fileSizeBytes > 0L) {
+                        add(MediaLibraryActions.formatFileSizeText(item.fileSizeBytes))
+                    }
+                }
+                if (metaParts.isNotEmpty()) {
+                    Text(
+                        text = metaParts.joinToString(separator = "  |  "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                MiddleEllipsisTaggedTitle(
-                    title = item.info.videoTitle,
-                    qualityTag = item.qualityTag,
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector =
-                            when (item.category) {
-                                MediaItemCategory.Music -> Icons.Outlined.MusicNote
-                                MediaItemCategory.Picture -> Icons.Outlined.Image
-                                MediaItemCategory.Video -> Icons.Outlined.PlayCircle
-                            },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
+                if (item.hasSubtitles) {
+                    Text(
+                        text = "|",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-
-                    val metaParts = buildList {
-                        if (item.category != MediaItemCategory.Picture && item.durationSeconds > 0) {
-                            add(MediaLibraryActions.formatDurationText(item.durationSeconds))
-                        }
-                        if (item.fileSizeBytes > 0L) {
-                            add(MediaLibraryActions.formatFileSizeText(item.fileSizeBytes))
-                        }
-                    }
-                    if (metaParts.isNotEmpty()) {
+                    Box(
+                        modifier =
+                            Modifier.clip(RoundedCornerShape(4.dp))
+                                .border(
+                                    BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    ),
+                                    shape = RoundedCornerShape(4.dp),
+                                )
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
                         Text(
-                            text = metaParts.joinToString(separator = "  •  "),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(R.string.play_cc_badge),
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-
-                    if (item.hasSubtitles) {
-                        Box(
-                            modifier =
-                                Modifier.clip(RoundedCornerShape(6.dp))
-                                    .border(
-                                        BorderStroke(
-                                            width = 1.dp,
-                                            color = MaterialTheme.betterTubeColors.borderSubtle,
-                                        ),
-                                        shape = RoundedCornerShape(6.dp),
-                                    )
-                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.play_cc_badge),
-                                style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
+        }
 
-            if (!isMultiSelectMode) {
-                IconButton(
-                    onClick = onMoreClick,
-                    modifier =
-                        Modifier.padding(top = 12.dp).testTag("play_item_more_${item.info.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.cd_more_options),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        if (!isMultiSelectMode) {
+            IconButton(
+                onClick = onMoreClick,
+                modifier = Modifier.testTag("play_item_more_${item.info.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.cd_more_options),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

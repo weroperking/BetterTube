@@ -28,4 +28,7 @@ data class SniffedMediaItem(
     val cookieHeader: String,
     val userAgent: String,
     val isDrmProtected: Boolean = false,
+    val thumbnailUrl: String = "",
+    val durationSeconds: Int? = null,
+    val originHeader: String = "",
 )

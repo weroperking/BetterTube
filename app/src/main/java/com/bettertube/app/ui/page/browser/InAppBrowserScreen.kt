@@ -96,13 +96,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.BetterBottomSheet
 import com.bettertube.app.ui.page.download.BrowserHeaderOverrides
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.MediaLibraryActions
+import com.bettertube.app.util.toDurationText
 import java.net.URLEncoder
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 private const val DEFAULT_BROWSER_HOME_URL = "https://duckduckgo.com"
 
@@ -111,13 +115,35 @@ private const val CHECK_EME_AND_MEDIA_JS =
     (function() {
         try {
             var hasEme = false;
+            var meta = function(sel) {
+                var el = document.querySelector(sel);
+                return el && el.content ? el.content.trim() : '';
+            };
+            var title = meta('meta[property="og:title"]') || meta('meta[name="twitter:title"]') || (document.title || '').trim();
+            var poster = meta('meta[property="og:image"]') || meta('meta[name="twitter:image"]') || '';
+            var media = [];
             var els = document.querySelectorAll('video, audio');
             for (var i = 0; i < els.length; i++) {
-                if (els[i].mediaKeys) { hasEme = true; break; }
+                var el = els[i];
+                if (el.mediaKeys) { hasEme = true; }
+                var elPoster = el.poster || poster || '';
+                var dur = (isFinite(el.duration) && el.duration > 0) ? Math.round(el.duration) : 0;
+                var srcs = [];
+                if (el.currentSrc && el.currentSrc.indexOf('http') === 0) srcs.push({src: el.currentSrc, type: ''});
+                if (el.src && el.src.indexOf('http') === 0) srcs.push({src: el.src, type: ''});
+                var children = el.querySelectorAll('source');
+                for (var j = 0; j < children.length; j++) {
+                    if (children[j].src && children[j].src.indexOf('http') === 0) {
+                        srcs.push({src: children[j].src, type: children[j].type || ''});
+                    }
+                }
+                for (var k = 0; k < srcs.length; k++) {
+                    media.push({src: srcs[k].src, type: srcs[k].type, poster: elPoster, duration: dur, title: title});
+                }
             }
-            return JSON.stringify({drm: hasEme, title: document.title || ''});
+            return JSON.stringify({drm: hasEme, title: title, poster: poster, media: media});
         } catch (e) {
-            return JSON.stringify({drm: false, title: ''});
+            return JSON.stringify({drm: false, title: '', poster: '', media: []});
         }
     })();
     """
@@ -307,15 +333,12 @@ fun InAppBrowserScreen(
                                     isLoading = false
                                     if (!url.isNullOrBlank()) {
                                         addressText = url
-                                        snifferEngine.onPageStarted(url)
+                                        snifferEngine.onPageFinished(url)
                                     }
                                     canGoBack = view?.canGoBack() == true
                                     canGoForward = view?.canGoForward() == true
                                     view?.evaluateJavascript(CHECK_EME_AND_MEDIA_JS) { raw ->
-                                        val cleaned = raw?.trim().orEmpty()
-                                        if (cleaned.contains("\"drm\":true")) {
-                                            snifferEngine.markPageDrmProtected()
-                                        }
+                                        parseDomScraperResult(raw, snifferEngine)
                                     }
                                 }
 
@@ -353,6 +376,7 @@ fun InAppBrowserScreen(
                             refererUrl = item.pageReferer.ifBlank { snifferEngine.currentPageUrl },
                             cookieHeader = item.cookieHeader,
                             userAgent = item.userAgent.ifBlank { snifferEngine.currentUserAgent },
+                            originHeader = item.originHeader,
                         )
                     onOpenQualitySheet(
                         item.url,
@@ -375,6 +399,7 @@ fun InAppBrowserScreen(
                             refererUrl = item.pageReferer.ifBlank { snifferEngine.currentPageUrl },
                             cookieHeader = item.cookieHeader,
                             userAgent = item.userAgent.ifBlank { snifferEngine.currentUserAgent },
+                            originHeader = item.originHeader,
                         )
                     onDirectDownload(item, headers)
                 }
@@ -662,24 +687,50 @@ private fun DetectedMediaRow(
             ) {
                 Box(
                     modifier =
-                        Modifier.size(40.dp)
+                        Modifier.size(width = 76.dp, height = 52.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.16f)),
+                            .background(MaterialTheme.betterTubeColors.accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector =
-                            when {
-                                item.isDrmProtected -> Icons.Outlined.Lock
-                                item.mediaType.isAudioOnly -> Icons.Outlined.MusicNote
-                                else -> Icons.Outlined.Videocam
-                            },
-                        contentDescription = null,
-                        tint =
-                            if (item.isDrmProtected) MaterialTheme.colorScheme.error
-                            else MaterialTheme.betterTubeColors.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    if (item.thumbnailUrl.isNotBlank() && !item.isDrmProtected) {
+                        AsyncImage(
+                            model = item.thumbnailUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector =
+                                when {
+                                    item.isDrmProtected -> Icons.Outlined.Lock
+                                    item.mediaType.isAudioOnly -> Icons.Outlined.MusicNote
+                                    else -> Icons.Outlined.Videocam
+                                },
+                            contentDescription = null,
+                            tint =
+                                if (item.isDrmProtected) MaterialTheme.colorScheme.error
+                                else MaterialTheme.betterTubeColors.accent,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    val dur = item.durationSeconds
+                    if (dur != null && dur > 0) {
+                        Box(
+                            modifier =
+                                Modifier.align(Alignment.BottomEnd)
+                                    .padding(3.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(MaterialTheme.betterTubeColors.badgeOverlay)
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = dur.toDurationText(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.betterTubeColors.badgeContent,
+                            )
+                        }
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -810,4 +861,39 @@ internal fun normalizeAddressInput(rawInput: String): String {
     }
     val encoded = URLEncoder.encode(trimmed, Charsets.UTF_8.name())
     return "https://duckduckgo.com/?q=$encoded"
+}
+
+private fun parseDomScraperResult(raw: String?, snifferEngine: MediaSnifferEngine) {
+    val unquoted =
+        raw?.trim()
+            ?.takeIf { it.isNotEmpty() && it != "null" }
+            ?.let { s ->
+                if (s.startsWith("\"") && s.endsWith("\"")) {
+                    runCatching { org.json.JSONTokener(s).nextValue() as? String }.getOrNull() ?: s
+                } else {
+                    s
+                }
+            }
+            ?: return
+    val json = runCatching { JSONObject(unquoted) }.getOrNull() ?: return
+    if (json.optBoolean("drm", false)) {
+        snifferEngine.markPageDrmProtected()
+    }
+    val pageTitle = json.optString("title").trim()
+    val pagePoster = json.optString("poster").trim()
+    snifferEngine.registerDomMetadata(pageTitle, pagePoster)
+    val mediaArr = json.optJSONArray("media") ?: return
+    for (i in 0 until mediaArr.length()) {
+        val obj = mediaArr.optJSONObject(i) ?: continue
+        val src = obj.optString("src").trim()
+        if (src.isEmpty()) continue
+        val durationSec = obj.optInt("duration", 0).takeIf { it > 0 }
+        snifferEngine.registerDomMedia(
+            mediaUrl = src,
+            title = obj.optString("title").trim().ifBlank { pageTitle },
+            posterUrl = obj.optString("poster").trim().ifBlank { pagePoster },
+            durationSeconds = durationSec,
+            mimeType = obj.optString("type").trim().ifBlank { null },
+        )
+    }
 }

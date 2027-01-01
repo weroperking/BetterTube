@@ -48,14 +48,93 @@ class MediaSnifferEngine(
             .followSslRedirects(true)
             .build()
 
+    @Volatile var currentPagePoster: String = ""
+        private set
+
     fun onPageStarted(url: String) {
-        val prevHost = extractHost(currentPageUrl)
+        val prevUrl = currentPageUrl
+        val prevHost = extractHost(prevUrl)
         val nextHost = extractHost(url)
         currentPageUrl = url
-        if (prevHost != nextHost || url != currentPageUrl) {
+        if (prevHost != nextHost || url != prevUrl) {
             currentPageTitle = ""
+            currentPagePoster = ""
         }
         _drmDetectedOnPage.value = false
+    }
+
+    fun onPageFinished(url: String) {
+        if (url.isNotBlank()) {
+            currentPageUrl = url
+        }
+    }
+
+    fun registerDomMetadata(
+        title: String?,
+        posterUrl: String?,
+    ) {
+        val cleanedTitle = title?.trim().orEmpty()
+        if (cleanedTitle.isNotEmpty() && !cleanedTitle.startsWith("http")) {
+            currentPageTitle = cleanedTitle
+        }
+        val cleanedPoster = posterUrl?.trim().orEmpty()
+        if (cleanedPoster.startsWith("http://", ignoreCase = true) || cleanedPoster.startsWith("https://", ignoreCase = true)) {
+            currentPagePoster = cleanedPoster
+        }
+        synchronized(lock) {
+            if (itemsByKey.isNotEmpty()) {
+                val updated = LinkedHashMap<String, SniffedMediaItem>(itemsByKey.size)
+                itemsByKey.forEach { (k, v) ->
+                    updated[k] =
+                        v.copy(
+                            title =
+                                if (cleanedTitle.isNotEmpty() && isGenericTitle(v.title, v.mediaType)) cleanedTitle
+                                else v.title,
+                            thumbnailUrl =
+                                if (v.thumbnailUrl.isBlank() && cleanedPoster.isNotEmpty()) cleanedPoster
+                                else v.thumbnailUrl,
+                        )
+                }
+                itemsByKey.clear()
+                itemsByKey.putAll(updated)
+                _detectedItems.value = itemsByKey.values.toList().reversed()
+            }
+        }
+    }
+
+    fun registerDomMedia(
+        mediaUrl: String,
+        title: String? = null,
+        posterUrl: String? = null,
+        durationSeconds: Int? = null,
+        mimeType: String? = null,
+    ) {
+        val cleanedUrl = mediaUrl.trim()
+        if (!cleanedUrl.startsWith("http://", ignoreCase = true) && !cleanedUrl.startsWith("https://", ignoreCase = true)) {
+            return
+        }
+        if (isJunkOrAdRequest(cleanedUrl)) return
+        val resolvedType =
+            classifyByContentType(mimeType)
+                ?: classifyByUrlExtension(cleanedUrl)
+                ?: SniffedMediaType.VIDEO
+        val referer = currentPageUrl
+        val origin = extractOrigin(referer)
+        val cookieHeader = resolveCookies(cleanedUrl, referer)
+        upsertDetectedItem(
+            url = cleanedUrl,
+            mediaType = resolvedType,
+            contentType = mimeType?.substringBefore(';')?.trim() ?: defaultMimeFor(resolvedType),
+            sizeBytes = null,
+            referer = referer,
+            cookieHeader = cookieHeader,
+            userAgent = currentUserAgent,
+            isDrm = _drmDetectedOnPage.value,
+            overrideTitle = title?.trim()?.takeIf { it.isNotEmpty() },
+            thumbnailUrl = posterUrl?.trim()?.takeIf { it.startsWith("http") } ?: currentPagePoster,
+            durationSeconds = durationSeconds?.takeIf { it > 0 },
+            originHeader = origin,
+        )
     }
 
     fun onPageTitleUpdated(title: String?) {
@@ -106,6 +185,9 @@ class MediaSnifferEngine(
             markPageDrmProtected()
             return
         }
+        if (isJunkOrAdRequest(url)) {
+            return
+        }
 
         val extType = classifyByUrlExtension(url)
         if (extType == null && isIgnoredStaticAsset(url)) {
@@ -117,6 +199,10 @@ class MediaSnifferEngine(
             reqHeaders["Referer"]
                 ?: reqHeaders["referer"]
                 ?: currentPageUrl
+        val originHeader =
+            reqHeaders["Origin"]
+                ?: reqHeaders["origin"]
+                ?: extractOrigin(referer)
         val userAgent =
             reqHeaders["User-Agent"]
                 ?: reqHeaders["user-agent"]
@@ -133,6 +219,8 @@ class MediaSnifferEngine(
                 cookieHeader = cookieHeader,
                 userAgent = userAgent,
                 isDrm = _drmDetectedOnPage.value,
+                thumbnailUrl = currentPagePoster,
+                originHeader = originHeader,
             )
             if (probedUrls.add(url)) {
                 scope.launch(Dispatchers.IO) {
@@ -142,6 +230,7 @@ class MediaSnifferEngine(
                         referer = referer,
                         cookieHeader = cookieHeader,
                         userAgent = userAgent,
+                        originHeader = originHeader,
                     )
                 }
             }
@@ -169,6 +258,7 @@ class MediaSnifferEngine(
                     referer = referer,
                     cookieHeader = cookieHeader,
                     userAgent = userAgent,
+                    originHeader = originHeader,
                 )
             }
         }
@@ -180,11 +270,13 @@ class MediaSnifferEngine(
         referer: String,
         cookieHeader: String,
         userAgent: String,
+        originHeader: String,
     ) {
         val isManifest =
             fallbackType == SniffedMediaType.HLS || fallbackType == SniffedMediaType.DASH
         val requestBuilder = Request.Builder().url(url)
         if (referer.isNotBlank()) requestBuilder.header("Referer", referer)
+        if (originHeader.isNotBlank()) requestBuilder.header("Origin", originHeader)
         if (cookieHeader.isNotBlank()) requestBuilder.header("Cookie", cookieHeader)
         if (userAgent.isNotBlank()) requestBuilder.header("User-Agent", userAgent)
 
@@ -208,6 +300,7 @@ class MediaSnifferEngine(
                         .header("Range", "bytes=0-1")
                         .apply {
                             if (referer.isNotBlank()) header("Referer", referer)
+                            if (originHeader.isNotBlank()) header("Origin", originHeader)
                             if (cookieHeader.isNotBlank()) header("Cookie", cookieHeader)
                             if (userAgent.isNotBlank()) header("User-Agent", userAgent)
                         }
@@ -223,6 +316,7 @@ class MediaSnifferEngine(
                         referer = referer,
                         cookieHeader = cookieHeader,
                         userAgent = userAgent,
+                        originHeader = originHeader,
                     )
                 }
                 return
@@ -256,6 +350,7 @@ class MediaSnifferEngine(
                 referer = referer,
                 cookieHeader = cookieHeader,
                 userAgent = userAgent,
+                originHeader = originHeader,
             )
         }
     }
@@ -270,8 +365,19 @@ class MediaSnifferEngine(
         referer: String,
         cookieHeader: String,
         userAgent: String,
+        originHeader: String,
     ) {
         val resolvedType = classifyByContentType(contentType) ?: fallbackType ?: return
+        // Filter tiny non-audio video probes/ads/tracking pixels (< 150 KB).
+        if (
+            !resolvedType.isAudioOnly &&
+                resolvedType != SniffedMediaType.HLS &&
+                resolvedType != SniffedMediaType.DASH &&
+                contentLength != null &&
+                contentLength in 1L until MIN_VIDEO_PROBE_BYTES
+        ) {
+            return
+        }
         val manifestDrm = drmHeaderFlag || isManifestDrmProtected(contentType, bodySnippet)
         if (manifestDrm) {
             _drmDetectedOnPage.value = true
@@ -285,6 +391,8 @@ class MediaSnifferEngine(
             cookieHeader = cookieHeader,
             userAgent = userAgent,
             isDrm = manifestDrm || _drmDetectedOnPage.value,
+            thumbnailUrl = currentPagePoster,
+            originHeader = originHeader,
         )
     }
 
@@ -297,9 +405,13 @@ class MediaSnifferEngine(
         cookieHeader: String,
         userAgent: String,
         isDrm: Boolean,
+        overrideTitle: String? = null,
+        thumbnailUrl: String = "",
+        durationSeconds: Int? = null,
+        originHeader: String = "",
     ) {
         val key = canonicalKey(url)
-        val title = resolveDisplayTitle(url, mediaType)
+        val title = overrideTitle?.takeIf { it.isNotBlank() } ?: resolveDisplayTitle(url, mediaType)
         var addedNew = false
 
         synchronized(lock) {
@@ -307,7 +419,12 @@ class MediaSnifferEngine(
             val merged =
                 if (existing != null) {
                     existing.copy(
-                        title = if (existing.title.startsWith("Media") && !title.startsWith("Media")) title else existing.title,
+                        title =
+                            when {
+                                !overrideTitle.isNullOrBlank() && isGenericTitle(existing.title, existing.mediaType) -> overrideTitle
+                                isGenericTitle(existing.title, existing.mediaType) && !isGenericTitle(title, mediaType) -> title
+                                else -> existing.title
+                            },
                         mediaType = existing.mediaType,
                         contentType = contentType ?: existing.contentType,
                         sizeBytes = sizeBytes ?: existing.sizeBytes,
@@ -315,6 +432,9 @@ class MediaSnifferEngine(
                         cookieHeader = cookieHeader.ifBlank { existing.cookieHeader },
                         userAgent = userAgent.ifBlank { existing.userAgent },
                         isDrmProtected = existing.isDrmProtected || isDrm,
+                        thumbnailUrl = thumbnailUrl.ifBlank { existing.thumbnailUrl },
+                        durationSeconds = durationSeconds ?: existing.durationSeconds,
+                        originHeader = originHeader.ifBlank { existing.originHeader },
                     )
                 } else {
                     addedNew = true
@@ -329,6 +449,9 @@ class MediaSnifferEngine(
                         cookieHeader = cookieHeader,
                         userAgent = userAgent,
                         isDrmProtected = isDrm,
+                        thumbnailUrl = thumbnailUrl,
+                        durationSeconds = durationSeconds,
+                        originHeader = originHeader,
                     )
                 }
             itemsByKey[key] = merged
@@ -338,6 +461,15 @@ class MediaSnifferEngine(
         if (addedNew) {
             _pulseTrigger.update { it + 1 }
         }
+    }
+
+    private fun isGenericTitle(title: String, type: SniffedMediaType): Boolean {
+        val trimmed = title.trim()
+        return trimmed.isEmpty() ||
+            trimmed.startsWith("Media") ||
+            trimmed.equals("${type.badgeLabel} stream", ignoreCase = true) ||
+            trimmed.equals("master.m3u8", ignoreCase = true) ||
+            trimmed.equals("index.m3u8", ignoreCase = true)
     }
 
     private fun resolveCookies(streamUrl: String, refererUrl: String): String {
@@ -477,14 +609,49 @@ class MediaSnifferEngine(
         return lengthHeader?.trim()?.toLongOrNull()?.takeIf { it > 0L }
     }
 
+    internal fun isJunkOrAdRequest(url: String): Boolean {
+        val lowered = url.lowercase(Locale.US)
+        val parsed = runCatching { Uri.parse(url) }.getOrNull()
+        val host = parsed?.host?.lowercase(Locale.US).orEmpty()
+        val path = parsed?.path?.lowercase(Locale.US).orEmpty()
+        if (AD_HOST_MARKERS.any { host.contains(it) }) return true
+        if (SEGMENT_EXTENSIONS.any { path.endsWith(it) }) return true
+        if (SEGMENT_PATH_MARKERS.any { path.contains(it) || lowered.contains(it) }) return true
+        return false
+    }
+
     private fun extractHost(url: String): String =
         runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
 
+    private fun extractOrigin(url: String): String =
+        runCatching {
+            val uri = Uri.parse(url.trim())
+            val scheme = uri.scheme?.takeIf { it == "http" || it == "https" } ?: return@runCatching ""
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return@runCatching ""
+            "$scheme://$host"
+        }.getOrDefault("")
+
     private companion object {
+        const val MIN_VIDEO_PROBE_BYTES = 150L * 1024L
         val IGNORED_STATIC_EXTENSIONS =
             listOf(
                 ".js", ".mjs", ".css", ".png", ".jpg", ".jpeg", ".gif", ".webp",
                 ".svg", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".map",
+            )
+        val SEGMENT_EXTENSIONS =
+            listOf(".ts", ".m4s", ".cmfv", ".cmfa", ".fmp4")
+        val SEGMENT_PATH_MARKERS =
+            listOf("/seg-", "/segment-", "/chunk-", "/frag-", "init.mp4")
+        val AD_HOST_MARKERS =
+            listOf(
+                "doubleclick.net",
+                "googlesyndication.com",
+                "google-analytics.com",
+                "googletagmanager.com",
+                "adservice.google",
+                "ads.",
+                "adserver.",
+                "pagead",
             )
         val DRM_URL_MARKERS =
             listOf(

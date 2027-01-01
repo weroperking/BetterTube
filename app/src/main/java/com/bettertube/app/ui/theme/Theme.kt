@@ -219,88 +219,88 @@ val BetterTubeTypography =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
-                letterSpacing = (-0.6).sp,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.5).sp,
             ),
         headlineMedium =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
-                letterSpacing = (-0.3).sp,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                letterSpacing = (-0.25).sp,
             ),
         headlineSmall =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
                 letterSpacing = (-0.2).sp,
             ),
         titleLarge =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                lineHeight = 24.sp,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
             ),
         titleMedium =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp,
             ),
         titleSmall =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
             ),
         bodyLarge =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
             ),
         bodyMedium =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
             ),
         bodySmall =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
             ),
         labelLarge =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
             ),
         labelMedium =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
             ),
         labelSmall =
             TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
             ),
     )
 

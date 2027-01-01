@@ -42,6 +42,14 @@ object TaskFactory {
         val subtitleLanguage =
             (selectedSubtitles + selectedAutoCaptions).joinToString(separator = ",")
 
+        val originalUrlStr = info.originalUrl ?: info.webpageUrl.orEmpty()
+        val isYouTubeSource = isYouTubeOrMusicUrl(originalUrlStr)
+        val defaultLang =
+            run {
+                val deviceLang = java.util.Locale.getDefault().language.lowercase(java.util.Locale.US)
+                if (deviceLang.isNotBlank() && deviceLang != "en") "$deviceLang,en" else "en"
+            }
+
         val preferences =
             DownloadPreferences.createFromPreferences()
                 .run {
@@ -55,14 +63,22 @@ object TaskFactory {
                     )
                 }
                 .run {
-                    if (subtitleLanguage.isNotEmpty()) {
-                        copy(
-                            downloadSubtitle = true,
-                            autoSubtitle = selectedAutoCaptions.isNotEmpty(),
-                            subtitleLanguage = subtitleLanguage,
-                        )
-                    } else {
-                        this
+                    when {
+                        subtitleLanguage.isNotEmpty() ->
+                            copy(
+                                downloadSubtitle = true,
+                                autoSubtitle = selectedAutoCaptions.isNotEmpty(),
+                                subtitleLanguage = subtitleLanguage,
+                                keepSubtitle = true,
+                            )
+                        isYouTubeSource ->
+                            copy(
+                                downloadSubtitle = true,
+                                autoSubtitle = true,
+                                subtitleLanguage = subtitleLanguage.ifEmpty { defaultLang },
+                                keepSubtitle = true,
+                            )
+                        else -> this
                     }
                 }
 
@@ -149,6 +165,13 @@ object TaskFactory {
             val state = Task.State(downloadState = Idle, videoInfo = null, viewState = viewState)
             TaskWithState(task, state)
         }
+    }
+
+    internal fun isYouTubeOrMusicUrl(url: String): Boolean {
+        val lowered = url.lowercase(java.util.Locale.US)
+        return lowered.contains("youtube.com") ||
+            lowered.contains("youtu.be") ||
+            lowered.contains("music.youtube.com")
     }
 
     data class TaskWithState(val task: Task, val state: Task.State)

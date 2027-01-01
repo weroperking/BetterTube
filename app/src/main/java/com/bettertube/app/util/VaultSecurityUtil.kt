@@ -62,7 +62,9 @@ object VaultSecurityUtil {
 
     fun savePin(pin: String) {
         require(pin.length == 4 && pin.all { it.isDigit() }) { "PIN must be 4 digits" }
-        VaultCryptoEngine.initializeOrRewrapWithPin(com.bettertube.app.App.context, pin)
+        val appCtx = com.bettertube.app.App.context
+        VaultCryptoEngine.initializeOrRewrapWithPin(appCtx, pin)
+        VaultEccMirror.ensureIdentityWithPin(appCtx, pin)
         val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
         val hash = derivePinHash(pin, salt)
         VAULT_PIN_SALT.updateString(Base64.encodeToString(salt, Base64.NO_WRAP))
@@ -93,7 +95,10 @@ object VaultSecurityUtil {
         val appCtx = com.bettertube.app.App.context
         if (VaultCryptoEngine.hasMasterKeyConfigured(appCtx)) {
             val unwrapped = VaultCryptoEngine.unlockWithPin(appCtx, pin)
-            if (unwrapped) return true
+            if (unwrapped) {
+                VaultEccMirror.ensureIdentityWithPin(appCtx, pin)
+                return true
+            }
             return false
         }
         val encodedSalt = VAULT_PIN_SALT.getString()
@@ -105,8 +110,9 @@ object VaultSecurityUtil {
         val actualHash = derivePinHash(pin, salt)
         val matched = MessageDigest.isEqual(expectedHash, actualHash)
         if (matched) {
-            // Upgrade legacy PIN-only vault to full VMK key wrapping
+            // Upgrade legacy PIN-only vault to full VMK key wrapping + ECC identity
             VaultCryptoEngine.initializeOrRewrapWithPin(appCtx, pin)
+            VaultEccMirror.ensureIdentityWithPin(appCtx, pin)
         }
         return matched
     }

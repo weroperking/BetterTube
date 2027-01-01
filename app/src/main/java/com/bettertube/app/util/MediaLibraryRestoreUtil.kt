@@ -75,22 +75,24 @@ object MediaLibraryRestoreUtil {
                     runCatching { File(info.videoPath).canonicalPath }.getOrNull()?.let { paths += it }
                 }
             }
-            if (info.originalPath.isNotBlank()) {
+            if (!info.isTrashed && info.originalPath.isNotBlank()) {
                 paths += info.originalPath
                 if (!info.originalPath.startsWith("content://")) {
                     runCatching { File(info.originalPath).canonicalPath }.getOrNull()?.let { paths += it }
                 }
             }
-            val pathName = extractFileName(info.videoPath)
-            if (pathName.isNotBlank() && info.fileSizeBytes > 0L) {
-                nameSizePairs += pathName.lowercase(Locale.US) to info.fileSizeBytes
-            }
-            if (info.videoTitle.isNotBlank() && info.fileSizeBytes > 0L) {
-                val ext = extractExtension(info.videoPath).ifBlank {
-                    extractExtension(pathName)
+            if (!info.isTrashed) {
+                val pathName = extractFileName(info.videoPath)
+                if (pathName.isNotBlank() && info.fileSizeBytes > 0L) {
+                    nameSizePairs += pathName.lowercase(Locale.US) to info.fileSizeBytes
                 }
-                if (ext.isNotBlank()) {
-                    nameSizePairs += "${info.videoTitle.lowercase(Locale.US)}.$ext" to info.fileSizeBytes
+                if (info.videoTitle.isNotBlank() && info.fileSizeBytes > 0L) {
+                    val ext = extractExtension(info.videoPath).ifBlank {
+                        extractExtension(pathName)
+                    }
+                    if (ext.isNotBlank()) {
+                        nameSizePairs += "${info.videoTitle.lowercase(Locale.US)}.$ext" to info.fileSizeBytes
+                    }
                 }
             }
         }
@@ -309,13 +311,14 @@ object MediaLibraryRestoreUtil {
         val privateRoot = runCatching { context.filesDir.canonicalPath }.getOrNull().orEmpty()
         val candidateRoots =
             listOfNotNull(
-                FileUtil.getBetterTubeRootDirectory(),
-                FileUtil.getBetterTubeVideosDirectory(),
-                FileUtil.getBetterTubeAudiosDirectory(),
-                FileUtil.getBetterTubeImagesDirectory(),
-                App.videoDownloadDir.takeIf { it.isNotBlank() }?.let(::File),
-                App.audioDownloadDir.takeIf { it.isNotBlank() }?.let(::File),
-                App.imageDownloadDir.takeIf { it.isNotBlank() }?.let(::File),
+                FileUtil.getBetterTubeRootDirectory(ensureExists = false),
+                FileUtil.getBetterTubeVideosDirectory(ensureExists = false),
+                FileUtil.getBetterTubeAudiosDirectory(ensureExists = false),
+                FileUtil.getBetterTubeImagesDirectory(ensureExists = false),
+                FileUtil.getLegacyBetterTubeRootDirectory(),
+                runCatching { App.videoDownloadDir }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::File),
+                runCatching { App.audioDownloadDir }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::File),
+                runCatching { App.imageDownloadDir }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::File),
                 File(
                     context.getExternalFilesDir(null) ?: context.filesDir,
                     FileUtil.BETTERTUBE_ROOT_FOLDER,
@@ -348,7 +351,10 @@ object MediaLibraryRestoreUtil {
             root.walkTopDown()
                 .onEnter { dir ->
                     val name = dir.name
-                    !name.startsWith(".") && dir.canRead()
+                    !name.startsWith(".") &&
+                        !name.equals(FileUtil.BETTERTUBE_VAULT_MIRROR_MEDIASTORE_FOLDER, ignoreCase = true) &&
+                        !name.equals("tmp", ignoreCase = true) &&
+                        dir.canRead()
                 }
                 .filter { it.isFile && it.canRead() && it.length() > 0L }
                 .forEach { file ->
@@ -356,6 +362,15 @@ object MediaLibraryRestoreUtil {
                     val parentKey = file.parentFile?.absolutePath ?: canonical
                     if (isSubtitleFileName(file.name)) {
                         subtitlesByParent.getOrPut(parentKey) { mutableListOf() }.add(file.name)
+                        val parentDir = file.parentFile
+                        if (
+                            parentDir != null &&
+                                parentDir.name.equals(FileUtil.BETTERTUBE_SUBTITLES_FOLDER, ignoreCase = true)
+                        ) {
+                            parentDir.parentFile?.absolutePath?.let { mediaParentKey ->
+                                subtitlesByParent.getOrPut(mediaParentKey) { mutableListOf() }.add(file.name)
+                            }
+                        }
                         return@forEach
                     }
                     if (!isSupportedMediaFileName(file.name)) return@forEach
@@ -395,7 +410,13 @@ object MediaLibraryRestoreUtil {
             val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
             children.forEach { child ->
                 val name = child.name.orEmpty()
-                if (name.startsWith(".")) return@forEach
+                if (
+                    name.startsWith(".") ||
+                        name.equals(FileUtil.BETTERTUBE_VAULT_MIRROR_MEDIASTORE_FOLDER, ignoreCase = true) ||
+                        name.equals("tmp", ignoreCase = true)
+                ) {
+                    return@forEach
+                }
                 if (child.isDirectory) {
                     stack.add((parentKey + "/" + name) to child)
                     return@forEach
@@ -403,6 +424,12 @@ object MediaLibraryRestoreUtil {
                 if (!child.isFile) return@forEach
                 if (isSubtitleFileName(name)) {
                     subtitlesByParent.getOrPut(parentKey) { mutableListOf() }.add(name)
+                    if (parentKey.endsWith("/${FileUtil.BETTERTUBE_SUBTITLES_FOLDER}", ignoreCase = true)) {
+                        val grandParentKey = parentKey.substringBeforeLast('/')
+                        if (grandParentKey.isNotBlank()) {
+                            subtitlesByParent.getOrPut(grandParentKey) { mutableListOf() }.add(name)
+                        }
+                    }
                     return@forEach
                 }
                 if (!isSupportedMediaFileName(name)) return@forEach
@@ -483,6 +510,7 @@ object MediaLibraryRestoreUtil {
                         if (size <= 0L) continue
                         val dataPath = if (dataIdx >= 0) cursor.getString(dataIdx).orEmpty() else ""
                         val relPath = if (relIdx >= 0) cursor.getString(relIdx).orEmpty() else ""
+                        if (isExcludedMirrorPath(relPath) || isExcludedMirrorPath(dataPath)) continue
 
                         val localFile = dataPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() && it.canRead() }
                         val itemUri = ContentUris.withAppendedId(collectionUri, id)
@@ -565,5 +593,16 @@ object MediaLibraryRestoreUtil {
     private fun extractExtension(pathOrUri: String): String {
         val clean = pathOrUri.substringBefore('?').substringBefore('#')
         return clean.substringAfterLast('.', "").lowercase(Locale.US)
+    }
+
+    private fun isExcludedMirrorPath(path: String): Boolean {
+        if (path.isBlank()) return false
+        val normalized = path.replace('\\', '/')
+        return normalized.contains("/.") ||
+            normalized.split('/').any { seg ->
+                seg.equals(FileUtil.BETTERTUBE_VAULT_MIRROR_FOLDER, ignoreCase = true) ||
+                    seg.equals(FileUtil.BETTERTUBE_VAULT_MIRROR_MEDIASTORE_FOLDER, ignoreCase = true) ||
+                    seg.equals("tmp", ignoreCase = true)
+            }
     }
 }

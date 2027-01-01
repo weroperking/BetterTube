@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,14 +60,15 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil.compose.AsyncImage
 import com.bettertube.app.R
-import com.bettertube.app.ui.components.BetterTubeMascot
-import com.bettertube.app.ui.components.MascotPose
+import com.bettertube.app.player.BetterTubePlayerController
+import com.bettertube.app.player.MiniPlayerTrack
 import com.bettertube.app.ui.components.MediaViewerItem
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.LocalVideoThumbKey
@@ -76,6 +79,7 @@ import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioPlayerContent(
     itemId: String = "",
@@ -85,6 +89,7 @@ fun AudioPlayerContent(
     thumbnailUrl: String?,
     isCurrentPage: Boolean,
     autoPlayOnOpen: Boolean,
+    initialPositionMs: Long = 0L,
     pageCounterLabel: String?,
     allTracks: List<MediaViewerItem>,
     currentIndex: Int,
@@ -92,7 +97,7 @@ fun AudioPlayerContent(
     canHideToVault: Boolean = true,
     hasPrev: Boolean,
     hasNext: Boolean,
-    onBackToVideo: (() -> Unit)? = null,
+    onBackToVideo: ((positionMs: Long, wasPlaying: Boolean) -> Unit)? = null,
     onPrevTrack: () -> Unit,
     onNextTrack: () -> Unit,
     onSelectTrack: (Int) -> Unit,
@@ -138,11 +143,12 @@ fun AudioPlayerContent(
 
     var hasStartedPlayback by remember(mediaPath, autoPlayOnOpen) { mutableStateOf(autoPlayOnOpen) }
     var isPlaying by remember { mutableStateOf(autoPlayOnOpen) }
-    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var currentPositionMs by remember(mediaPath) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderPos by remember { mutableFloatStateOf(0f) }
     var sessionCounted by remember(mediaPath) { mutableStateOf(false) }
+    var playbackError by remember(mediaPath) { mutableStateOf<String?>(null) }
 
     val exoPlayer =
         remember(mediaPath) {
@@ -165,6 +171,9 @@ fun AudioPlayerContent(
                         else Uri.fromFile(File(mediaPath))
                     setMediaItem(MediaItem.fromUri(uri))
                     prepare()
+                    if (initialPositionMs > 0L) {
+                        seekTo(initialPositionMs)
+                    }
                     playWhenReady = autoPlayOnOpen && isCurrentPage
                 }
         }
@@ -253,8 +262,14 @@ fun AudioPlayerContent(
                     eqController.apply(eqEnabled, eqBands)
                 }
 
+                override fun onPlayerError(error: PlaybackException) {
+                    isPlaying = false
+                    playbackError = error.localizedMessage ?: context.getString(R.string.player_error_body)
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
+                        playbackError = null
                         durationMs = exoPlayer.duration.coerceAtLeast(0L)
                         eqController.attach(exoPlayer.audioSessionId)
                         eqController.apply(eqEnabled, eqBands)
@@ -275,6 +290,48 @@ fun AudioPlayerContent(
             }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
+    }
+
+    val handleDismissWithBackgroundAudio: () -> Unit = {
+        val shouldContinueInBackground =
+            exoPlayer.isPlaying && !mediaPath.endsWith(".sec", ignoreCase = true)
+        if (shouldContinueInBackground) {
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val dur = exoPlayer.duration.coerceAtLeast(durationMs)
+            val currentTrack =
+                MiniPlayerTrack(
+                    id = itemId.ifBlank { mediaPath },
+                    title = title,
+                    artist = subtitle.orEmpty(),
+                    artworkUrl = thumbnailUrl.orEmpty(),
+                    sourceUri = mediaPath,
+                    isVideoBacked = isFromVideoMode,
+                    durationMs = dur,
+                )
+            val queue =
+                allTracks
+                    .filter { !it.mediaPath.endsWith(".sec", ignoreCase = true) && it.category != MediaItemCategory.Picture }
+                    .map { t ->
+                        MiniPlayerTrack(
+                            id = t.id.ifBlank { t.mediaPath },
+                            title = t.title,
+                            artist = t.subtitle.orEmpty(),
+                            artworkUrl = t.thumbnailUrl.orEmpty(),
+                            sourceUri = t.mediaPath,
+                            isVideoBacked = t.category == MediaItemCategory.Video,
+                        )
+                    }
+                    .ifEmpty { listOf(currentTrack) }
+            exoPlayer.pause()
+            BetterTubePlayerController.playTrack(
+                context = context,
+                track = currentTrack,
+                queue = queue,
+                startPositionMs = pos,
+                autoPlay = true,
+            )
+        }
+        onDismiss()
     }
 
     DisposableEffect(exoPlayer) {
@@ -322,14 +379,14 @@ fun AudioPlayerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = handleDismissWithBackgroundAudio,
                     modifier = Modifier.testTag("player_close_button"),
                 ) {
                     Icon(
                         imageVector = LarkIcons.BackChevron,
                         contentDescription = stringResource(R.string.cd_close),
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
@@ -344,23 +401,14 @@ fun AudioPlayerContent(
                             text = pageCounterLabel,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
                 } else {
                     Spacer(modifier = Modifier.width(48.dp))
                 }
 
-                Box(
-                    modifier = Modifier.width(48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BetterTubeMascot(
-                        pose = MascotPose.SmirkBadge,
-                        playEntranceChoreography = false,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                Spacer(modifier = Modifier.width(48.dp))
             }
 
             Spacer(modifier = Modifier.weight(0.2f))
@@ -395,56 +443,100 @@ fun AudioPlayerContent(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Box(
+                            modifier =
+                                Modifier.fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(Color(0xFF232329), Color(0xFF141418))
+                                        )
+                                    ),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            BetterTubeMascot(
-                                pose = MascotPose.SmirkBadge,
-                                gazeY = if (isPlaying) 0.1f else 0f,
-                                contentDescription = stringResource(R.string.cd_mascot_hero),
-                                modifier = Modifier.size(96.dp),
-                            )
                             Icon(
                                 imageVector = LarkIcons.MusicClef,
-                                contentDescription = null,
-                                tint = LarkPalette.SoftOrange.copy(alpha = 0.8f),
-                                modifier = Modifier.size(24.dp),
+                                contentDescription = title,
+                                tint = LarkPalette.AccentOrange.copy(alpha = 0.85f),
+                                modifier = Modifier.size(72.dp),
                             )
                         }
                     }
+                }
 
-                    if (isFromVideoMode && onBackToVideo != null) {
+                if (isFromVideoMode && onBackToVideo != null) {
+                    Surface(
+                        onClick = {
+                            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                            val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
+                            exoPlayer.pause()
+                            onBackToVideo(pos, wasPlaying)
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.68f),
+                        modifier =
+                            Modifier.align(Alignment.BottomCenter)
+                                .padding(bottom = 14.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("player_back_to_video_button"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = LarkIcons.BackToVideoArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.player_back_to_video),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (playbackError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = LarkPalette.SheetSurface,
+                    border = BorderStroke(1.dp, LarkPalette.SheetBorder),
+                    modifier = Modifier.fillMaxWidth().testTag("player_error_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = playbackError ?: stringResource(R.string.player_error_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE4E4E7),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                         Surface(
                             onClick = {
-                                exoPlayer.pause()
-                                onBackToVideo()
+                                playbackError = null
+                                exoPlayer.prepare()
+                                exoPlayer.play()
                             },
                             shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.68f),
-                            modifier =
-                                Modifier.align(Alignment.BottomCenter)
-                                    .padding(bottom = 14.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("player_back_to_video_button"),
+                            color = LarkPalette.AccentOrange,
+                            modifier = Modifier.minimumInteractiveComponentSize().padding(start = 8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = LarkIcons.BackToVideoArrow,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.player_back_to_video),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.player_retry),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
                         }
                     }
                 }
@@ -452,16 +544,17 @@ fun AudioPlayerContent(
 
             Spacer(modifier = Modifier.weight(0.25f))
 
-            // Track Gold Title + Subtitle + Heart + More Menu
+            // Track Title + Subtitle + Heart + More Menu (crisp Lark light typography)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = title,
                     style =
                         MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
                         ),
-                    color = LarkPalette.AudioGoldTitle,
+                    color = Color(0xFFF4F4F5),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().testTag("audio_player_gold_title"),
@@ -513,7 +606,7 @@ fun AudioPlayerContent(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Seekbar + timestamps
+            // Thin Lark Seekbar with 12dp circular thumb
             Slider(
                 value = if (isSeeking) seekSliderPos else progressFraction,
                 onValueChange = { newVal ->
@@ -528,11 +621,33 @@ fun AudioPlayerContent(
                     }
                     isSeeking = false
                 },
+                thumb = {
+                    Box(
+                        modifier =
+                            Modifier.size(12.dp)
+                                .clip(CircleShape)
+                                .background(LarkPalette.AccentOrange)
+                    )
+                },
+                track = { sliderState ->
+                    SliderDefaults.Track(
+                        sliderState = sliderState,
+                        modifier = Modifier.height(3.dp),
+                        colors =
+                            SliderDefaults.colors(
+                                thumbColor = LarkPalette.AccentOrange,
+                                activeTrackColor = LarkPalette.AccentOrange,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                            ),
+                        thumbTrackGapSize = 0.dp,
+                        drawStopIndicator = null,
+                    )
+                },
                 colors =
                     SliderDefaults.colors(
                         thumbColor = LarkPalette.AccentOrange,
                         activeTrackColor = LarkPalette.AccentOrange,
-                        inactiveTrackColor = LarkPalette.SheetBorder,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                     ),
                 modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
             )
@@ -810,8 +925,10 @@ fun AudioPlayerContent(
                 isPowerSavingDim = isPowerSavingDim,
                 onRename = { showRenameDialog = true },
                 onSwitchAudioVideo = {
+                    val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
                     exoPlayer.pause()
-                    onBackToVideo?.invoke()
+                    onBackToVideo?.invoke(resumePos, wasPlaying)
                 },
                 onOpenEqualizer = { showEqSheet = true },
                 onShare = onShareMedia,

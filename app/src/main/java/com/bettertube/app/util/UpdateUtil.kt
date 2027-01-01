@@ -915,10 +915,17 @@ data class UpdateHighlight(
     val text: String,
 )
 
+data class UpdateTable(
+    val headers: List<String>,
+    val rows: List<List<String>>,
+)
+
 data class FormattedReleaseNotes(
     val highlights: List<UpdateHighlight>,
     val githubUrl: String?,
     val githubPillLabel: String?,
+    val tables: List<UpdateTable> = emptyList(),
+    val footerNotes: List<String> = emptyList(),
 )
 
 object UpdateNotesFormatter {
@@ -930,11 +937,18 @@ object UpdateNotesFormatter {
         Regex("""/commit/([0-9a-f]{7,40})""", RegexOption.IGNORE_CASE)
     private val markdownLinkRegex = Regex("""\[([^]]+)]\((https?://[^)]+)\)""")
     private val headingLineRegex = Regex("""^#{1,6}\s+.*$""")
+    private val tableSeparatorRegex =
+        Regex("""^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$""")
     private val fullChangelogLineRegex =
         Regex("""^\*{0,2}full\s+changelog\*{0,2}\s*:.*$""", RegexOption.IGNORE_CASE)
     private val metadataNoiseLineRegex =
         Regex(
             """^(?:what'?s\s+changed|new\s+contributors|release\s+notes|changes|changelog|commits|signed-off-by|co-authored-by)\s*:?.*$""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val footerVerificationLineRegex =
+        Regex(
+            """^(?:all\s+apks\s+are\b|all\s+builds\s+are\b|checksums?\b|sha-?256\b|signed,\s*zipaligned\b).*$""",
             RegexOption.IGNORE_CASE,
         )
     private val leadingBulletRegex = Regex("""^\s*(?:[*+\-•]|\d+[.)])\s+""")
@@ -986,17 +1000,59 @@ object UpdateNotesFormatter {
             }
 
         val highlights = mutableListOf<UpdateHighlight>()
+        val tables = mutableListOf<UpdateTable>()
+        val footerNotes = mutableListOf<String>()
         val seenNormalized = HashSet<String>()
+        val pendingTableLines = mutableListOf<String>()
+
+        fun flushPendingTable() {
+            if (pendingTableLines.isEmpty()) return
+            parseMarkdownTable(pendingTableLines)?.let { parsed -> tables += parsed }
+            pendingTableLines.clear()
+        }
 
         rawBody.lineSequence().forEach { rawLine ->
-            val cleaned = cleanCommitOrMarkdownLine(rawLine) ?: return@forEach
+            val trimmed = rawLine.trim()
+            if (isMarkdownTableLine(trimmed)) {
+                pendingTableLines += trimmed
+                return@forEach
+            }
+            if (trimmed.isNotBlank()) {
+                flushPendingTable()
+            } else {
+                // Allow blank lines between header/separator/rows only if a table hasn't started data yet;
+                // otherwise close the table cleanly.
+                if (pendingTableLines.size >= 2) {
+                    flushPendingTable()
+                }
+                return@forEach
+            }
+
+            val cleaned = cleanCommitOrMarkdownLine(trimmed) ?: return@forEach
+            if (footerVerificationLineRegex.matches(cleaned)) {
+                if (seenNormalized.add("footer:${cleaned.lowercase()}")) {
+                    footerNotes += cleaned
+                }
+                return@forEach
+            }
+
             val key = cleaned.lowercase()
             if (seenNormalized.add(key) && highlights.size < 6) {
                 highlights += UpdateHighlight(category = classifyHighlight(cleaned), text = cleaned)
             }
         }
+        flushPendingTable()
 
-        if (highlights.isEmpty() && fallbackHighlight.isNotBlank()) {
+        if (tables.isEmpty() && footerNotes.isNotEmpty()) {
+            footerNotes.forEach { note ->
+                if (highlights.size < 6) {
+                    highlights += UpdateHighlight(category = UpdateHighlightCategory.IMPROVEMENTS, text = note)
+                }
+            }
+            footerNotes.clear()
+        }
+
+        if (highlights.isEmpty() && tables.isEmpty() && fallbackHighlight.isNotBlank()) {
             highlights +=
                 UpdateHighlight(
                     category = UpdateHighlightCategory.IMPROVEMENTS,
@@ -1008,7 +1064,48 @@ object UpdateNotesFormatter {
             highlights = highlights,
             githubUrl = resolvedGithubUrl,
             githubPillLabel = pillLabel,
+            tables = tables,
+            footerNotes = footerNotes,
         )
+    }
+
+    private fun isMarkdownTableLine(trimmedLine: String): Boolean {
+        if (trimmedLine.isBlank()) return false
+        if (tableSeparatorRegex.matches(trimmedLine)) return true
+        val pipeCount = trimmedLine.count { it == '|' }
+        return pipeCount >= 2 && (trimmedLine.startsWith('|') || trimmedLine.endsWith('|'))
+    }
+
+    private fun parseMarkdownTable(lines: List<String>): UpdateTable? {
+        val parsedRows =
+            lines
+                .filterNot { tableSeparatorRegex.matches(it) }
+                .mapNotNull { line ->
+                    val cells =
+                        line.trim()
+                            .removePrefix("|")
+                            .removeSuffix("|")
+                            .split("|")
+                            .map(::cleanTableCell)
+                    cells.takeIf { row -> row.size >= 2 && row.any { it.isNotBlank() } }
+                }
+        if (parsedRows.size < 2) return null
+        val headers = parsedRows.first()
+        val dataRows = parsedRows.drop(1).map { row ->
+            if (row.size < headers.size) {
+                row + List(headers.size - row.size) { "" }
+            } else {
+                row.take(headers.size)
+            }
+        }
+        return UpdateTable(headers = headers, rows = dataRows)
+    }
+
+    private fun cleanTableCell(rawCell: String): String {
+        var cell = rawCell.trim()
+        cell = markdownLinkRegex.replace(cell) { match -> match.groupValues[1].trim() }
+        cell = cell.replace("**", "").replace("__", "").replace("`", "")
+        return multiSpaceRegex.replace(cell, " ").trim()
     }
 
     fun extractVersionLabel(
@@ -1031,6 +1128,7 @@ object UpdateNotesFormatter {
         var line = rawLine.trim()
         if (line.isBlank()) return null
         if (headingLineRegex.matches(line)) return null
+        if (tableSeparatorRegex.matches(line) || isMarkdownTableLine(line)) return null
         if (fullChangelogLineRegex.matches(line)) return null
         if (metadataNoiseLineRegex.matches(line)) return null
         if (line.startsWith("<!--") || line.startsWith("---")) return null

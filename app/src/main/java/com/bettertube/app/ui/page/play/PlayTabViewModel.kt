@@ -73,6 +73,14 @@ data class PlayLibraryItem(
     val domainLabel: String,
 )
 
+data class ConvertingAudioState(
+    val itemId: Int,
+    val title: String,
+    val thumbnailUrl: String?,
+    val videoPath: String,
+    val progress: Float,
+)
+
 class PlayTabViewModel(
     private val appContext: Context,
     private val downloader: DownloaderV2,
@@ -104,6 +112,9 @@ class PlayTabViewModel(
 
     private val _convertingItemId = MutableStateFlow<Int?>(null)
     val convertingItemId = _convertingItemId.asStateFlow()
+
+    private val _convertingAudioState = MutableStateFlow<ConvertingAudioState?>(null)
+    val convertingAudioState = _convertingAudioState.asStateFlow()
 
     private val _isRestoring = MutableStateFlow(false)
     val isRestoring = _isRestoring.asStateFlow()
@@ -383,14 +394,31 @@ class PlayTabViewModel(
         if (_convertingItemId.value != null) return
         _activeActionsItemId.value = null
         _convertingItemId.value = item.info.id
+        _convertingAudioState.value =
+            ConvertingAudioState(
+                itemId = item.info.id,
+                title = item.info.videoTitle,
+                thumbnailUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() },
+                videoPath = item.info.videoPath,
+                progress = 0.02f,
+            )
         viewModelScope.launch {
-            MediaLibraryActions.convertToAudioWithFfmpeg(appContext, item.info)
+            MediaLibraryActions.convertToAudioWithFfmpeg(
+                context = appContext,
+                item = item.info,
+                onProgress = { progress ->
+                    _convertingAudioState.update { current ->
+                        current?.copy(progress = progress.coerceIn(0f, 1f))
+                    }
+                },
+            )
                 .onSuccess {
                     _uiMessages.tryEmit(appContext.getString(R.string.play_converted_to_audio))
                 }
                 .onFailure {
                     _uiMessages.tryEmit(appContext.getString(R.string.play_convert_audio_failed))
                 }
+            _convertingAudioState.value = null
             _convertingItemId.value = null
         }
     }

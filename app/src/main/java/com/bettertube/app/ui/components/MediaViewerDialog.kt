@@ -86,6 +86,8 @@ fun InternalMediaViewerDialog(
     var hasSwipedBetweenPages by remember { mutableStateOf(false) }
     var isActivePageZoomed by remember { mutableStateOf(false) }
     val audioModeOverrides = remember { mutableStateMapOf<String, Boolean>() }
+    val savedPositionsMs = remember { mutableStateMapOf<String, Long>() }
+    val resumeAutoPlayIds = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(pagerState.currentPage) {
         isActivePageZoomed = false
@@ -152,7 +154,7 @@ fun InternalMediaViewerDialog(
                 state = pagerState,
                 key = { page -> mutableItems[page].id },
                 userScrollEnabled = !isActivePageZoomed,
-                beyondViewportPageCount = 1,
+                beyondViewportPageCount = 0,
                 modifier = Modifier.fillMaxSize().testTag("media_viewer_pager"),
             ) { pageIndex ->
                 val item = mutableItems[pageIndex]
@@ -168,7 +170,9 @@ fun InternalMediaViewerDialog(
                         null
                     }
                 val autoPlayOnOpen =
-                    autoPlayInitialItem && pageIndex == safeInitial && !hasSwipedBetweenPages
+                    (autoPlayInitialItem && pageIndex == safeInitial && !hasSwipedBetweenPages) ||
+                        (resumeAutoPlayIds[item.id] == true)
+                val initialPositionMs = savedPositionsMs[item.id] ?: 0L
 
                 val hasPrev = pageIndex > 0
                 val hasNext = pageIndex < mutableItems.lastIndex
@@ -209,6 +213,7 @@ fun InternalMediaViewerDialog(
                             thumbnailUrl = item.thumbnailUrl,
                             isCurrentPage = isCurrentPage,
                             autoPlayOnOpen = autoPlayOnOpen,
+                            initialPositionMs = initialPositionMs,
                             pageCounterLabel = counterLabel,
                             allTracks = mutableItems,
                             currentIndex = pageIndex,
@@ -234,7 +239,11 @@ fun InternalMediaViewerDialog(
                                     pagerState.animateScrollToPage(targetIdx)
                                 }
                             },
-                            onSwitchToAudioMode = { audioModeOverrides[item.id] = true },
+                            onSwitchToAudioMode = { positionMs, wasPlaying ->
+                                savedPositionsMs[item.id] = positionMs
+                                resumeAutoPlayIds[item.id] = wasPlaying
+                                audioModeOverrides[item.id] = true
+                            },
                             onShareMedia = { shareItem(item) },
                             onItemRenamed = { newTitle, newPath ->
                                 handleRenamed(pageIndex, newTitle, newPath)
@@ -252,6 +261,7 @@ fun InternalMediaViewerDialog(
                             thumbnailUrl = item.thumbnailUrl,
                             isCurrentPage = isCurrentPage,
                             autoPlayOnOpen = autoPlayOnOpen,
+                            initialPositionMs = initialPositionMs,
                             pageCounterLabel = counterLabel,
                             allTracks = mutableItems,
                             currentIndex = pageIndex,
@@ -261,7 +271,11 @@ fun InternalMediaViewerDialog(
                             hasNext = hasNext,
                             onBackToVideo =
                                 if (isVideoSwitchedToAudio) {
-                                    { audioModeOverrides[item.id] = false }
+                                    { positionMs, wasPlaying ->
+                                        savedPositionsMs[item.id] = positionMs
+                                        resumeAutoPlayIds[item.id] = wasPlaying
+                                        audioModeOverrides[item.id] = false
+                                    }
                                 } else {
                                     null
                                 },

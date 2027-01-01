@@ -933,7 +933,7 @@ private fun StatCalloutChip(
     }
 }
 
-/** Screen 4: Clean Organized Storage (/storage/emulated/0/BetterTube/...) + AES-256 Vault */
+/** Screen 4: Clean Organized Storage (Downloads/BetterTube/...) + ECC/AES-256 Vault */
 @Composable
 private fun OnboardingOrganizedVaultPage(
     gazeController: MascotGazeController,
@@ -967,23 +967,23 @@ private fun OnboardingOrganizedVaultPage(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FolderTreeRow(
                     icon = Icons.Outlined.Folder,
-                    title = "/storage/emulated/0/BetterTube",
+                    title = "Downloads/BetterTube",
                     subtitle = stringResource(R.string.onboarding_folder_root_desc),
                     highlight = true,
                 )
                 FolderTreeRow(
                     icon = Icons.Outlined.VideoLibrary,
-                    title = "BetterTubeVideos",
+                    title = "Videos",
                     subtitle = stringResource(R.string.onboarding_folder_videos_desc),
                 )
                 FolderTreeRow(
                     icon = Icons.Outlined.MusicNote,
-                    title = "BetterTubeAudios",
+                    title = "Audios",
                     subtitle = stringResource(R.string.onboarding_folder_audios_desc),
                 )
                 FolderTreeRow(
                     icon = Icons.Outlined.Image,
-                    title = "BetterTubeImages",
+                    title = "Images",
                     subtitle = stringResource(R.string.onboarding_folder_images_desc),
                 )
                 FolderTreeRow(

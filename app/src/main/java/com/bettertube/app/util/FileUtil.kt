@@ -491,9 +491,15 @@ object FileUtil {
     fun Context.getCookiesFile() = File(getConfigDirectory(), "cookies.txt")
 
     const val BETTERTUBE_ROOT_FOLDER = "BetterTube"
-    const val BETTERTUBE_VIDEOS_FOLDER = "BetterTubeVideos"
-    const val BETTERTUBE_AUDIOS_FOLDER = "BetterTubeAudios"
-    const val BETTERTUBE_IMAGES_FOLDER = "BetterTubeImages"
+    const val BETTERTUBE_VIDEOS_FOLDER = "Videos"
+    const val BETTERTUBE_AUDIOS_FOLDER = "Audios"
+    const val BETTERTUBE_IMAGES_FOLDER = "Images"
+    const val BETTERTUBE_SUBTITLES_FOLDER = "Subtitles"
+    const val BETTERTUBE_VAULT_MIRROR_FOLDER = ".vault"
+    const val BETTERTUBE_VAULT_MIRROR_MEDIASTORE_FOLDER = "VaultBackup"
+    const val LEGACY_VIDEOS_FOLDER = "BetterTubeVideos"
+    const val LEGACY_AUDIOS_FOLDER = "BetterTubeAudios"
+    const val LEGACY_IMAGES_FOLDER = "BetterTubeImages"
 
     fun isWritableDirectory(dir: File): Boolean =
         runCatching {
@@ -504,13 +510,13 @@ object FileUtil {
         }.getOrDefault(false)
 
     fun getExternalTempDir(): File {
-        val publicTemp = File(getBetterTubeRootDirectory(), "tmp")
-        if (isWritableDirectory(publicTemp)) {
-            publicTemp.createEmptyFile(".nomedia")
-            return publicTemp
-        }
         val appFallback = context.getExternalFilesDir("tmp") ?: File(context.cacheDir, "tmp")
-        return appFallback.apply {
+        if (isWritableDirectory(appFallback)) {
+            appFallback.createEmptyFile(".nomedia")
+            return appFallback
+        }
+        val cacheFallback = File(context.cacheDir, "tmp")
+        return cacheFallback.apply {
             mkdirs()
             createEmptyFile(".nomedia")
         }
@@ -523,10 +529,17 @@ object FileUtil {
 
     fun Context.getInternalTempDir() = File(filesDir, "tmp")
 
-    fun getBetterTubeRootDirectory(ensureExists: Boolean = true): File =
-        File(Environment.getExternalStorageDirectory(), BETTERTUBE_ROOT_FOLDER).also {
+    fun getBetterTubeRootDirectory(ensureExists: Boolean = true): File {
+        @Suppress("DEPRECATION")
+        val downloadsDir =
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        return File(downloadsDir, BETTERTUBE_ROOT_FOLDER).also {
             if (ensureExists) runCatching { it.mkdirs() }
         }
+    }
+
+    fun getLegacyBetterTubeRootDirectory(): File =
+        File(Environment.getExternalStorageDirectory(), BETTERTUBE_ROOT_FOLDER)
 
     fun getBetterTubeVideosDirectory(ensureExists: Boolean = true): File =
         File(getBetterTubeRootDirectory(ensureExists), BETTERTUBE_VIDEOS_FOLDER).also {
@@ -540,6 +553,16 @@ object FileUtil {
 
     fun getBetterTubeImagesDirectory(ensureExists: Boolean = true): File =
         File(getBetterTubeRootDirectory(ensureExists), BETTERTUBE_IMAGES_FOLDER).also {
+            if (ensureExists) runCatching { it.mkdirs() }
+        }
+
+    fun getVideoSubtitlesDirectory(ensureExists: Boolean = true): File =
+        File(getBetterTubeVideosDirectory(ensureExists), BETTERTUBE_SUBTITLES_FOLDER).also {
+            if (ensureExists) runCatching { it.mkdirs() }
+        }
+
+    fun getAudioSubtitlesDirectory(ensureExists: Boolean = true): File =
+        File(getBetterTubeAudiosDirectory(ensureExists), BETTERTUBE_SUBTITLES_FOLDER).also {
             if (ensureExists) runCatching { it.mkdirs() }
         }
 

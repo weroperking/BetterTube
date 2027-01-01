@@ -483,9 +483,9 @@
     <string name="vault_biometric_negative">Use PIN</string>
     <string name="vault_cd_lock_now">Lock Vault now</string>
     <string name="vault_cd_backspace">Backspace</string>
-    <string name="vault_tab_video">Video %1$d</string>
-    <string name="vault_tab_music">Music %1$d</string>
-    <string name="vault_tab_photo">Photo %1$d</string>
+    <string name="vault_tab_video">Video</string>
+    <string name="vault_tab_music">Music</string>
+    <string name="vault_tab_photo">Photo</string>
     <string name="vault_empty_title">Keep your private files here</string>
     <string name="vault_empty_subtitle">Files in Vault won\'t be seen in Play tab</string>
     <string name="vault_fab_lock">LOCK</string>
@@ -686,9 +686,9 @@
     <string name="ota_update_required_title">Update required</string>
     <string name="ota_update_required_subtitle">A new mandatory version of BetterTube is available. Update now to continue using the app.</string>
     <string name="ota_new_update_eyebrow">NEW UPDATE</string>
-    <string name="ota_discover_version_headline">New update\nv%1$s</string>
-    <string name="ota_whats_new_banner">What\'s new</string>
-    <string name="ota_security_verified">Security verified · Official BetterTube release</string>
+    <string name="ota_discover_version_headline">Discover new\nversion v%1$s</string>
+    <string name="ota_whats_new_banner">New version of BetterTube:</string>
+    <string name="ota_security_verified">Security verified. Update in BetterTube</string>
     <string name="ota_view_github_release">View on GitHub · %1$s</string>
     <string name="ota_not_now">Not now</string>
     <string name="ota_version_transition">v%1$s → v%2$s</string>
@@ -704,6 +704,7 @@
     <string name="ota_allow_and_install_button">Allow &amp; install</string>
     <string name="ota_install_update_button">Install update</string>
     <string name="ota_retry_download_button">Retry download</string>
+    <string name="ota_included_builds_header">Included builds</string>
 
     <!-- Image, GIF & carousel gallery picker -->
     <string name="gallery_sheet_title">Download media</string>
@@ -909,7 +910,7 @@
 
     <!-- Fixed Storage Folders -->
     <string name="storage_location_fixed_title">BetterTube organized folders</string>
-    <string name="storage_location_fixed_subtitle">All media is automatically organized into /storage/emulated/0/BetterTube with zero folder setup needed.</string>
+    <string name="storage_location_fixed_subtitle">All media is automatically organized into Downloads/BetterTube with zero folder setup needed.</string>
     <string name="storage_folder_videos_label">Videos</string>
     <string name="storage_folder_audios_label">Audios</string>
     <string name="storage_folder_images_label">Images</string>
@@ -976,13 +977,45 @@
     <string name="player_queue_cd">Playing queue</string>
 
     <!-- Storage SAF helper, Vault async status, and branded notifications -->
-    <string name="storage_location_grant_folder_access">Grant access to /BetterTube</string>
-    <string name="storage_location_folder_granted">Direct BetterTube folder access enabled</string>
-    <string name="storage_location_saf_desc">Grant folder permission once so Android 11+ saves directly into /BetterTube instead of Downloads/BetterTube.</string>
+    <string name="storage_location_grant_folder_access">Grant access to Downloads/BetterTube</string>
+    <string name="storage_location_folder_granted">Direct Downloads/BetterTube folder access enabled</string>
+    <string name="storage_location_saf_desc">All downloads save automatically into Downloads/BetterTube/Videos, Audios, and Images.</string>
     <string name="vault_securing_progress">Securing your Vault…</string>
     <string name="vault_unlocking_progress">Unlocking your Vault…</string>
     <string name="vault_importing_progress">Encrypting &amp; hiding media…</string>
+    <string name="vault_ecc_mirror_detected_title">Encrypted local Vault detected</string>
+    <string name="vault_ecc_mirror_detected_desc">Found your ECC-encrypted Vault backup (%1$d items) on device. Enter your 4-digit PIN to restore everything.</string>
+    <string name="vault_ecc_mirror_unlock_cta">Unlock &amp; restore Vault</string>
+    <string name="vault_ecc_mirror_scan_cta">Restore from Downloads/BetterTube</string>
+    <string name="vault_ecc_mirror_none_found">No ECC Vault mirror found in that folder</string>
+    <string name="vault_ecc_mirror_restored">Restored %1$d Vault items with ECC decryption</string>
     <string name="notification_progress_speed_eta">%1$d%% · %2$s · ETA %3$s</string>
     <string name="notification_progress_pct_speed">%1$d%% · %2$s</string>
     <string name="notification_download_saved_to">Saved to BetterTube</string>
+
+    <!-- Play tab converting row, Watch screen, Shorts, Background player, Recovery -->
+    <string name="play_converting_label">Converting</string>
+    <string name="play_converting_percent">%1$.1f%%</string>
+    <string name="play_downloaded_title">Downloaded</string>
+    <string name="player_error_title">Can\'t play this file</string>
+    <string name="player_error_body">The file may be damaged, incomplete, or unsupported.</string>
+    <string name="player_retry">Retry</string>
+    <string name="player_close_mini">Close player</string>
+    <string name="player_audio_notification_channel">Background Playback</string>
+    <string name="player_audio_notification_channel_desc">Controls for audio and video playing in the background</string>
+    <string name="youtube_shorts_heading">Shorts</string>
+    <string name="youtube_watch_audio_cd">Download audio</string>
+    <string name="youtube_watch_fullscreen_cd">Toggle fullscreen</string>
+    <string name="youtube_watch_open_browser">Open in Browser</string>
+    <string name="youtube_watch_share">Share link</string>
+    <string name="youtube_watch_loading_stream">Loading video stream…</string>
+    <string name="youtube_watch_stream_error">Could not start playback. You can still download this video below.</string>
+    <string name="youtube_watch_download">Download</string>
+    <string name="youtube_watch_related">Up next</string>
+    <string name="music_listen_cd">Play track preview</string>
+    <string name="vault_unlock_partial_failed">%1$d item(s) could not be unlocked and remain safely in Vault</string>
+    <string name="recover_failed_invalid">Some deleted files were missing or damaged and could not be recovered</string>
+    <string name="browser_detected_video">Video</string>
+    <string name="browser_detected_audio">Audio</string>
+    <string name="browser_detected_stream">Stream</string>
 </resources>

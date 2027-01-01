@@ -117,8 +117,8 @@ fun MainSettingsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().statusBarsPadding().testTag("settings_main_list"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
             Text(
@@ -236,7 +236,7 @@ fun MainSettingsScreen(
                     icon = Icons.Outlined.Lock,
                     iconTint = accentColor,
                     title = stringResource(R.string.settings_vault),
-                    value = if (vaultedCount > 0) vaultedCount.toString() else null,
+                    value = null,
                     onClick = { onNavigate(SettingsRoute.Vault) },
                     testTag = "settings_vault_row",
                 )
@@ -318,7 +318,7 @@ private fun SettingsCardHeader(
         text = title,
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp),
+        modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 
@@ -332,9 +332,9 @@ private fun SettingsAccountSummaryRow(
     Row(
         modifier =
             Modifier.fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .testTag("settings_account_row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {

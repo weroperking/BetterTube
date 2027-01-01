@@ -429,6 +429,7 @@ object DownloadUtil {
         val mergeToMkv: Boolean,
         val refererUrl: String = "",
         val cookieHeader: String = "",
+        val originHeader: String = "",
         val strictTrackNaming: Boolean = false,
     ) {
         companion object {
@@ -574,10 +575,23 @@ object DownloadUtil {
             if (preferences.refererUrl.isNotBlank()) {
                 addOption("--add-header", "Referer:${preferences.refererUrl}")
             }
+            val effectiveOrigin =
+                preferences.originHeader.ifBlank { extractOriginHeader(preferences.refererUrl) }
+            if (effectiveOrigin.isNotBlank()) {
+                addOption("--add-header", "Origin:$effectiveOrigin")
+            }
             if (!skipCookieHeader && preferences.cookieHeader.isNotBlank()) {
                 addOption("--add-header", "Cookie:${preferences.cookieHeader}")
             }
         }
+
+    private fun extractOriginHeader(url: String): String =
+        runCatching {
+            val uri = Uri.parse(url.trim())
+            val scheme = uri.scheme?.takeIf { it == "http" || it == "https" } ?: return@runCatching ""
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return@runCatching ""
+            "$scheme://$host"
+        }.getOrDefault("")
 
     private fun YoutubeDLRequest.enableProxy(proxyUrl: String): YoutubeDLRequest =
         this.addOption("--proxy", proxyUrl)
@@ -908,13 +922,23 @@ object DownloadUtil {
                     val file = File(videoPath)
                     val parent = file.parentFile
                     val base = file.nameWithoutExtension
-                    parent
-                        ?.listFiles()
-                        ?.any { sibling ->
+                    val subRegex = Regex(SUBTITLE_REGEX, RegexOption.IGNORE_CASE)
+                    val inParent =
+                        parent?.listFiles()?.any { sibling ->
                             sibling.isFile &&
                                 sibling.name.startsWith(base) &&
-                                sibling.name.contains(Regex(SUBTITLE_REGEX))
+                                subRegex.containsMatchIn(sibling.name)
                         } == true
+                    val inSubFolder =
+                        parent
+                            ?.let { File(it, FileUtil.BETTERTUBE_SUBTITLES_FOLDER) }
+                            ?.listFiles()
+                            ?.any { sibling ->
+                                sibling.isFile &&
+                                    sibling.name.startsWith(base) &&
+                                    subRegex.containsMatchIn(sibling.name)
+                            } == true
+                    inParent || inSubFolder
                 }
                 .getOrDefault(false)
 
@@ -1449,12 +1473,134 @@ object DownloadUtil {
             }
 
         if (finalSubFiles.isNotEmpty()) {
+            val isAudioDir =
+                downloadDir.absolutePath.contains(
+                    "/${FileUtil.BETTERTUBE_AUDIOS_FOLDER}",
+                    ignoreCase = true,
+                ) ||
+                    downloadDir.absolutePath.contains(
+                        FileUtil.LEGACY_AUDIOS_FOLDER,
+                        ignoreCase = true,
+                    )
+            val movedSubs =
+                moveSidecarSubtitlesIntoDir(
+                    files = finalSubFiles,
+                    targetSubDir =
+                        if (isAudioDir) FileUtil.getAudioSubtitlesDirectory()
+                        else FileUtil.getVideoSubtitlesDirectory(),
+                )
             MediaScannerConnection.scanFile(
                 context,
-                finalSubFiles.map { it.absolutePath }.toTypedArray(),
+                movedSubs.map { it.absolutePath }.toTypedArray(),
                 null,
                 null,
             )
+        }
+    }
+
+    internal fun moveSidecarSubtitlesToSubfolder(
+        mediaPath: String,
+        isAudio: Boolean,
+    ): List<File> {
+        val mediaFile = File(mediaPath)
+        val parent = mediaFile.parentFile ?: return emptyList()
+        val base = mediaFile.nameWithoutExtension
+        val subRegex = Regex(SUBTITLE_REGEX, RegexOption.IGNORE_CASE)
+        val matching =
+            parent
+                .listFiles()
+                ?.filter { sibling ->
+                    sibling.isFile &&
+                        sibling.name.startsWith(base) &&
+                        subRegex.containsMatchIn(sibling.name)
+                }
+                .orEmpty()
+        if (matching.isEmpty()) return emptyList()
+        val targetSubDir =
+            if (isAudio) File(parent, FileUtil.BETTERTUBE_SUBTITLES_FOLDER).also { it.mkdirs() }
+            else File(parent, FileUtil.BETTERTUBE_SUBTITLES_FOLDER).also { it.mkdirs() }
+        return moveSidecarSubtitlesIntoDir(matching, targetSubDir)
+    }
+
+    private fun moveSidecarSubtitlesIntoDir(
+        files: List<File>,
+        targetSubDir: File,
+    ): List<File> {
+        runCatching { if (!targetSubDir.exists()) targetSubDir.mkdirs() }
+        return files.mapNotNull { src ->
+            if (!src.exists()) return@mapNotNull null
+            if (src.parentFile?.absolutePath == targetSubDir.absolutePath) return@mapNotNull src
+            val dest = File(targetSubDir, src.name)
+            runCatching {
+                if (dest.exists()) dest.delete()
+                if (src.renameTo(dest)) {
+                    dest
+                } else {
+                    src.copyTo(dest, overwrite = true)
+                    if (dest.exists() && dest.length() == src.length()) {
+                        src.delete()
+                        dest
+                    } else {
+                        src
+                    }
+                }
+            }.getOrDefault(src)
+        }
+    }
+
+    private fun persistStagedSubtitlesToOrganizedStorage(
+        subtitleFiles: List<File>,
+        isAudio: Boolean,
+    ) {
+        val targetSubDir =
+            if (isAudio) FileUtil.getAudioSubtitlesDirectory()
+            else FileUtil.getVideoSubtitlesDirectory()
+        if (canWriteFileInDir(targetSubDir)) {
+            val moved = moveSidecarSubtitlesIntoDir(subtitleFiles, targetSubDir)
+            if (moved.isNotEmpty()) {
+                MediaScannerConnection.scanFile(
+                    context,
+                    moved.map { it.absolutePath }.toTypedArray(),
+                    null,
+                    null,
+                )
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val mediaFolder =
+                if (isAudio) FileUtil.BETTERTUBE_AUDIOS_FOLDER
+                else FileUtil.BETTERTUBE_VIDEOS_FOLDER
+            val relPath =
+                "${Environment.DIRECTORY_DOWNLOADS}/${FileUtil.BETTERTUBE_ROOT_FOLDER}/$mediaFolder/${FileUtil.BETTERTUBE_SUBTITLES_FOLDER}"
+            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val resolver = context.contentResolver
+            subtitleFiles.forEach { sub ->
+                if (!sub.exists() || sub.length() <= 0L) return@forEach
+                val mime =
+                    when (sub.extension.lowercase(Locale.US)) {
+                        "srt" -> "application/x-subrip"
+                        "vtt" -> "text/vtt"
+                        "lrc" -> "text/plain"
+                        else -> "text/plain"
+                    }
+                val values =
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, sub.name)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                runCatching {
+                    val uri = resolver.insert(collection, values) ?: return@runCatching
+                    resolver.openOutputStream(uri)?.use { out ->
+                        sub.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+            }
         }
     }
 
@@ -1506,6 +1652,21 @@ object DownloadUtil {
                             !privateDirectory)
                 val finalPaths =
                     if (needsExportFromStaging && scannedPaths.isNotEmpty()) {
+                        val isAudioDownload =
+                            extractAudio ||
+                                videoInfo.vcodec == "none" ||
+                                scannedPaths.any { p ->
+                                    File(p).extension.lowercase(Locale.US) in
+                                        setOf("mp3", "m4a", "opus", "aac", "flac", "wav", "ogg")
+                                }
+                        val subRegex = Regex(SUBTITLE_REGEX, RegexOption.IGNORE_CASE)
+                        val stagedSubtitles =
+                            runCatching {
+                                File(downloadPath)
+                                    .walkTopDown()
+                                    .filter { it.isFile && subRegex.containsMatchIn(it.name) }
+                                    .toList()
+                            }.getOrDefault(emptyList())
                         val exported =
                             scannedPaths.mapNotNull { stagedPath ->
                                 val stagedFile = File(stagedPath)
@@ -1547,6 +1708,12 @@ object DownloadUtil {
                                     saved
                                 }
                             }
+                        if (stagedSubtitles.isNotEmpty()) {
+                            persistStagedSubtitlesToOrganizedStorage(
+                                subtitleFiles = stagedSubtitles,
+                                isAudio = isAudioDownload,
+                            )
+                        }
                         if (downloadPath.startsWith(stagingRootPrefix)) {
                             runCatching { File(downloadPath).deleteRecursively() }
                         }
@@ -1554,6 +1721,17 @@ object DownloadUtil {
                     } else {
                         scannedPaths
                     }
+
+                finalPaths.forEach { path ->
+                    if (!path.startsWith("content://")) {
+                        val ext = File(path).extension.lowercase(Locale.US)
+                        val isAudioOut =
+                            extractAudio ||
+                                videoInfo.vcodec == "none" ||
+                                ext in setOf("mp3", "m4a", "opus", "aac", "flac", "wav", "ogg")
+                        runCatching { moveSidecarSubtitlesToSubfolder(path, isAudioOut) }
+                    }
+                }
 
                 if (privateMode) Result.success(emptyList())
                 else
@@ -2594,6 +2772,8 @@ object DownloadUtil {
             val headerLines =
                 buildString {
                     if (referer.isNotBlank()) append("Referer: $referer\r\n")
+                    val origin = extractOriginHeader(referer)
+                    if (origin.isNotBlank()) append("Origin: $origin\r\n")
                     if (cookie.isNotBlank()) append("Cookie: $cookie\r\n")
                 }
 

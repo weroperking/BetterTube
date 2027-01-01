@@ -13,6 +13,8 @@ import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.MediaLibraryActions.mediaCategory
 import com.bettertube.app.util.VaultCryptoEngine
+import com.bettertube.app.util.VaultEccMirror
+import com.bettertube.app.util.VaultEccMirrorStatus
 import com.bettertube.app.util.VaultSecurityState
 import com.bettertube.app.util.VaultSecurityUtil
 import com.bettertube.app.util.WrongVaultPinException
@@ -110,8 +112,13 @@ class VaultViewModel(
     private val _pendingRestoreUri = MutableStateFlow<Uri?>(null)
     val pendingRestoreUri: StateFlow<Uri?> = _pendingRestoreUri.asStateFlow()
 
+    private val _pendingEccMirrorRestore = MutableStateFlow(false)
+    val pendingEccMirrorRestore: StateFlow<Boolean> = _pendingEccMirrorRestore.asStateFlow()
+
     private val _restorePinError = MutableStateFlow<String?>(null)
     val restorePinError: StateFlow<String?> = _restorePinError.asStateFlow()
+
+    val eccMirrorStatus: StateFlow<VaultEccMirrorStatus?> = VaultEccMirror.mirrorStatus
 
     val allVaultItems: StateFlow<List<VaultMediaItem>> =
         combine(DatabaseUtil.getVaultItemsFlow(), metadataCache) { items, metaMap ->
@@ -171,12 +178,16 @@ class VaultViewModel(
         _isSearchExpanded.value = false
         _searchQuery.value = ""
         _biometricAutoPromptConsumed.value = false
+        _pendingEccMirrorRestore.value = false
+        _pendingRestoreUri.value = null
+        _restorePinError.value = null
         if (initialCategory != null) {
             _activeCategory.value = initialCategory
         }
         _isPinProcessing.value = false
-        if (!VaultSecurityUtil.isLockRequired() && !VaultSecurityUtil.isFirstOpen()) {
-            viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { VaultEccMirror.detectAndHealOnStartup(appContext) }
+            if (!VaultSecurityUtil.isLockRequired() && !VaultSecurityUtil.isFirstOpen()) {
                 VaultCryptoEngine.unlockIfNoLockRequired(appContext)
                 MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
                 VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
@@ -247,6 +258,7 @@ class VaultViewModel(
                             withContext(Dispatchers.Default) {
                                 VaultSecurityUtil.savePin(pin)
                                 VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
+                                VaultCryptoEngine.syncVaultIndexFromDatabase(appContext)
                             }
                             pendingFirstPin = ""
                             _enteredPin.value = ""
@@ -316,6 +328,7 @@ class VaultViewModel(
                         try {
                             withContext(Dispatchers.Default) {
                                 VaultSecurityUtil.savePin(pin)
+                                VaultCryptoEngine.syncVaultIndexFromDatabase(appContext)
                             }
                             pendingFirstPin = ""
                             _enteredPin.value = ""
@@ -529,38 +542,93 @@ class VaultViewModel(
 
     fun requestRestoreFromUri(uri: Uri) {
         _restorePinError.value = null
+        _pendingEccMirrorRestore.value = false
         _pendingRestoreUri.value = uri
+    }
+
+    fun requestRestoreFromEccMirror() {
+        _restorePinError.value = null
+        _pendingRestoreUri.value = null
+        _pendingEccMirrorRestore.value = true
+    }
+
+    fun scanEccMirrorFromTreeUri(uri: Uri) {
+        if (_backupBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _backupBusy.value = true
+            val status = VaultEccMirror.scanAndCacheFromTreeUri(appContext, uri)
+            _backupBusy.value = false
+            if (status.hasMirror && status.itemCount > 0) {
+                _restorePinError.value = null
+                _pendingRestoreUri.value = null
+                _pendingEccMirrorRestore.value = true
+            } else {
+                _messages.tryEmit(appContext.getString(R.string.vault_ecc_mirror_none_found))
+            }
+        }
     }
 
     fun dismissRestoreDialog() {
         _restorePinError.value = null
         _pendingRestoreUri.value = null
+        _pendingEccMirrorRestore.value = false
     }
 
     fun confirmRestoreWithPin(pin: String) {
-        val targetUri = _pendingRestoreUri.value ?: return
+        val useEccMirror = _pendingEccMirrorRestore.value
+        val targetUri = _pendingRestoreUri.value
+        if (!useEccMirror && targetUri == null) return
         if (_backupBusy.value) return
         viewModelScope.launch(Dispatchers.IO) {
             _backupBusy.value = true
             _restorePinError.value = null
-            VaultCryptoEngine.restoreEncryptedBackup(appContext, targetUri, pin)
-                .onSuccess { count ->
-                    _pendingRestoreUri.value = null
-                    inOnboardingFlow = false
-                    returnToSecurityAfterPin = false
-                    VaultSecurityUtil.refresh()
-                    MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
-                    _stage.value = VaultStage.Unlocked
-                    _messages.tryEmit(appContext.getString(R.string.vault_backup_restore_done, count))
-                }
-                .onFailure { err ->
-                    if (err is WrongVaultPinException) {
-                        _restorePinError.value = appContext.getString(R.string.vault_pin_incorrect)
-                    } else {
-                        _pendingRestoreUri.value = null
-                        _messages.tryEmit(appContext.getString(R.string.vault_backup_restore_failed))
+            if (useEccMirror) {
+                VaultEccMirror.restoreFromMirrorWithPin(appContext, pin)
+                    .onSuccess { count ->
+                        _pendingEccMirrorRestore.value = false
+                        inOnboardingFlow = false
+                        returnToSecurityAfterPin = false
+                        VaultSecurityUtil.refresh()
+                        MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                        _stage.value = VaultStage.Unlocked
+                        _messages.tryEmit(
+                            appContext.getString(R.string.vault_ecc_mirror_restored, count)
+                        )
                     }
-                }
+                    .onFailure { err ->
+                        if (err is WrongVaultPinException) {
+                            _restorePinError.value = appContext.getString(R.string.vault_pin_incorrect)
+                        } else {
+                            _pendingEccMirrorRestore.value = false
+                            _messages.tryEmit(
+                                appContext.getString(R.string.vault_backup_restore_failed)
+                            )
+                        }
+                    }
+            } else if (targetUri != null) {
+                VaultCryptoEngine.restoreEncryptedBackup(appContext, targetUri, pin)
+                    .onSuccess { count ->
+                        _pendingRestoreUri.value = null
+                        inOnboardingFlow = false
+                        returnToSecurityAfterPin = false
+                        VaultSecurityUtil.refresh()
+                        MediaLibraryActions.migratePlaintextVaultIfNeeded(appContext)
+                        _stage.value = VaultStage.Unlocked
+                        _messages.tryEmit(
+                            appContext.getString(R.string.vault_backup_restore_done, count)
+                        )
+                    }
+                    .onFailure { err ->
+                        if (err is WrongVaultPinException) {
+                            _restorePinError.value = appContext.getString(R.string.vault_pin_incorrect)
+                        } else {
+                            _pendingRestoreUri.value = null
+                            _messages.tryEmit(
+                                appContext.getString(R.string.vault_backup_restore_failed)
+                            )
+                        }
+                    }
+            }
             _backupBusy.value = false
         }
     }

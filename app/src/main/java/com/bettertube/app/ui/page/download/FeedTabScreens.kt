@@ -84,6 +84,7 @@ import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.OfflineState
 import com.bettertube.app.ui.components.PaperclipCard
 import com.bettertube.app.ui.components.PrimaryButton
+import com.bettertube.app.ui.components.ShortsCard
 import com.bettertube.app.ui.components.SongRow
 import com.bettertube.app.ui.components.VideoCard
 import com.bettertube.app.ui.components.rememberMascotGazeController
@@ -182,10 +183,9 @@ fun YouTubeFeedTab(
     onEnsureLoaded: () -> Unit,
     onRetry: () -> Unit,
     onVideoClick: (FeedVideoItem) -> Unit,
+    onVideoDownloadClick: (FeedVideoItem) -> Unit = onVideoClick,
     modifier: Modifier = Modifier,
 ) {
-    val gazeController = rememberMascotGazeController(initialX = 0f, initialY = 0.08f)
-
     LaunchedEffect(isOnline) {
         if (isOnline) {
             onEnsureLoaded()
@@ -201,30 +201,12 @@ fun YouTubeFeedTab(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.betterTubeColors.canvas)
-                .trackMascotGaze(gazeController),
+                .background(MaterialTheme.betterTubeColors.canvas),
     ) {
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(top = 4.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            BetterTubeMascot(
-                pose = MascotPose.Peeking,
-                gazeX = gazeController.targetX,
-                gazeY = gazeController.targetY,
-                contentDescription = stringResource(R.string.cd_mascot_hero),
-                modifier =
-                    Modifier.size(width = 92.dp, height = 44.dp)
-                        .offset(y = 3.dp)
-                        .testTag("youtube_mascot_header"),
-            )
-            androidx.compose.material3.HorizontalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.betterTubeColors.borderSubtle,
-            )
-        }
+        androidx.compose.material3.HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.betterTubeColors.borderSubtle,
+        )
 
         when (state) {
             FeedUiState.Idle,
@@ -251,22 +233,92 @@ fun YouTubeFeedTab(
                 if (state.data.isEmpty()) {
                     EmptyFeedMessage(onRefresh = onRetry, modifier = Modifier.weight(1f))
                 } else {
+                    val regularVideos = remember(state.data) { state.data.filterNot { it.isShort } }
+                    val shortsVideos = remember(state.data) { state.data.filter { it.isShort } }
+                    val leadingVideos =
+                        remember(regularVideos) {
+                            if (shortsVideos.isNotEmpty() && regularVideos.size > 1) {
+                                regularVideos.take(1)
+                            } else {
+                                regularVideos
+                            }
+                        }
+                    val trailingVideos =
+                        remember(regularVideos, leadingVideos) {
+                            if (leadingVideos.size < regularVideos.size) {
+                                regularVideos.drop(leadingVideos.size)
+                            } else {
+                                emptyList()
+                            }
+                        }
+
                     LazyColumn(
                         modifier =
                             Modifier.fillMaxSize()
                                 .weight(1f)
                                 .testTag("youtube_feed_list"),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
                     ) {
-                        items(items = state.data, key = { it.id }) { video ->
+                        items(items = leadingVideos, key = { it.id }) { video ->
                             VideoCard(
                                 title = video.title,
                                 channelName = video.channelName,
+                                metaText = formatVideoMeta(video),
                                 durationText = video.durationText,
                                 thumbnailUrl = video.thumbnailUrl,
                                 avatarUrl = video.channelAvatarUrl,
                                 onClick = { onVideoClick(video) },
-                                onDownloadClick = { onVideoClick(video) },
+                                onDownloadClick = { onVideoDownloadClick(video) },
+                                testTag = "youtube_video_${video.id}",
+                            )
+                        }
+
+                        if (shortsVideos.isNotEmpty()) {
+                            item(key = "youtube_shorts_shelf") {
+                                Column(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                            .testTag("youtube_shorts_shelf"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.youtube_shorts_heading),
+                                        style =
+                                            MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        items(items = shortsVideos, key = { "short_${it.id}" }) { short ->
+                                            ShortsCard(
+                                                title = short.title,
+                                                viewsText = formatShortViews(short.viewCount),
+                                                thumbnailUrl = short.thumbnailUrl,
+                                                onClick = { onVideoClick(short) },
+                                                onDownloadClick = { onVideoDownloadClick(short) },
+                                                testTag = "youtube_short_${short.id}",
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        items(items = trailingVideos, key = { it.id }) { video ->
+                            VideoCard(
+                                title = video.title,
+                                channelName = video.channelName,
+                                metaText = formatVideoMeta(video),
+                                durationText = video.durationText,
+                                thumbnailUrl = video.thumbnailUrl,
+                                avatarUrl = video.channelAvatarUrl,
+                                onClick = { onVideoClick(video) },
+                                onDownloadClick = { onVideoDownloadClick(video) },
                                 testTag = "youtube_video_${video.id}",
                             )
                         }
@@ -274,6 +326,21 @@ fun YouTubeFeedTab(
                 }
             }
         }
+    }
+}
+
+private fun formatVideoMeta(video: FeedVideoItem): String {
+    val views = formatShortViews(video.viewCount)
+    return listOf(video.channelName, views).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+private fun formatShortViews(viewCount: Long?): String {
+    val count = viewCount ?: return ""
+    if (count <= 0L) return ""
+    return when {
+        count >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000.0)
+        count >= 1_000L -> "${count / 1_000L}K"
+        else -> count.toString()
     }
 }
 
@@ -286,6 +353,7 @@ fun MusicFeedTab(
     onRetry: () -> Unit,
     onToggleMixes: () -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
+    onPlaySong: (FeedMusicItem) -> Unit = onSongClick,
     onPlaylistClick: (LibraryPlaylistCollage) -> Unit = {},
     onImportPlaylistClick: (() -> Unit)? = null,
     musicSearchQuery: String = "",
@@ -347,6 +415,7 @@ fun MusicFeedTab(
                 onClearSearch = onClearMusicSearch,
                 onRetrySearch = onSubmitMusicSearch,
                 onSongClick = onSongClick,
+                onPlaySong = onPlaySong,
                 onPlaylistClick = onPlaylistClick,
                 modifier = Modifier.weight(1f),
             )
@@ -471,7 +540,7 @@ fun MusicFeedTab(
                                     title = song.title,
                                     artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                     artworkUrl = song.artworkUrl,
-                                    onClick = { onSongClick(song) },
+                                    onClick = { onPlaySong(song) },
                                     onDownloadClick = { onSongClick(song) },
                                     testTag = "music_chart_row_${song.id}",
                                 )
@@ -487,7 +556,7 @@ fun MusicFeedTab(
                                     title = song.title,
                                     artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                     artworkUrl = song.artworkUrl,
-                                    onClick = { onSongClick(song) },
+                                    onClick = { onPlaySong(song) },
                                     onDownloadClick = { onSongClick(song) },
                                     testTag = "music_mix_row_${song.id}",
                                 )
@@ -528,7 +597,7 @@ fun MusicFeedTab(
                                     title = song.title,
                                     artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                     artworkUrl = song.artworkUrl,
-                                    onClick = { onSongClick(song) },
+                                    onClick = { onPlaySong(song) },
                                     onDownloadClick = { onSongClick(song) },
                                     testTag = "music_trending_row_${song.id}",
                                 )
@@ -726,6 +795,7 @@ private fun MusicSearchResultsBody(
     onClearSearch: () -> Unit,
     onRetrySearch: () -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
+    onPlaySong: (FeedMusicItem) -> Unit = onSongClick,
     onPlaylistClick: (LibraryPlaylistCollage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -822,7 +892,7 @@ private fun MusicSearchResultsBody(
                                 title = song.title,
                                 artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                 artworkUrl = song.artworkUrl,
-                                onClick = { onSongClick(song) },
+                                onClick = { onPlaySong(song) },
                                 onDownloadClick = { onSongClick(song) },
                                 testTag = "music_search_song_${song.id}",
                             )

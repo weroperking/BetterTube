@@ -304,6 +304,6 @@ class ReleaseFixesRegressionTests {
         assertEquals("68% · 4.1MB/s", speedOnly)
 
         val dir = FileUtil.getBetterTubeVideosDirectory(ensureExists = false)
-        assertTrue(dir.path.endsWith("/BetterTube/BetterTubeVideos"))
+        assertTrue(dir.path.endsWith("/Download/BetterTube/Videos"))
     }
 }

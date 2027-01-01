@@ -37,6 +37,7 @@ data class BrowserHeaderOverrides(
     val refererUrl: String = "",
     val cookieHeader: String = "",
     val userAgent: String = "",
+    val originHeader: String = "",
 )
 
 sealed interface PlaylistSyncStatus {
@@ -135,6 +136,7 @@ class QualityPickerCoordinator(
                         is VideoInfo -> {
                             _selectedFormat.value =
                                 FormatCatalog.defaultOptionFromSettings(info, preferAudio)
+                            _selectedSubtitleCodes.value = defaultSubtitleCodesFor(url, info)
                             _qualitySheetState.value =
                                 QualitySheetState.Ready(
                                     url = url,
@@ -203,6 +205,7 @@ class QualityPickerCoordinator(
                         MediaMetadataCache.putYtDlp(url, fastResult.info)
                         _selectedFormat.value =
                             FormatCatalog.defaultOptionFromSettings(fastResult.info, preferAudio)
+                        _selectedSubtitleCodes.value = defaultSubtitleCodesFor(url, fastResult.info)
                         _qualitySheetState.value =
                             QualitySheetState.Ready(
                                 url = url,
@@ -444,6 +447,7 @@ class QualityPickerCoordinator(
             is VideoInfo -> {
                 _selectedFormat.value =
                     FormatCatalog.defaultOptionFromSettings(info, preferAudio)
+                _selectedSubtitleCodes.value = defaultSubtitleCodesFor(url, info)
                 _qualitySheetState.value =
                     QualitySheetState.Ready(
                         url = url,
@@ -903,6 +907,25 @@ class QualityPickerCoordinator(
         _showDownloadStartedDialog.value = false
     }
 
+    private fun defaultSubtitleCodesFor(url: String, info: VideoInfo): Set<String> {
+        if (!TaskFactory.isYouTubeOrMusicUrl(url)) return emptySet()
+        val deviceLang = java.util.Locale.getDefault().language.lowercase(java.util.Locale.US)
+        val available =
+            (info.subtitles?.keys.orEmpty() + info.automaticCaptions?.keys.orEmpty())
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals("live_chat", ignoreCase = true) }
+        if (available.isEmpty()) {
+            return if (deviceLang.isNotBlank() && deviceLang != "en") setOf(deviceLang, "en") else setOf("en")
+        }
+        val preferred =
+            available.firstOrNull { it.equals(deviceLang, ignoreCase = true) }
+                ?: available.firstOrNull { it.startsWith("$deviceLang-", ignoreCase = true) }
+                ?: available.firstOrNull { it.equals("en", ignoreCase = true) }
+                ?: available.firstOrNull { it.startsWith("en-", ignoreCase = true) }
+                ?: available.first()
+        return setOf(preferred)
+    }
+
     private fun applyBrowserHeaders(
         preferences: DownloadUtil.DownloadPreferences,
         headers: BrowserHeaderOverrides,
@@ -910,7 +933,8 @@ class QualityPickerCoordinator(
         if (
             headers.refererUrl.isBlank() &&
                 headers.cookieHeader.isBlank() &&
-                headers.userAgent.isBlank()
+                headers.userAgent.isBlank() &&
+                headers.originHeader.isBlank()
         ) {
             return preferences
         }
@@ -918,6 +942,7 @@ class QualityPickerCoordinator(
             refererUrl = headers.refererUrl.ifBlank { preferences.refererUrl },
             cookieHeader = headers.cookieHeader.ifBlank { preferences.cookieHeader },
             userAgentString = headers.userAgent.ifBlank { preferences.userAgentString },
+            originHeader = headers.originHeader.ifBlank { preferences.originHeader },
         )
     }
 

@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.bettertube.app.ui.components.player
 
 import android.app.Activity
@@ -37,7 +39,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BrightnessLow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +80,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -84,8 +90,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.bettertube.app.R
-import com.bettertube.app.ui.components.BetterTubeMascot
-import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.MediaViewerItem
 import com.bettertube.app.util.FileUtil
 import com.bettertube.app.util.LocalVideoThumbKey
@@ -96,7 +100,7 @@ import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun VideoPlayerContent(
     itemId: String = "",
@@ -106,6 +110,7 @@ fun VideoPlayerContent(
     thumbnailUrl: String?,
     isCurrentPage: Boolean,
     autoPlayOnOpen: Boolean,
+    initialPositionMs: Long = 0L,
     pageCounterLabel: String?,
     allTracks: List<MediaViewerItem> = emptyList(),
     currentIndex: Int = 0,
@@ -115,7 +120,7 @@ fun VideoPlayerContent(
     onPrevTrack: () -> Unit,
     onNextTrack: () -> Unit,
     onSelectTrack: (Int) -> Unit = {},
-    onSwitchToAudioMode: () -> Unit = {},
+    onSwitchToAudioMode: (positionMs: Long, wasPlaying: Boolean) -> Unit = { _, _ -> },
     onShareMedia: () -> Unit,
     onItemRenamed: (newTitle: String, newPath: String) -> Unit = { _, _ -> },
     onItemRemoved: () -> Unit = {},
@@ -162,13 +167,14 @@ fun VideoPlayerContent(
 
     var hasStartedPlayback by remember(mediaPath, autoPlayOnOpen) { mutableStateOf(autoPlayOnOpen) }
     var isPlaying by remember { mutableStateOf(autoPlayOnOpen) }
-    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var currentPositionMs by remember(mediaPath) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var isBuffering by remember { mutableStateOf(autoPlayOnOpen) }
     var controlsVisible by remember { mutableStateOf(true) }
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderPos by remember { mutableFloatStateOf(0f) }
     var sessionCounted by remember(mediaPath) { mutableStateOf(false) }
+    var playbackError by remember(mediaPath) { mutableStateOf<String?>(null) }
 
     var gestureOverlay by remember { mutableStateOf<GestureHudOverlay>(GestureHudOverlay.None) }
     var doubleTapFeedback by remember { mutableStateOf<DoubleTapSeekFeedback?>(null) }
@@ -195,6 +201,9 @@ fun VideoPlayerContent(
                         else Uri.fromFile(File(mediaPath))
                     setMediaItem(MediaItem.fromUri(uri))
                     prepare()
+                    if (initialPositionMs > 0L) {
+                        seekTo(initialPositionMs)
+                    }
                     playWhenReady = autoPlayOnOpen && isCurrentPage
                 }
         }
@@ -279,11 +288,19 @@ fun VideoPlayerContent(
                     eqController.apply(eqEnabled, eqBands)
                 }
 
+                override fun onPlayerError(error: PlaybackException) {
+                    isPlaying = false
+                    isBuffering = false
+                    controlsVisible = true
+                    playbackError = error.localizedMessage ?: context.getString(R.string.player_error_body)
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     isBuffering =
                         playbackState == Player.STATE_BUFFERING &&
                             (exoPlayer.playWhenReady || hasStartedPlayback)
                     if (playbackState == Player.STATE_READY) {
+                        playbackError = null
                         durationMs = exoPlayer.duration.coerceAtLeast(0L)
                         eqController.attach(exoPlayer.audioSessionId)
                         eqController.apply(eqEnabled, eqBands)
@@ -474,8 +491,8 @@ fun VideoPlayerContent(
             }
         }
 
-        // Lark center transport cluster (visible when controls shown or paused initially)
-        if (!hasStartedPlayback && !isPlaying && !isBuffering) {
+        // Lark center transport cluster (visible whenever controls are shown and not locked/mid-stream buffering)
+        if (!isLocked && (controlsVisible || !hasStartedPlayback) && !(hasStartedPlayback && isBuffering)) {
             Row(
                 modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
@@ -502,15 +519,20 @@ fun VideoPlayerContent(
                         Modifier.size(64.dp)
                             .clip(CircleShape)
                             .clickable {
-                                hasStartedPlayback = true
-                                exoPlayer.play()
+                                if (exoPlayer.isPlaying) {
+                                    exoPlayer.pause()
+                                } else {
+                                    hasStartedPlayback = true
+                                    exoPlayer.play()
+                                }
                             }
                             .testTag("player_center_play_button"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = LarkIcons.PlaySolid,
-                        contentDescription = stringResource(R.string.player_play),
+                        imageVector = if (isPlaying) LarkIcons.PauseSolid else LarkIcons.PlaySolid,
+                        contentDescription =
+                            stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                         tint = Color.White,
                         modifier = Modifier.size(48.dp),
                     )
@@ -535,7 +557,55 @@ fun VideoPlayerContent(
             }
         }
 
-        if (isBuffering) {
+        if (playbackError != null) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = LarkPalette.SheetBackground.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, LarkPalette.SheetBorder),
+                modifier =
+                    Modifier.align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+                        .testTag("player_error_overlay"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.player_error_title),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                    Text(
+                        text = playbackError ?: stringResource(R.string.player_error_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFD5D7DC),
+                    )
+                    Surface(
+                        onClick = {
+                            playbackError = null
+                            isBuffering = true
+                            exoPlayer.prepare()
+                            exoPlayer.play()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = LarkPalette.AccentOrange,
+                        modifier = Modifier.minimumInteractiveComponentSize().padding(top = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_retry),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isBuffering && playbackError == null) {
             CircularProgressIndicator(
                 modifier = Modifier.size(46.dp).align(Alignment.Center),
                 color = Color.White,
@@ -644,11 +714,6 @@ fun VideoPlayerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        BetterTubeMascot(
-                            pose = MascotPose.SmirkBadge,
-                            playEntranceChoreography = false,
-                            modifier = Modifier.size(20.dp),
-                        )
                         Icon(
                             imageVector = LarkIcons.LockClosed,
                             contentDescription = null,
@@ -703,19 +768,13 @@ fun VideoPlayerContent(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
                         ),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 6.dp),
-                    )
-
-                    BetterTubeMascot(
-                        pose = MascotPose.SmirkBadge,
-                        playEntranceChoreography = false,
-                        modifier = Modifier.padding(end = 6.dp).size(22.dp),
                     )
 
                     if (pageCounterLabel != null) {
@@ -803,11 +862,33 @@ fun VideoPlayerContent(
                             }
                             isSeeking = false
                         },
+                        thumb = {
+                            Box(
+                                modifier =
+                                    Modifier.size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(LarkPalette.AccentOrange)
+                            )
+                        },
+                        track = { sliderState ->
+                            SliderDefaults.Track(
+                                sliderState = sliderState,
+                                modifier = Modifier.height(3.dp),
+                                colors =
+                                    SliderDefaults.colors(
+                                        thumbColor = LarkPalette.AccentOrange,
+                                        activeTrackColor = LarkPalette.AccentOrange,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                                    ),
+                                thumbTrackGapSize = 0.dp,
+                                drawStopIndicator = null,
+                            )
+                        },
                         colors =
                             SliderDefaults.colors(
                                 thumbColor = LarkPalette.AccentOrange,
                                 activeTrackColor = LarkPalette.AccentOrange,
-                                inactiveTrackColor = LarkPalette.SheetBorder,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.24f),
                             ),
                         modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
                     )
@@ -863,11 +944,13 @@ fun VideoPlayerContent(
                             }
                         }
 
-                        // Headphones -> Switch Video to Lark Audio Player
+                        // Headphones -> Switch Video to Lark Audio Player (preserving position & state)
                         Surface(
                             onClick = {
+                                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
                                 exoPlayer.pause()
-                                onSwitchToAudioMode()
+                                onSwitchToAudioMode(pos, wasPlaying)
                             },
                             shape = CircleShape,
                             color = LarkPalette.DarkButtonBg,
@@ -969,10 +1052,11 @@ fun VideoPlayerContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    BetterTubeMascot(
-                        pose = MascotPose.EyesCovered,
-                        playEntranceChoreography = false,
-                        modifier = Modifier.size(56.dp),
+                    Icon(
+                        imageVector = Icons.Outlined.BrightnessLow,
+                        contentDescription = stringResource(R.string.player_power_saving_hint),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp),
                     )
                     Text(
                         text = stringResource(R.string.player_power_saving_hint),
@@ -996,8 +1080,10 @@ fun VideoPlayerContent(
                 isPowerSavingDim = isPowerSavingDim,
                 onRename = { showRenameDialog = true },
                 onSwitchAudioVideo = {
+                    val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
                     exoPlayer.pause()
-                    onSwitchToAudioMode()
+                    onSwitchToAudioMode(resumePos, wasPlaying)
                 },
                 onOpenEqualizer = { showEqSheet = true },
                 onShare = onShareMedia,

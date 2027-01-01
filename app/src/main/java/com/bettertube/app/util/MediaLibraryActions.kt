@@ -1,14 +1,21 @@
 package com.bettertube.app.util
 
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
 import android.graphics.Bitmap
+import android.media.MediaCodec
 import android.media.MediaDataSource
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import java.nio.ByteBuffer
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -184,12 +191,20 @@ object MediaLibraryActions {
             if (!hasSubtitles && !isEncrypted && file.exists()) {
                 val parent = file.parentFile
                 val base = file.nameWithoutExtension
+                val subDirs =
+                    listOfNotNull(
+                        parent,
+                        parent?.let { File(it, FileUtil.BETTERTUBE_SUBTITLES_FOLDER) }
+                            ?.takeIf { it.isDirectory },
+                    )
                 hasSubtitles =
-                    parent?.listFiles()?.any { sibling ->
-                        sibling.isFile &&
-                            sibling.name.startsWith(base) &&
-                            sibling.extension.lowercase(Locale.US) in subtitleExtensions
-                    } == true
+                    subDirs.any { dir ->
+                        dir.listFiles()?.any { sibling ->
+                            sibling.isFile &&
+                                sibling.name.startsWith(base, ignoreCase = true) &&
+                                sibling.extension.lowercase(Locale.US) in subtitleExtensions
+                        } == true
+                    }
             }
 
             if (durationSec <= 0 || qualityTag.isBlank()) {
@@ -741,11 +756,25 @@ object MediaLibraryActions {
         context: Context,
         uris: List<Uri>,
     ): IntentSender? {
-        if (uris.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (uris.isEmpty()) return null
         val distinct = uris.distinctBy { it.toString() }
-        return runCatching {
-            MediaStore.createDeleteRequest(context.contentResolver, distinct).intentSender
-        }.getOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return runCatching {
+                MediaStore.createDeleteRequest(context.contentResolver, distinct).intentSender
+            }.getOrNull()
+        }
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            for (uri in distinct) {
+                try {
+                    context.contentResolver.delete(uri, null, null)
+                } catch (recoverable: RecoverableSecurityException) {
+                    return recoverable.userAction.actionIntent.intentSender
+                } catch (_: Throwable) {
+                    // Continue trying remaining URIs.
+                }
+            }
+        }
+        return null
     }
 
     suspend fun unlockVaultItems(
@@ -768,9 +797,16 @@ object MediaLibraryActions {
                 val movedPath =
                     if (isEncrypted) {
                         decryptVaultBlobToDirectory(context, item, srcFile, destDir)
-                    } else {
+                    } else if (srcFile.isFile || item.videoPath.startsWith("content://")) {
                         moveItemToDirectory(context, item.videoPath, destDir, item.videoTitle)
-                    } ?: item.videoPath
+                    } else {
+                        null
+                    }
+
+                // Never mark an item un-vaulted or wipe its encrypted thumbnail if restore failed.
+                if (movedPath.isNullOrBlank()) {
+                    return@forEach
+                }
 
                 if (!movedPath.startsWith("content://")) {
                     scanPaths += movedPath
@@ -794,10 +830,12 @@ object MediaLibraryActions {
                         originalPath = "",
                     )
             }
-            DatabaseUtil.updateInfoList(updated)
-            VaultCryptoEngine.syncVaultIndexFromDatabase(context)
-            if (scanPaths.isNotEmpty()) {
-                MediaScannerConnection.scanFile(context, scanPaths.toTypedArray(), null, null)
+            if (updated.isNotEmpty()) {
+                DatabaseUtil.updateInfoList(updated)
+                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+                if (scanPaths.isNotEmpty()) {
+                    MediaScannerConnection.scanFile(context, scanPaths.toTypedArray(), null, null)
+                }
             }
             updated.size
         }
@@ -813,9 +851,40 @@ object MediaLibraryActions {
 
             items.forEach { item ->
                 val destDir = resolveRestoreDirectory(context, item)
+                val srcFile = File(item.videoPath)
+                val isEncrypted =
+                    srcFile.isFile &&
+                        (VaultCryptoEngine.isEncryptedVaultPath(item.videoPath) ||
+                            VaultCryptoEngine.isBtSecFile(srcFile))
+
                 val movedPath =
-                    moveItemToDirectory(context, item.videoPath, destDir, item.videoTitle)
-                        ?: item.videoPath
+                    when {
+                        isEncrypted -> decryptVaultBlobToDirectory(context, item, srcFile, destDir)
+                        srcFile.isFile && srcFile.length() > 0L ->
+                            moveItemToDirectory(context, item.videoPath, destDir, item.videoTitle)
+                        item.videoPath.startsWith("content://") ->
+                            moveItemToDirectory(context, item.videoPath, destDir, item.videoTitle)
+                        else -> null
+                    }
+
+                if (movedPath.isNullOrBlank()) {
+                    return@forEach
+                }
+                val isValidRestored =
+                    if (movedPath.startsWith("content://")) {
+                        runCatching {
+                            context.contentResolver.openAssetFileDescriptor(Uri.parse(movedPath), "r")?.use { afd ->
+                                afd.length != 0L
+                            } ?: false
+                        }.getOrDefault(false)
+                    } else {
+                        val restoredFile = File(movedPath)
+                        restoredFile.isFile && restoredFile.length() > 0L
+                    }
+                if (!isValidRestored) {
+                    return@forEach
+                }
+
                 if (!movedPath.startsWith("content://")) {
                     scanPaths += movedPath
                 }
@@ -826,9 +895,11 @@ object MediaLibraryActions {
                         trashedAtMillis = 0L,
                     )
             }
-            DatabaseUtil.updateInfoList(updated)
-            if (scanPaths.isNotEmpty()) {
-                MediaScannerConnection.scanFile(context, scanPaths.toTypedArray(), null, null)
+            if (updated.isNotEmpty()) {
+                DatabaseUtil.updateInfoList(updated)
+                if (scanPaths.isNotEmpty()) {
+                    MediaScannerConnection.scanFile(context, scanPaths.toTypedArray(), null, null)
+                }
             }
             updated.size
         }
@@ -945,19 +1016,11 @@ object MediaLibraryActions {
     suspend fun convertToAudioWithFfmpeg(
         context: Context,
         item: DownloadedVideoInfo,
+        onProgress: (Float) -> Unit = {},
     ): Result<DownloadedVideoInfo> =
         withContext(Dispatchers.IO) {
             runCatching {
-                App.awaitEngineReady()
-
-                val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-                check(ffmpegBin.exists()) { "FFmpeg binary not found" }
-
-                val usrLibDir =
-                    File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
-                val ldLibraryPath =
-                    listOf(usrLibDir.absolutePath, context.applicationInfo.nativeLibraryDir)
-                        .joinToString(":")
+                onProgress(0.02f)
 
                 var tempInput: File? = null
                 val rawFile = File(item.videoPath)
@@ -965,9 +1028,7 @@ object MediaLibraryActions {
                     when {
                         rawFile.exists() && VaultCryptoEngine.isBtSecFile(rawFile) -> {
                             val key = resolveUnlockedKey(context) ?: error("Vault is locked")
-                            val ext =
-                                extractExtension(item.originalPath)
-                                    .ifBlank { "mp4" }
+                            val ext = extractExtension(item.originalPath).ifBlank { "mp4" }
                             val tmp = File.createTempFile("ffmpeg_sec_", ".$ext", context.cacheDir)
                             tmp.outputStream().use { out ->
                                 VaultCryptoEngine.decryptFileToStream(rawFile, out, key)
@@ -975,8 +1036,8 @@ object MediaLibraryActions {
                             tempInput = tmp
                             tmp
                         }
-                        rawFile.exists() -> rawFile
-                        else -> {
+                        rawFile.exists() && rawFile.length() > 0L -> rawFile
+                        item.videoPath.startsWith("content://") -> {
                             val uri = Uri.parse(item.videoPath)
                             val ext = extractExtension(item.videoPath).ifBlank { "mp4" }
                             val tmp = File.createTempFile("ffmpeg_in_", ".$ext", context.cacheDir)
@@ -986,78 +1047,169 @@ object MediaLibraryActions {
                             tempInput = tmp
                             tmp
                         }
+                        else -> error("Source media file is missing or empty")
                     }
 
                 try {
-                    val outputDir = File(App.audioDownloadDir).apply { mkdirs() }
+                    val directAudioDir = FileUtil.getBetterTubeAudiosDirectory()
+                    val canWriteDirectly = FileUtil.isWritableDirectory(directAudioDir)
+                    val stagingAudioDir =
+                        File(context.cacheDir, "convert_audio").apply { mkdirs() }
+                    val outputDir = if (canWriteDirectly) directAudioDir else stagingAudioDir
                     val baseTitle = sanitizeFileName(item.videoTitle).ifBlank { "audio" }
+                    val durationUs = resolveMediaDurationUs(inputFile, item.durationSeconds)
 
-                    val mp3Out = uniqueFile(outputDir, baseTitle, "mp3")
-                    val mp3Exit =
-                        runFfmpegCommand(
-                            ffmpegBin = ffmpegBin,
-                            ldLibraryPath = ldLibraryPath,
-                            args =
-                                listOf(
-                                    "-y",
-                                    "-i",
-                                    inputFile.absolutePath,
-                                    "-vn",
-                                    "-c:a",
-                                    "libmp3lame",
-                                    "-q:a",
-                                    "2",
-                                    mp3Out.absolutePath,
-                                ),
-                        )
+                    var finalFile: File? = null
+                    var finalTag = "M4A"
+                    var lastError = ""
 
-                    val (finalFile, finalTag) =
-                        if (mp3Exit == 0 && mp3Out.exists() && mp3Out.length() > 0L) {
-                            mp3Out to "MP3"
-                        } else {
-                            mp3Out.delete()
-                            val m4aOut = uniqueFile(outputDir, baseTitle, "m4a")
-                            val m4aExit =
+                    val ffmpegBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+                    val ffmpegUsable =
+                        ffmpegBin.exists() &&
+                            runCatching {
+                                App.awaitEngineReady()
+                                true
+                            }.getOrDefault(true)
+
+                    if (ffmpegUsable) {
+                        val usrLibDir =
+                            File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+                        val ldLibraryPath =
+                            listOf(usrLibDir.absolutePath, context.applicationInfo.nativeLibraryDir)
+                                .joinToString(":")
+
+                        val mp3Out = uniqueFile(outputDir, baseTitle, "mp3")
+                        val (mp3Exit, mp3Err) =
+                            runCatching {
                                 runFfmpegCommand(
                                     ffmpegBin = ffmpegBin,
                                     ldLibraryPath = ldLibraryPath,
+                                    durationUs = durationUs,
                                     args =
                                         listOf(
                                             "-y",
+                                            "-progress",
+                                            "pipe:1",
+                                            "-nostats",
                                             "-i",
                                             inputFile.absolutePath,
                                             "-vn",
                                             "-c:a",
-                                            "aac",
-                                            "-b:a",
-                                            "192k",
-                                            m4aOut.absolutePath,
+                                            "libmp3lame",
+                                            "-q:a",
+                                            "2",
+                                            mp3Out.absolutePath,
                                         ),
+                                    onProgress = onProgress,
                                 )
-                            check(m4aExit == 0 && m4aOut.exists() && m4aOut.length() > 0L) {
-                                "FFmpeg conversion failed (code $m4aExit)"
-                            }
-                            m4aOut to "M4A"
-                        }
+                            }.getOrElse { (-1) to (it.message ?: "FFmpeg launch failed") }
 
-                    MediaScannerConnection.scanFile(
-                        context,
-                        arrayOf(finalFile.absolutePath),
-                        null,
-                        null,
-                    )
+                        if (mp3Exit == 0 && mp3Out.exists() && mp3Out.length() > 0L) {
+                            finalFile = mp3Out
+                            finalTag = "MP3"
+                        } else {
+                            mp3Out.delete()
+                            lastError = mp3Err
+                            val m4aOut = uniqueFile(outputDir, baseTitle, "m4a")
+                            val (m4aExit, m4aErr) =
+                                runCatching {
+                                    runFfmpegCommand(
+                                        ffmpegBin = ffmpegBin,
+                                        ldLibraryPath = ldLibraryPath,
+                                        durationUs = durationUs,
+                                        args =
+                                            listOf(
+                                                "-y",
+                                                "-progress",
+                                                "pipe:1",
+                                                "-nostats",
+                                                "-i",
+                                                inputFile.absolutePath,
+                                                "-vn",
+                                                "-c:a",
+                                                "aac",
+                                                "-b:a",
+                                                "192k",
+                                                m4aOut.absolutePath,
+                                            ),
+                                        onProgress = onProgress,
+                                    )
+                                }.getOrElse { (-1) to (it.message ?: "FFmpeg launch failed") }
+                            if (m4aExit == 0 && m4aOut.exists() && m4aOut.length() > 0L) {
+                                finalFile = m4aOut
+                                finalTag = "M4A"
+                            } else {
+                                m4aOut.delete()
+                                lastError = m4aErr.ifBlank { "FFmpeg exit $m4aExit" }
+                            }
+                        }
+                    }
+
+                    // Native Android fallback: extract audio track losslessly to M4A via MediaExtractor + MediaMuxer.
+                    if (finalFile == null) {
+                        val nativeOut = uniqueFile(outputDir, baseTitle, "m4a")
+                        val nativeResult =
+                            convertAudioWithMediaExtractorMuxer(
+                                inputFile = inputFile,
+                                outputFile = nativeOut,
+                                durationUs = durationUs,
+                                onProgress = onProgress,
+                            )
+                        if (nativeResult.isSuccess && nativeOut.exists() && nativeOut.length() > 0L) {
+                            finalFile = nativeOut
+                            finalTag = "M4A"
+                        } else {
+                            nativeOut.delete()
+                            val reason =
+                                nativeResult.exceptionOrNull()?.message
+                                    ?: lastError.ifBlank { "No compatible audio track found" }
+                            error("Audio conversion failed: $reason")
+                        }
+                    }
+
+                    onProgress(1f)
+                    val produced = finalFile
+                    val finalPath =
+                        if (canWriteDirectly) {
+                            MediaScannerConnection.scanFile(
+                                context,
+                                arrayOf(produced.absolutePath),
+                                null,
+                                null,
+                            )
+                            produced.absolutePath
+                        } else {
+                            val persisted =
+                                DownloadUtil.persistFileToOrganizedStorage(
+                                    sourceTempFile = produced,
+                                    sanitizedTitle = baseTitle,
+                                    ext = produced.extension.lowercase(Locale.US).ifBlank { "m4a" },
+                                    isImageOrGif = false,
+                                    mediaUrl = item.videoUrl,
+                                    preferences =
+                                        DownloadUtil.DownloadPreferences.createFromPreferences(),
+                                )
+                            runCatching { produced.delete() }
+                            persisted
+                        }
+                    val resolvedSize =
+                        if (finalPath.startsWith("content://")) {
+                            finalPath.getFileSize().takeIf { it > 0L } ?: produced.length()
+                        } else {
+                            File(finalPath).length().takeIf { it > 0L } ?: produced.length()
+                        }
 
                     val newInfo =
                         DownloadedVideoInfo(
                             id = 0,
-                            videoTitle = finalFile.nameWithoutExtension,
+                            videoTitle = baseTitle,
                             videoAuthor = item.videoAuthor,
                             videoUrl = item.videoUrl,
                             thumbnailUrl = item.thumbnailUrl,
-                            videoPath = finalFile.absolutePath,
+                            videoPath = finalPath,
                             extractor = item.extractor,
                             durationSeconds = item.durationSeconds,
-                            fileSizeBytes = finalFile.length(),
+                            fileSizeBytes = resolvedSize,
                             qualityTag = finalTag,
                             hasSubtitles = false,
                         )
@@ -1067,6 +1219,95 @@ object MediaLibraryActions {
                 }
             }
         }
+
+    internal fun convertAudioWithMediaExtractorMuxer(
+        inputFile: File,
+        outputFile: File,
+        durationUs: Long = 0L,
+        onProgress: (Float) -> Unit = {},
+    ): Result<File> =
+        runCatching {
+            val extractor = MediaExtractor()
+            var muxer: MediaMuxer? = null
+            try {
+                extractor.setDataSource(inputFile.absolutePath)
+                var audioTrackIndex = -1
+                var audioFormat: MediaFormat? = null
+                for (i in 0 until extractor.trackCount) {
+                    val format = extractor.getTrackFormat(i)
+                    val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("audio/")) {
+                        audioTrackIndex = i
+                        audioFormat = format
+                        break
+                    }
+                }
+                check(audioTrackIndex >= 0 && audioFormat != null) {
+                    "No audio track found in source video"
+                }
+                extractor.selectTrack(audioTrackIndex)
+                val maxInputSize =
+                    if (audioFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                        audioFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(64 * 1024)
+                    } else {
+                        256 * 1024
+                    }
+                val trackDurationUs =
+                    if (audioFormat.containsKey(MediaFormat.KEY_DURATION)) {
+                        audioFormat.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(0L)
+                    } else {
+                        durationUs
+                    }
+
+                val buffer = ByteBuffer.allocate(maxInputSize)
+                val bufferInfo = MediaCodec.BufferInfo()
+                muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val muxTrackIndex = muxer.addTrack(audioFormat)
+                muxer.start()
+
+                var sampleCount = 0
+                while (true) {
+                    bufferInfo.offset = 0
+                    bufferInfo.size = extractor.readSampleData(buffer, 0)
+                    if (bufferInfo.size < 0) break
+                    bufferInfo.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
+                    bufferInfo.flags =
+                        if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                            MediaCodec.BUFFER_FLAG_KEY_FRAME
+                        } else {
+                            0
+                        }
+                    muxer.writeSampleData(muxTrackIndex, buffer, bufferInfo)
+                    sampleCount++
+                    if (trackDurationUs > 0L && sampleCount % 8 == 0) {
+                        val frac = (bufferInfo.presentationTimeUs.toFloat() / trackDurationUs.toFloat())
+                            .coerceIn(0.05f, 0.98f)
+                        onProgress(frac)
+                    }
+                    extractor.advance()
+                }
+                check(sampleCount > 0) { "Source audio track contained no samples" }
+                muxer.stop()
+                outputFile
+            } finally {
+                runCatching { muxer?.release() }
+                runCatching { extractor.release() }
+            }
+        }
+
+    private fun resolveMediaDurationUs(file: File, fallbackSeconds: Int): Long {
+        if (fallbackSeconds > 0) return fallbackSeconds * 1_000_000L
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L) * 1000L
+        } catch (_: Throwable) {
+            0L
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
 
     private fun resolveUnlockedKey(context: Context): SecretKey? =
         VaultCryptoEngine.getActiveKeyIfUnlocked()
@@ -1083,6 +1324,14 @@ object MediaLibraryActions {
         destDir: File,
     ): String? {
         val key = resolveUnlockedKey(context) ?: return null
+        val expectedSize =
+            runCatching {
+                RandomAccessFile(secFile, "r").use { raf ->
+                    VaultCryptoEngine.readHeaderFromRaf(raf).plaintextSize
+                }
+            }.getOrDefault(-1L)
+        if (expectedSize < 0L) return null
+
         val extFromOriginal = extractExtension(item.originalPath)
         val ext =
             if (extFromOriginal.isNotBlank() && extFromOriginal != VaultCryptoEngine.ENCRYPTED_BLOB_EXTENSION) {
@@ -1099,16 +1348,70 @@ object MediaLibraryActions {
                         .getOrDefault(ByteArray(0))
                 FileUtil.inferExtensionFromHeaderAndHint(firstChunk, item.qualityTag)
             }
-        val destFile = uniqueFile(destDir, sanitizeFileName(item.videoTitle), ext)
-        return runCatching {
+        val cleanBase = sanitizeFileName(item.videoTitle).ifBlank { "media" }
+        val destFile = uniqueFile(destDir, cleanBase, ext)
+        val directResult =
+            runCatching {
                 destFile.outputStream().use { out ->
                     VaultCryptoEngine.decryptFileToStream(secFile, out, key)
                 }
+                check(destFile.exists() && destFile.length() == expectedSize) {
+                    "Decrypted file size mismatch"
+                }
                 secFile.delete()
                 destFile.absolutePath
-            }
-            .onFailure { destFile.delete() }
-            .getOrNull()
+            }.onFailure {
+                runCatching { destFile.delete() }
+            }.getOrNull()
+        if (directResult != null) return directResult
+
+        // Android 10+ MediaStore fallback when destination directory is not directly writable.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val mimeType =
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase(Locale.US))
+                    ?: when (item.mediaCategory()) {
+                        MediaItemCategory.Picture -> "image/jpeg"
+                        MediaItemCategory.Music -> "audio/mpeg"
+                        MediaItemCategory.Video -> "video/mp4"
+                    }
+            val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val subfolder =
+                when (item.mediaCategory()) {
+                    MediaItemCategory.Picture -> FileUtil.BETTERTUBE_IMAGES_FOLDER
+                    MediaItemCategory.Music -> FileUtil.BETTERTUBE_AUDIOS_FOLDER
+                    MediaItemCategory.Video -> FileUtil.BETTERTUBE_VIDEOS_FOLDER
+                }
+            val relativePath =
+                "${Environment.DIRECTORY_DOWNLOADS}/${FileUtil.BETTERTUBE_ROOT_FOLDER}/$subfolder"
+            val values =
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, if (ext.isNotBlank()) "$cleanBase.$ext" else cleanBase)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            var insertedUri: Uri? = null
+            return runCatching {
+                val uri = context.contentResolver.insert(collection, values) ?: return null
+                insertedUri = uri
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    VaultCryptoEngine.decryptFileToStream(secFile, out, key)
+                } ?: error("Cannot open MediaStore output stream")
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                context.contentResolver.update(uri, values, null, null)
+                val verifiedSize =
+                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                check(verifiedSize == expectedSize || (expectedSize == 0L && verifiedSize == 0L)) {
+                    "MediaStore decrypted file size mismatch"
+                }
+                secFile.delete()
+                uri.toString()
+            }.onFailure {
+                insertedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+            }.getOrNull()
+        }
+        return null
     }
 
     private data class PlaintextMediaProbe(
@@ -1560,8 +1863,10 @@ object MediaLibraryActions {
     private fun runFfmpegCommand(
         ffmpegBin: File,
         ldLibraryPath: String,
+        durationUs: Long,
         args: List<String>,
-    ): Int {
+        onProgress: (Float) -> Unit,
+    ): Pair<Int, String> {
         val process =
             ProcessBuilder(listOf(ffmpegBin.absolutePath) + args)
                 .apply {
@@ -1569,12 +1874,26 @@ object MediaLibraryActions {
                     redirectErrorStream(true)
                 }
                 .start()
+        val tail = ArrayDeque<String>()
         process.inputStream.bufferedReader().use { reader ->
-            while (reader.readLine() != null) {
-                // Drain output so process never blocks on full stdout/stderr buffer.
+            var line: String?
+            while (reader.readLine().also { line = it } != null) {
+                val current = line ?: continue
+                if (current.startsWith("out_time_us=") && durationUs > 0L) {
+                    val outUs = current.substringAfter('=').trim().toLongOrNull()
+                    if (outUs != null && outUs > 0L) {
+                        val frac = (outUs.toFloat() / durationUs.toFloat()).coerceIn(0.02f, 0.98f)
+                        onProgress(frac)
+                    }
+                } else if (current == "progress=end") {
+                    onProgress(0.99f)
+                } else if (current.isNotBlank() && !current.contains('=')) {
+                    if (tail.size >= 6) tail.removeFirst()
+                    tail.addLast(current.take(180))
+                }
             }
         }
-        return process.waitFor()
+        return process.waitFor() to tail.joinToString(" | ")
     }
 
     private fun moveItemToDirectory(

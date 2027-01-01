@@ -61,7 +61,13 @@ object VaultShareHelper {
         context: Context,
         uri: Uri,
         intentMimeType: String? = null,
-    ): MediaItemCategory {
+    ): MediaItemCategory = resolveCategoryOrNull(context, uri, intentMimeType) ?: MediaItemCategory.Video
+
+    fun resolveCategoryOrNull(
+        context: Context,
+        uri: Uri,
+        intentMimeType: String? = null,
+    ): MediaItemCategory? {
         val resolverMime =
             runCatching { context.contentResolver.getType(uri) }
                 .getOrNull()
@@ -74,7 +80,7 @@ object VaultShareHelper {
 
         categoryFromMime(intentMimeType?.trim()?.lowercase(Locale.US))?.let { return it }
 
-        return MediaItemCategory.Video
+        return null
     }
 
     fun categoryFromMime(mimeType: String?): MediaItemCategory? {
@@ -108,8 +114,12 @@ object VaultShareHelper {
 
         val grouped = LinkedHashMap<MediaItemCategory, MutableList<Uri>>()
         uris.forEach { uri ->
-            val category = resolveCategory(context, uri, intent?.type)
+            val category = resolveCategoryOrNull(context, uri, intent?.type) ?: return@forEach
             grouped.getOrPut(category) { mutableListOf() }.add(uri)
+        }
+
+        if (grouped.isEmpty()) {
+            return VaultShareImportResult(lockedCount = 0, primaryCategory = MediaItemCategory.Video)
         }
 
         var totalLocked = 0

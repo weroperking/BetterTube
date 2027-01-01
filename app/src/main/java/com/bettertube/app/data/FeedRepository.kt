@@ -34,6 +34,7 @@ data class FeedVideoItem(
     val viewCount: Long?,
     val channelAvatarUrl: String? = null,
     val channelId: String? = null,
+    val isShort: Boolean = false,
 )
 
 @Serializable

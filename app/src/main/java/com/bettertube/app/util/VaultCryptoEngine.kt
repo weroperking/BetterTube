@@ -131,6 +131,18 @@ object VaultCryptoEngine {
         return SecretKeySpec(raw.copyOf(), "AES")
     }
 
+    internal fun getActiveRawKeyCopy(): ByteArray? =
+        synchronized(keyLock) { activeVmkBytes?.copyOf() }
+
+    internal fun restoreUnlockedVmk(context: Context, vmkBytes: ByteArray) {
+        require(vmkBytes.size == VMK_BYTES) { "Invalid VMK length" }
+        synchronized(keyLock) {
+            activeVmkBytes?.fill(0)
+            activeVmkBytes = vmkBytes.copyOf()
+            persistDeviceKeystoreWrappedVmk(vmkBytes)
+        }
+    }
+
     fun newEncryptedBlobFile(context: Context, isThumb: Boolean = false): File {
         val id = UUID.randomUUID().toString().replace("-", "")
         val suffix = if (isThumb) "_th.$ENCRYPTED_BLOB_EXTENSION" else ".$ENCRYPTED_BLOB_EXTENSION"
@@ -234,6 +246,9 @@ object VaultCryptoEngine {
     }
 
     internal fun unwrapWithPin(envelope: VaultKeyEnvelope, pin: String): ByteArray? =
+        unwrapArbitraryBytesWithPin(envelope, pin)?.takeIf { it.size == VMK_BYTES }
+
+    internal fun unwrapArbitraryBytesWithPin(envelope: VaultKeyEnvelope, pin: String): ByteArray? =
         runCatching {
             val salt = Base64.decode(envelope.saltBase64, Base64.NO_WRAP)
             val nonce = Base64.decode(envelope.wrappedKeyNonceBase64, Base64.NO_WRAP)
@@ -241,8 +256,7 @@ object VaultCryptoEngine {
             val kek = deriveKek(pin, salt, envelope.kdfIterations.coerceAtLeast(10_000))
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, kek, GCMParameterSpec(GCM_TAG_BITS, nonce))
-            val vmk = cipher.doFinal(wrapped)
-            vmk.takeIf { it.size == VMK_BYTES }
+            cipher.doFinal(wrapped)
         }.getOrNull()
 
     private fun deriveKek(pin: String, salt: ByteArray, iterations: Int): SecretKey {
@@ -529,6 +543,7 @@ object VaultCryptoEngine {
             val key = getActiveKeyIfUnlocked() ?: return@withContext
             val vaulted = DatabaseUtil.getVaultItems()
             saveVaultIndex(context, vaulted, key)
+            VaultEccMirror.syncMirror(context)
         }
     }
 

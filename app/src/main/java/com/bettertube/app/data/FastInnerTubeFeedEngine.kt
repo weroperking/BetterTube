@@ -881,6 +881,14 @@ internal object FastInnerTubeFeedEngine {
                             val thumb =
                                 extractLastThumbnail(renderer.optJSONObject("thumbnail"))
                                     ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                            val isShortVideo =
+                                renderer.optJSONObject("navigationEndpoint")
+                                    ?.optJSONObject("commandMetadata")
+                                    ?.optJSONObject("webCommandMetadata")
+                                    ?.optString("url")
+                                    ?.contains("/shorts/", ignoreCase = true) == true ||
+                                    renderer.optJSONObject("navigationEndpoint")
+                                        ?.optJSONObject("reelWatchEndpoint") != null
                             out +=
                                 FeedVideoItem(
                                     id = videoId,
@@ -889,10 +897,95 @@ internal object FastInnerTubeFeedEngine {
                                     durationSeconds = durSec,
                                     durationText = if (durSec > 0) durSec.toDurationText() else durText,
                                     thumbnailUrl = thumb,
-                                    url = "https://www.youtube.com/watch?v=$videoId",
+                                    url =
+                                        if (isShortVideo) "https://www.youtube.com/shorts/$videoId"
+                                        else "https://www.youtube.com/watch?v=$videoId",
                                     viewCount = parseViewCount(viewsText),
                                     channelAvatarUrl = channelAvatar,
                                     channelId = channelId,
+                                    isShort = isShortVideo,
+                                )
+                        }
+                    }
+                    return
+                }
+
+                val reel = node.optJSONObject("reelItemRenderer")
+                if (reel != null) {
+                    val videoId = reel.optString("videoId").trim()
+                    if (videoId.length == 11 && seenIds.add(videoId)) {
+                        val title =
+                            extractText(reel.optJSONObject("headline"))
+                                ?: extractText(reel.optJSONObject("title"))
+                                ?: ""
+                        if (title.isNotBlank()) {
+                            val viewsText =
+                                extractText(reel.optJSONObject("viewCountText"))
+                                    ?: extractText(reel.optJSONObject("accessibility")?.optJSONObject("accessibilityData"))
+                            val thumb =
+                                extractLastThumbnail(reel.optJSONObject("thumbnail"))
+                                    ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                            out +=
+                                FeedVideoItem(
+                                    id = videoId,
+                                    title = title,
+                                    channelName = "",
+                                    durationSeconds = 0,
+                                    durationText = "",
+                                    thumbnailUrl = thumb,
+                                    url = "https://www.youtube.com/shorts/$videoId",
+                                    viewCount = parseViewCount(viewsText),
+                                    isShort = true,
+                                )
+                        }
+                    }
+                    return
+                }
+
+                val shortsLockup = node.optJSONObject("shortsLockupViewModel")
+                if (shortsLockup != null) {
+                    val entityId = shortsLockup.optString("entityId").trim()
+                    val onTapReelId =
+                        shortsLockup.optJSONObject("onTap")
+                            ?.optJSONObject("innertubeCommand")
+                            ?.optJSONObject("reelWatchEndpoint")
+                            ?.optString("videoId")
+                            ?.trim()
+                            .orEmpty()
+                    val videoId =
+                        when {
+                            onTapReelId.length == 11 -> onTapReelId
+                            entityId.startsWith("shorts-shelf-item-") ->
+                                entityId.removePrefix("shorts-shelf-item-").take(11)
+                            entityId.length == 11 -> entityId
+                            else -> ""
+                        }
+                    if (videoId.length == 11 && seenIds.add(videoId)) {
+                        val overlayMeta = shortsLockup.optJSONObject("overlayMetadata")
+                        val title =
+                            overlayMeta?.optJSONObject("primaryText")?.optString("content")?.trim()
+                                ?: shortsLockup.optString("accessibilityText").substringBefore(',').trim()
+                        if (title.isNotBlank()) {
+                            val viewsText =
+                                overlayMeta?.optJSONObject("secondaryText")?.optString("content")?.trim()
+                            val thumb =
+                                extractSourcesThumbnail(
+                                    shortsLockup.optJSONObject("thumbnail")
+                                        ?.optJSONObject("thumbnailViewModel")
+                                        ?.optJSONObject("image")
+                                ) ?: extractSourcesThumbnail(shortsLockup.optJSONObject("thumbnail"))
+                                    ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                            out +=
+                                FeedVideoItem(
+                                    id = videoId,
+                                    title = title,
+                                    channelName = "",
+                                    durationSeconds = 0,
+                                    durationText = "",
+                                    thumbnailUrl = thumb,
+                                    url = "https://www.youtube.com/shorts/$videoId",
+                                    viewCount = parseViewCount(viewsText),
+                                    isShort = true,
                                 )
                         }
                     }
@@ -905,7 +998,9 @@ internal object FastInnerTubeFeedEngine {
                     val contentId = lockup.optString("contentId").trim()
                     if (
                         contentId.length == 11 &&
-                            (contentType.isBlank() || contentType.contains("VIDEO", ignoreCase = true)) &&
+                            (contentType.isBlank() ||
+                                contentType.contains("VIDEO", ignoreCase = true) ||
+                                contentType.contains("SHORT", ignoreCase = true)) &&
                             seenIds.add(contentId)
                     ) {
                         val metaVm = lockup.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")
@@ -962,6 +1057,7 @@ internal object FastInnerTubeFeedEngine {
                                     ?: "https://i.ytimg.com/vi/$contentId/hqdefault.jpg"
                             val durText = extractLockupOverlayDuration(thumbVm?.optJSONArray("overlays")).orEmpty()
                             val durSec = parseClockDurationSeconds(durText)
+                            val isShortLockup = contentType.contains("SHORT", ignoreCase = true)
                             out +=
                                 FeedVideoItem(
                                     id = contentId,
@@ -970,10 +1066,13 @@ internal object FastInnerTubeFeedEngine {
                                     durationSeconds = durSec,
                                     durationText = if (durSec > 0) durSec.toDurationText() else durText,
                                     thumbnailUrl = thumb,
-                                    url = "https://www.youtube.com/watch?v=$contentId",
+                                    url =
+                                        if (isShortLockup) "https://www.youtube.com/shorts/$contentId"
+                                        else "https://www.youtube.com/watch?v=$contentId",
                                     viewCount = parseViewCount(viewsText),
                                     channelAvatarUrl = channelAvatar,
                                     channelId = channelId,
+                                    isShort = isShortLockup,
                                 )
                         }
                     }

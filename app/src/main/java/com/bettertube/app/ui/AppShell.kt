@@ -122,6 +122,14 @@ import com.bettertube.app.ui.components.AppOpenMascotOverlay
 import com.bettertube.app.ui.components.FirstLaunchWelcomeDialog
 import com.bettertube.app.ui.components.OtaUpdateDialog
 import com.bettertube.app.ui.components.UserJotWidgetView
+import com.bettertube.app.ui.components.player.BetterTubeMiniPlayerBar
+import com.bettertube.app.ui.page.download.YouTubeWatchScreen
+import com.bettertube.app.player.BetterTubePlayerController
+import com.bettertube.app.player.MiniPlayerTrack
+import com.bettertube.app.util.FastExtractResult
+import com.bettertube.app.util.FastMediaExtractor
+import com.bettertube.app.util.DownloadUtil
+import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.AccountAuthManager
@@ -431,6 +439,55 @@ fun BetterTubeAppShell(
         onCloseYouTubeSignIn = { showYouTubeSignIn = false },
         onVideoClick = downloadTabViewModel::openQualitySheetForVideo,
         onSongClick = downloadTabViewModel::openQualitySheetForSong,
+        onPlayMusicSong = { song ->
+            shellScope.launch {
+                val streamUrl =
+                    withContext(Dispatchers.IO) {
+                        val fast =
+                            runCatching { FastMediaExtractor.tryFastExtractBeforeYtDlp(song.url) }
+                                .getOrNull()
+                        val info: VideoInfo? =
+                            when (fast) {
+                                is FastExtractResult.SingleInfo -> fast.info
+                                else ->
+                                    runCatching {
+                                        DownloadUtil.getPlaylistOrVideoInfo(
+                                            playlistURL = song.url,
+                                            downloadPreferences =
+                                                DownloadUtil.DownloadPreferences.createFromPreferences(),
+                                        ).getOrNull()
+                                    }.getOrNull() as? VideoInfo
+                            }
+                        val formats = info?.formats.orEmpty()
+                        formats
+                            .filter { !it.url.isNullOrBlank() && it.containsAudio() && !it.containsVideo() }
+                            .maxByOrNull { it.abr ?: 0.0 }
+                            ?.url
+                            ?: formats.firstOrNull { !it.url.isNullOrBlank() && it.containsAudio() }?.url
+                            ?: info?.requestedFormats?.firstOrNull { !it.url.isNullOrBlank() && it.containsAudio() }?.url
+                            ?: info?.requestedDownloads?.firstOrNull { !it.url.isNullOrBlank() }?.url
+                    }
+                if (!streamUrl.isNullOrBlank()) {
+                    BetterTubePlayerController.playTrack(
+                        context = context,
+                        track =
+                            MiniPlayerTrack(
+                                id = song.id,
+                                title = song.title,
+                                artist = song.artistName.ifBlank { song.playCountText },
+                                artworkUrl = song.artworkUrl.orEmpty(),
+                                sourceUri = streamUrl,
+                            ),
+                    )
+                } else {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.youtube_watch_stream_error),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
         onOpenUrlForDownload = downloadTabViewModel::fetchAndOpenQualitySheet,
         onOpenUrlFromBrowser = downloadTabViewModel::fetchAndOpenFromBrowser,
         onDirectDownloadFromBrowser = { item, headers ->
@@ -530,6 +587,7 @@ private fun BetterTubeShellContent(
     onCloseYouTubeSignIn: () -> Unit,
     onVideoClick: (FeedVideoItem) -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
+    onPlayMusicSong: (FeedMusicItem) -> Unit = onSongClick,
     onOpenUrlForDownload: (String) -> Unit,
     onOpenUrlFromBrowser: (url: String, preferAudio: Boolean, headers: BrowserHeaderOverrides) -> Unit,
     onDirectDownloadFromBrowser: (item: SniffedMediaItem, headers: BrowserHeaderOverrides) -> Unit,
@@ -570,10 +628,13 @@ private fun BetterTubeShellContent(
     var selectedTab by rememberSaveable { mutableStateOf(BottomTab.Download) }
     var activeHowToPlatformName by rememberSaveable { mutableStateOf<String?>(null) }
     var activeBrowserUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeWatchVideo by remember { mutableStateOf<FeedVideoItem?>(null) }
     var showRegionSettingsOverlay by rememberSaveable { mutableStateOf(false) }
     var settingsShowsBottomBar by rememberSaveable { mutableStateOf(true) }
     var settingsVaultToken by remember { mutableIntStateOf(0) }
     var settingsVaultCategory by remember { mutableStateOf<MediaItemCategory?>(null) }
+    val miniPlayerState by BetterTubePlayerController.state.collectAsStateWithLifecycle()
+    val shellContext = LocalContext.current
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -633,6 +694,29 @@ private fun BetterTubeShellContent(
             onClose = { activeBrowserUrl = null },
             modifier = modifier,
         )
+    } else if (activeWatchVideo != null) {
+        val currentWatch = activeWatchVideo!!
+        val allYouTubeVideos =
+            (youtubeFeedState as? FeedUiState.Success)?.data.orEmpty()
+        val related =
+            remember(currentWatch.id, allYouTubeVideos) {
+                allYouTubeVideos.filter { it.id != currentWatch.id && !it.isShort }
+            }
+        YouTubeWatchScreen(
+            video = currentWatch,
+            relatedVideos = related,
+            onSelectRelated = { next -> activeWatchVideo = next },
+            onDownloadClick = { target -> onVideoClick(target) },
+            onDownloadAudioClick = { target ->
+                onOpenUrlFromBrowser(target.url, true, BrowserHeaderOverrides())
+            },
+            onOpenInBrowser = { rawUrl ->
+                activeWatchVideo = null
+                activeBrowserUrl = rawUrl
+            },
+            onClose = { activeWatchVideo = null },
+            modifier = modifier,
+        )
     } else if (playlistSelectionState != null) {
         PlaylistDownloadScreen(
             state = playlistSelectionState,
@@ -677,11 +761,33 @@ private fun BetterTubeShellContent(
                 bottomBar = {
                     val showBottomBar =
                         !useRail && (selectedTab != BottomTab.Settings || settingsShowsBottomBar)
-                    if (showBottomBar) {
-                        BetterTubeBottomBar(
-                            selectedTab = selectedTab,
-                            onSelectTab = { selectedTab = it },
-                        )
+                    Column {
+                        val activeMini = miniPlayerState
+                        if (activeMini != null) {
+                            BetterTubeMiniPlayerBar(
+                                state = activeMini,
+                                onTogglePlayPause = {
+                                    BetterTubePlayerController.togglePlayPause()
+                                },
+                                onNext = {
+                                    BetterTubePlayerController.skipNext()
+                                },
+                                onDismiss = {
+                                    BetterTubePlayerController.stopAndClear(shellContext)
+                                },
+                                onOpenFullPlayer = {
+                                    if (!activeMini.track.sourceUri.startsWith("http")) {
+                                        selectedTab = BottomTab.Play
+                                    }
+                                },
+                            )
+                        }
+                        if (showBottomBar) {
+                            BetterTubeBottomBar(
+                                selectedTab = selectedTab,
+                                onSelectTab = { selectedTab = it },
+                            )
+                        }
                     }
                 },
             ) { innerPadding ->
@@ -728,7 +834,9 @@ private fun BetterTubeShellContent(
                                     onSubChannelClick = onSubChannelClick,
                                     onSignInClick = { onOpenYouTubeSignIn(false) },
                                     onVideoClick = onVideoClick,
+                                    onYouTubeVideoWatch = { video -> activeWatchVideo = video },
                                     onSongClick = onSongClick,
+                                    onPlayMusicSong = onPlayMusicSong,
                                     onOpenPlatformHowTo = { platform ->
                                         activeHowToPlatformName = platform.id.name
                                     },
@@ -1062,7 +1170,9 @@ private fun DownloadTabContent(
     onSubChannelClick: (SubscribedChannel) -> Unit,
     onSignInClick: () -> Unit,
     onVideoClick: (FeedVideoItem) -> Unit,
+    onYouTubeVideoWatch: (FeedVideoItem) -> Unit = onVideoClick,
     onSongClick: (FeedMusicItem) -> Unit,
+    onPlayMusicSong: (FeedMusicItem) -> Unit = onSongClick,
     onOpenPlatformHowTo: (PlatformInfo) -> Unit,
     onOpenPlatformInBrowser: (PlatformInfo) -> Unit,
     onOpenUrlInBrowser: (String) -> Unit,
@@ -1159,7 +1269,8 @@ private fun DownloadTabContent(
                                 onRefreshYouTube()
                             }
                         },
-                        onVideoClick = onVideoClick,
+                        onVideoClick = onYouTubeVideoWatch,
+                        onVideoDownloadClick = onVideoClick,
                     )
 
                 DownloadTopTab.Music ->
@@ -1176,6 +1287,7 @@ private fun DownloadTabContent(
                         },
                         onToggleMixes = onToggleMixes,
                         onSongClick = onSongClick,
+                        onPlaySong = onPlayMusicSong,
                         onPlaylistClick = onPlaylistClick,
                         onImportPlaylistClick = onImportPlaylistClick,
                         musicSearchQuery = musicSearchQuery,

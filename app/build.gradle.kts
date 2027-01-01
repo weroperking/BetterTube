@@ -17,11 +17,11 @@ android {
     val ciVersionName =
         (project.findProperty("RELEASE_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
             ?: System.getenv("RELEASE_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.2.8"
+            ?: "1.3.0"
     val ciVersionCode =
         ((project.findProperty("RELEASE_VERSION_CODE") as String?)?.toIntOrNull()
             ?: System.getenv("RELEASE_VERSION_CODE")?.toIntOrNull())
-            ?: 10208
+            ?: 10300
 
     applicationId = "com.aistudio.bettertube.nrgsnb"
     minSdk = 24
@@ -158,6 +158,7 @@ dependencies {
   implementation(libs.coil.gif)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.ui)
+  implementation(libs.androidx.media3.session)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

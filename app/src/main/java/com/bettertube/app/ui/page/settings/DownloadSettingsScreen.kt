@@ -1,10 +1,5 @@
 package com.bettertube.app.ui.page.settings
 
-import android.net.Uri
-import android.os.Build
-import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,14 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,12 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,8 +47,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.documentfile.provider.DocumentFile
-import com.bettertube.app.App
 import com.bettertube.app.R
 import com.bettertube.app.ui.components.RadioRow
 import com.bettertube.app.ui.components.SettingsGroupCard
@@ -65,12 +54,8 @@ import com.bettertube.app.ui.components.SettingsGroupDivider
 import com.bettertube.app.ui.components.ToggleRow
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
-import com.bettertube.app.util.DOWNLOAD_TREE_URI
 import com.bettertube.app.util.FileUtil
-import com.bettertube.app.util.MediaLibraryRestoreUtil
 import com.bettertube.app.util.PreferenceUtil
-import com.bettertube.app.util.PreferenceUtil.getString
-import kotlinx.coroutines.launch
 
 private data class SpeedLimitPreset(
     val rateLimitEnabled: Boolean,
@@ -225,33 +210,14 @@ private fun OrganizedStorageLocationSection(
     rootPath: String,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val isDirectWritable =
+    val displayLocation =
         remember(rootPath) {
-            FileUtil.isWritableDirectory(FileUtil.getBetterTubeRootDirectory())
-        }
-    var hasSafGrant by
-        remember(rootPath) {
-            val saved = DOWNLOAD_TREE_URI.getString()
-            val valid =
-                saved.isNotBlank() &&
-                    runCatching {
-                        val doc = DocumentFile.fromTreeUri(context, Uri.parse(saved))
-                        doc != null && doc.exists() && doc.canWrite()
-                    }.getOrDefault(false)
-            mutableStateOf(valid)
-        }
-    val folderGrantLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocumentTree()
-        ) { pickedUri ->
-            if (pickedUri != null) {
-                scope.launch {
-                    MediaLibraryRestoreUtil.restoreFromTreeUri(context, pickedUri)
-                    PreferenceUtil.encodeString(DOWNLOAD_TREE_URI, pickedUri.toString())
-                    hasSafGrant = true
-                }
+            if (rootPath.contains("/Download/BetterTube", ignoreCase = true) ||
+                rootPath.contains("Downloads/BetterTube", ignoreCase = true)
+            ) {
+                "Downloads/BetterTube"
+            } else {
+                rootPath
             }
         }
 
@@ -288,7 +254,7 @@ private fun OrganizedStorageLocationSection(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = rootPath,
+            text = displayLocation,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.betterTubeColors.accent,
         )
@@ -324,53 +290,6 @@ private fun OrganizedStorageLocationSection(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDirectWritable) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text =
-                    stringResource(
-                        if (hasSafGrant) R.string.storage_location_folder_granted
-                        else R.string.storage_location_saf_desc
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color =
-                    if (hasSafGrant) MaterialTheme.betterTubeColors.accent
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!hasSafGrant) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        val initialUri =
-                            runCatching {
-                                DocumentsContract.buildTreeDocumentUri(
-                                    "com.android.externalstorage.documents",
-                                    "primary:BetterTube",
-                                )
-                            }.getOrNull()
-                        folderGrantLauncher.launch(initialUri)
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.accent),
-                    colors =
-                        ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.betterTubeColors.accent,
-                        ),
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("grant_bettertube_folder_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.storage_location_grant_folder_access),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                 }
             }
@@ -600,7 +519,7 @@ private fun DownloadSettingsScreenPreview() {
             DownloadSettingsScreen(
                 appSettings =
                     PreferenceUtil.AppSettings(
-                        downloadPathDisplay = "/storage/emulated/0/BetterTube",
+                        downloadPathDisplay = "/storage/emulated/0/Download/BetterTube",
                         maxWifiTasks = 5,
                         maxMobileTasks = 2,
                         cellularDownload = true,
