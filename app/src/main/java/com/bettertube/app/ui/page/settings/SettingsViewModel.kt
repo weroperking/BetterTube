@@ -15,6 +15,7 @@ import com.bettertube.app.util.FileUtil.getFileProvider
 import com.bettertube.app.util.PreferenceUtil.getString
 import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.YT_DLP_VERSION
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     fun checkForUpdates() {
         if (_updateCheckResult.value is UpdateUtil.UpdateCheckResult.Checking) return
+        BetterTubeTelemetry.trackFeatureUsed("check_app_update", surface = "settings_about")
         viewModelScope.launch(Dispatchers.IO) {
             _updateCheckResult.value = UpdateUtil.UpdateCheckResult.Checking
             _updateCheckResult.value = UpdateUtil.checkForAppUpdate(appContext)
@@ -89,6 +91,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     fun updateYtDlp() {
         if (_isUpdatingYtDlp.value) return
+        BetterTubeTelemetry.trackFeatureUsed("yt_dlp_update", surface = "settings_about")
         _isUpdatingYtDlp.value = true
         _ytDlpUpdateStatus.value = true to appContext.getString(R.string.about_ytdlp_updating_live)
         viewModelScope.launch(Dispatchers.IO) {
@@ -126,6 +129,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
     }
 
     fun prepareApkForShare() {
+        BetterTubeTelemetry.trackFeatureUsed("share_apk", surface = "settings")
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                     val appInfo = appContext.applicationInfo

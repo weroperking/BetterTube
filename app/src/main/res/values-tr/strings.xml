@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Lisans (GPLv3)</string>
     <string name="policies_license_body">BetterTube, GNU Genel Kamu Lisansı v3.0 (GPLv3) ile lisanslanmış özgür ve açık kaynaklı bir yazılımdır.</string>
     <string name="policies_privacy_heading">Gizlilik Bildirimi</string>
-    <string name="policies_privacy_body">BetterTube reklam, izleyici veya üçüncü taraf analiz aracı içermez. Tüm veriler cihazınızda yerel olarak saklanır.</string>
     <string name="policies_view_license">GPLv3 deposunu görüntüle</string>
     <string name="credits_intro">BetterTube açık kaynaklı yazılımlar ve kütüphaneler üzerine kuruludur.</string>
     <string name="credits_ytdlp_desc">Komut satırı ses/video çıkarıcı (The Unlicense)</string>

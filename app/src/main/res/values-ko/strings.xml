@@ -295,7 +295,6 @@
     <string name="policies_license_heading">라이선스 (GPLv3)</string>
     <string name="policies_license_body">BetterTube는 GNU 일반 공중 사용 허가서 v3.0(GPLv3)에 따라 배포되는 무료 오픈소스 소프트웨어입니다.</string>
     <string name="policies_privacy_heading">개인정보 처리방침</string>
-    <string name="policies_privacy_body">BetterTube에는 광고, 추적기 또는 제3자 분석 도구가 전혀 없습니다. 모든 기록, 설정, 쿠키 및 미디어는 기기에 로컬로만 저장됩니다.</string>
     <string name="policies_view_license">GPLv3 프로젝트 저장소 보기</string>
     <string name="credits_intro">BetterTube는 오픈소스 소프트웨어와 라이브러리를 기반으로 제작되었습니다.</string>
     <string name="credits_ytdlp_desc">명령줄 오디오/동영상 추출기 (The Unlicense)</string>

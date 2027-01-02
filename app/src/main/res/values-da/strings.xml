@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Licens (GPLv3)</string>
     <string name="policies_license_body">BetterTube er fri og open source-software under GNU General Public License v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Privatlivserklæring</string>
-    <string name="policies_privacy_body">BetterTube indeholder ingen reklamer, trackere eller tredjepartsanalyse. Historik, indstillinger, cookies og medier forbliver lokalt på din enhed.</string>
     <string name="policies_view_license">Se GPLv3-projektarkiv</string>
     <string name="credits_intro">BetterTube er bygget på open source-software og biblioteker.</string>
     <string name="credits_ytdlp_desc">Kommandolinje-lyd- og videoudtrækker (The Unlicense)</string>

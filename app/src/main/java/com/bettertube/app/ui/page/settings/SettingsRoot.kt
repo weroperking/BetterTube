@@ -42,6 +42,7 @@ import com.bettertube.app.ui.page.tools.RecoverDeletedScreen
 import com.bettertube.app.ui.page.tools.VaultRouteScreen
 import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.PreferenceUtil
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
 import org.koin.androidx.compose.koinViewModel
 
 enum class SettingsRoute {
@@ -125,6 +126,7 @@ fun SettingsTabRoot(
 
     LaunchedEffect(currentRoute) {
         onBottomBarVisibilityChanged(!currentRoute.hidesBottomNav())
+        BetterTubeTelemetry.enterScreen("settings_${currentRoute.name.lowercase()}")
     }
 
     LaunchedEffect(viewModel) {

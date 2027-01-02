@@ -295,7 +295,6 @@
     <string name="policies_license_heading">สัญญาอนุญาต (GPLv3)</string>
     <string name="policies_license_body">BetterTube เป็นซอฟต์แวร์โอเพนซอร์สฟรีภายใต้สัญญาอนุญาต GNU General Public License v3.0 (GPLv3)</string>
     <string name="policies_privacy_heading">ประกาศความเป็นส่วนตัว</string>
-    <string name="policies_privacy_body">BetterTube ไม่มีโฆษณา ตัวติดตาม หรือระบบวิเคราะห์จากบุคคลที่สาม ประวัติ การตั้งค่า คุกกี้ และไฟล์ทั้งหมดจะอยู่บนอุปกรณ์ของคุณเท่านั้น</string>
     <string name="policies_view_license">ดูที่เก็บโค้ด GPLv3</string>
     <string name="credits_intro">BetterTube สร้างขึ้นบนซอฟต์แวร์และไลบรารีโอเพนซอร์ส</string>
     <string name="credits_ytdlp_desc">ตัวแยกเสียงและวิดีโอแบบบรรทัดคำสั่ง (The Unlicense)</string>

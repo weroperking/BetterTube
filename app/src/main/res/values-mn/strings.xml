@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Лиценз (GPLv3)</string>
     <string name="policies_license_body">BetterTube нь GNU General Public License v3.0 (GPLv3) лицензтэй үнэгүй, нээлттэй эхийн програм хангамж юм. Та GPLv3-ийн нөхцлийн дагуу эх кодыг шалгах, өөрчлөх, түгээх эрхтэй.</string>
     <string name="policies_privacy_heading">Нууцлалын мэдэгдэл</string>
-    <string name="policies_privacy_body">BetterTube нь зар сурталчилгаа, мөрдөгч болон гуравдагч талын аналитик агуулаагүй. Таталтын түүх, тохиргоо, күүки болон хадгалсан бүх медиа таны төхөөрөмж дээр үлдэнэ.</string>
     <string name="policies_view_license">GPLv3 төслийн санг харах</string>
     <string name="credits_intro">BetterTube нь нээлттэй эхийн програм хангамж, сангууд дээр суурилагдсан.</string>
     <string name="credits_ytdlp_desc">Командын мөрийн аудио болон видео татагч (The Unlicense)</string>

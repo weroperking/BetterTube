@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Llicència (GPLv3)</string>
     <string name="policies_license_body">BetterTube és programari lliure i de codi obert sota la llicència pública general GNU v3.0 (GPLv3). Podeu inspeccionar, modificar i redistribuir el codi font lliurement segons els termes de la GPLv3.</string>
     <string name="policies_privacy_heading">Declaració de privadesa</string>
-    <string name="policies_privacy_body">BetterTube no conté anuncis, rastrejadors ni analítiques de tercers. Tot l\'historial de baixades, la configuració, les galetes i els fitxers desats es queden localment al dispositiu.</string>
     <string name="policies_view_license">Mostra el repositori del projecte GPLv3</string>
     <string name="credits_intro">BetterTube està construït amb programari i biblioteques de codi obert.</string>
     <string name="credits_ytdlp_desc">Extractor d\'àudio i vídeo de línia d\'ordres (The Unlicense)</string>

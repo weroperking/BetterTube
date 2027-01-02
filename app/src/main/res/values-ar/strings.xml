@@ -348,7 +348,6 @@
     <string name="policies_license_heading">الرخصة (GPLv3)</string>
     <string name="policies_license_body">تطبيق BetterTube هو برنامج حر ومفتوح المصدر مرخص بموجب رخصة GNU العمومية الإصدار 3.0 (GPLv3). يمكنك الاطلاع على الشيفرة المصدرية وتعديلها وإعادة توزيعها بموجب شروط GPLv3.</string>
     <string name="policies_privacy_heading">بيان الخصوصية</string>
-    <string name="policies_privacy_body">لا يحتوي BetterTube على أي إعلانات أو أدوات تتبع أو تحليلات طرف ثالث. تبقى جميع سجلات التنزيل والإعدادات وملفات الارتباط والوسائط المحفوظة محلياً على جهازك ما لم تختر مشاركتها صراحةً.</string>
     <string name="policies_view_license">عرض مستودع المشروع (GPLv3)</string>
 
     <string name="credits_intro">بُني BetterTube باستخدام برمجيات ومكتبات مفتوحة المصدر.</string>

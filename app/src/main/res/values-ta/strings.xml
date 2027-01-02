@@ -296,7 +296,6 @@
     <string name="policies_license_heading">உரிமம் (GPLv3)</string>
     <string name="policies_license_body">BetterTube என்பது GNU General Public License v3.0 (GPLv3) இன் கீழ் உரிமம் பெற்ற இலவச மற்றும் திறந்த மூல மென்பொருளாகும்.</string>
     <string name="policies_privacy_heading">தனியுரிமை அறிக்கை</string>
-    <string name="policies_privacy_body">BetterTube இல் விளம்பரங்கள், கண்காணிப்பிகள் அல்லது மூன்றாம் தரப்பு பகுப்பாய்வு இல்லை. எல்லா வரலாறு, அமைப்புகள், குக்கீகள் மற்றும் ஊடகங்கள் உங்கள் சாதனத்தில் மட்டுமே இருக்கும்.</string>
     <string name="policies_view_license">GPLv3 திட்டக் களஞ்சியத்தைப் பார்</string>
     <string name="credits_intro">BetterTube திறந்த மூல மென்பொருள் மற்றும் நூலகங்களின் அடிப்படையில் உருவாக்கப்பட்டது.</string>
     <string name="credits_ytdlp_desc">கட்டளை-வரி ஆடியோ மற்றும் வீடியோ பிரித்தெடுப்பான் (The Unlicense)</string>

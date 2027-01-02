@@ -295,7 +295,6 @@
     <string name="policies_license_heading">授權條款 (GPLv3)</string>
     <string name="policies_license_body">BetterTube 是一款基於 GNU GPL v3.0 授權的免費開源軟體，您可以依授權條款自由檢視、修改與散佈原始碼。</string>
     <string name="policies_privacy_heading">隱私權聲明</string>
-    <string name="policies_privacy_body">BetterTube 不含任何廣告、追蹤器或第三方分析。所有下載記錄、設定、Cookie 與媒體檔案皆僅儲存在您的本機裝置上。</string>
     <string name="policies_view_license">檢視 GPLv3 專案儲存庫</string>
     <string name="credits_intro">BetterTube 基於優秀的開源軟體與函式庫建構。</string>
     <string name="credits_ytdlp_desc">命令列音訊與影片擷取工具 (The Unlicense)</string>

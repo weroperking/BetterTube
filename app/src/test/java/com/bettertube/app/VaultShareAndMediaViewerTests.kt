@@ -36,9 +36,9 @@ class VaultShareAndMediaViewerTests {
     @get:Rule val composeTestRule = createComposeRule()
 
     @Test
-    fun versionBaseline_is1_3_0() {
-        assertEquals("1.3.0", BuildConfig.VERSION_NAME)
-        assertEquals(10300, BuildConfig.VERSION_CODE)
+    fun versionBaseline_is1_3_2() {
+        assertEquals("1.3.2", BuildConfig.VERSION_NAME)
+        assertEquals(10302, BuildConfig.VERSION_CODE)
     }
 
     @Test

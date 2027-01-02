@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Lisensya (GPLv3)</string>
     <string name="policies_license_body">Ang BetterTube ay libre at open-source na software sa ilalim ng GNU General Public License v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Pahayag sa Privacy</string>
-    <string name="policies_privacy_body">Walang ads, tracker, o third-party analytics ang BetterTube. Lahat ng history, setting, cookies, at media ay nananatili nang lokal sa iyong device.</string>
     <string name="policies_view_license">Tingnan ang GPLv3 project repository</string>
     <string name="credits_intro">Ang BetterTube ay binuo gamit ang open-source na software at mga library.</string>
     <string name="credits_ytdlp_desc">Command-line audio at video extractor (The Unlicense)</string>

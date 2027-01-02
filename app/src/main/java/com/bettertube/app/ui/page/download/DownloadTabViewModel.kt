@@ -25,6 +25,8 @@ import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.extractUrlFromSharedText
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
+import com.bettertube.app.util.telemetry.TelemetrySourceSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -321,8 +323,11 @@ class DownloadTabViewModel(
         _isSearchActive.value = true
         val extractedUrl = extractSupportedUrl(trimmed)
         if (extractedUrl != null) {
+            BetterTubeTelemetry.registerSourceSurface(extractedUrl, TelemetrySourceSurface.Search)
+            BetterTubeTelemetry.trackFeatureUsed("search_direct_url", surface = "search")
             fetchAndOpenQualitySheet(extractedUrl)
         } else {
+            BetterTubeTelemetry.trackFeatureUsed("search_keyword", surface = "search")
             runKeywordSearch(trimmed)
         }
     }
@@ -406,6 +411,8 @@ class DownloadTabViewModel(
         dismissedClipboardUrl = url
         _clipboardBannerUrl.value = null
         _searchQuery.value = url
+        BetterTubeTelemetry.registerSourceSurface(url, TelemetrySourceSurface.ClipboardBanner)
+        BetterTubeTelemetry.trackFeatureUsed("clipboard_banner_download", surface = "search")
         fetchAndOpenQualitySheet(url)
     }
 
@@ -520,6 +527,7 @@ class DownloadTabViewModel(
             clearMusicSearch()
             return
         }
+        BetterTubeTelemetry.trackFeatureUsed("music_mood_filter", surface = "music_feed")
         _selectedMusicMoodId.value = mood.id
         _musicSearchQuery.value = mood.query
         runMusicSearch(mood.query)
@@ -596,10 +604,12 @@ class DownloadTabViewModel(
     }
 
     fun openQualitySheetForVideo(item: FeedVideoItem) {
+        BetterTubeTelemetry.registerSourceSurface(item.url, TelemetrySourceSurface.YouTubeFeed)
         qualityCoordinator.fetchAndOpen(item.url, preferAudio = false)
     }
 
     fun openQualitySheetForSong(item: FeedMusicItem) {
+        BetterTubeTelemetry.registerSourceSurface(item.url, TelemetrySourceSurface.MusicFeed)
         qualityCoordinator.fetchAndOpen(item.url, preferAudio = true)
     }
 
@@ -612,6 +622,7 @@ class DownloadTabViewModel(
     }
 
     fun loadImportedPlaylist(document: ImportedPlaylistDocument) {
+        BetterTubeTelemetry.trackFeatureUsed("playlist_import_metrolist", surface = "download_tab")
         qualityCoordinator.loadImportedPlaylist(document)
     }
 
@@ -620,6 +631,8 @@ class DownloadTabViewModel(
         preferAudio: Boolean,
         headers: BrowserHeaderOverrides,
     ) {
+        BetterTubeTelemetry.registerSourceSurface(url, TelemetrySourceSurface.InAppBrowser)
+        BetterTubeTelemetry.trackFeatureUsed("in_app_browser_capture", surface = "in_app_browser")
         qualityCoordinator.fetchAndOpen(
             url = url,
             preferAudio = preferAudio,

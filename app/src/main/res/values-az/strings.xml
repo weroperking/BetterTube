@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Lisenziya (GPLv3)</string>
     <string name="policies_license_body">BetterTube GNU General Public License v3.0 (GPLv3) altında lisenziyalaşdırılmış pulsuz və açıq mənbəli proqram təminatıdır. GPLv3 şərtləri altında mənbə kodunu yoxlaya, dəyişdirə və paylaşa bilərsiniz.</string>
     <string name="policies_privacy_heading">Məxfilik Bəyanatı</string>
-    <string name="policies_privacy_body">BetterTube-da reklam, izləyici və üçüncü tərəf analitikası yoxdur. Bütün endirmə tarixçəsi, ayarlar, kukilər və saxlanılmış media cihazınızda yerli olaraq qalır.</string>
     <string name="policies_view_license">GPLv3 layihə deposuna bax</string>
     <string name="credits_intro">BetterTube açıq mənbəli proqram təminatı və kitabxanalar üzərində qurulub.</string>
     <string name="credits_ytdlp_desc">Əmr sətri audio və video çıxarıcısı (The Unlicense)</string>

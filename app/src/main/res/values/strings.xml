@@ -440,7 +440,7 @@
     <string name="policies_license_heading">License (GPLv3)</string>
     <string name="policies_license_body">BetterTube is free and open-source software licensed under the GNU General Public License v3.0 (GPLv3). You are free to inspect, modify, and redistribute the source code under the terms of GPLv3.</string>
     <string name="policies_privacy_heading">Privacy Statement</string>
-    <string name="policies_privacy_body">BetterTube contains zero ads, zero trackers, and zero third-party analytics. All download history, settings, cookies, and saved media stay locally on your device unless you explicitly choose to share or export them.</string>
+    <string name="policies_privacy_body">BetterTube contains zero ads and never collects personal data. To understand which features, platforms, and media types help users most—and to fix crashes and friction—the app periodically sends batched, anonymous product packets through BetterTube\u2019s ingestion proxy to PostHog Cloud using a random install ID: app version, screen dwell time, feature usage counts, download platform and media type (video, audio, image, playlist), performance KPIs/traces, scrubbed error logs, and sanitized crash reports. This data is never linked to your YouTube account, cookies, search queries, pasted URLs, file titles, or encrypted Vault contents. All saved media, history, cookies, and Vault files stay locally on your device. Because BetterTube is open-source (GPLv3), anyone can inspect the exact telemetry code in the repository.</string>
     <string name="policies_view_license">View GPLv3 project repository</string>
 
     <string name="credits_intro">BetterTube is built on open-source software and libraries under GPLv3, LGPL, Apache 2.0, BSD, and public-domain licenses.</string>
@@ -853,7 +853,7 @@
     <string name="onboarding_compare_streaming">Streaming apps</string>
     <string name="onboarding_compare_bettertube">BetterTube</string>
     <string name="onboarding_gain_1">Saved offline forever in original quality</string>
-    <string name="onboarding_gain_2">Zero ads, zero trackers, background play included</string>
+    <string name="onboarding_gain_2">Zero ads, no personal data, background play included</string>
     <string name="onboarding_gain_3">Instant playback even without signal</string>
     <string name="onboarding_loss_1">Videos vanish when creators or labels delete them</string>
     <string name="onboarding_loss_2">Locked behind subscriptions &amp; interruptive ads</string>
@@ -901,7 +901,7 @@
     <string name="onboarding_step5_subtitle">10-band equalizer, sleep timer, playtime stats, and seamless video-to-audio switching.</string>
     <string name="onboarding_player_eq_title">10-Band Equalizer</string>
     <string name="onboarding_player_video_title">Gesture Video</string>
-    <string name="onboarding_player_privacy_title">Local Privacy</string>
+    <string name="onboarding_player_privacy_title">Local Vault</string>
     <string name="onboarding_goal_prompt">What will you save first?</string>
     <string name="onboarding_goal_music">Offline Music</string>
     <string name="onboarding_goal_videos">4K Videos</string>

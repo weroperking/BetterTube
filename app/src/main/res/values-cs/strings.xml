@@ -298,7 +298,6 @@
     <string name="policies_license_heading">Licence (GPLv3)</string>
     <string name="policies_license_body">BetterTube je svobodný software s otevřeným zdrojovým kódem pod licencí GNU GPL v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Prohlášení o ochraně soukromí</string>
-    <string name="policies_privacy_body">BetterTube neobsahuje žádné reklamy, sledovací prvky ani analytiku třetích stran. Veškerá historie, nastavení, cookies a média zůstávají lokálně ve vašem zařízení.</string>
     <string name="policies_view_license">Zobrazit repozitář projektu GPLv3</string>
     <string name="credits_intro">BetterTube je postaven na svobodném softwaru a open-source knihovnách.</string>
     <string name="credits_ytdlp_desc">Nástroj příkazového řádku pro extrakci audia a videa (The Unlicense)</string>

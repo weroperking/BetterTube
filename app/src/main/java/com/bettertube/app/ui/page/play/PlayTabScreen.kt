@@ -194,8 +194,17 @@ fun PlayTabScreen(
         onToggleItemSelection = { item -> viewModel.toggleItemSelection(item.info.id) },
         onDeleteSelected = viewModel::deleteSelectedToTrash,
         onRestoreFolderClick = { viewModel.rescanLocalFolders(notifyUser = true) },
-        onDiscoverAndDownload = onDiscoverAndDownload,
-        onResetFilters = viewModel::resetFiltersAndSearch,
+        onDiscoverAndDownload = {
+            com.bettertube.app.util.telemetry.BetterTubeTelemetry.trackFeatureUsed(
+                "play_empty_discover",
+                surface = "play",
+            )
+            onDiscoverAndDownload()
+        },
+        onResetFilters = {
+            com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordFilterReset("play")
+            viewModel.resetFiltersAndSearch()
+        },
         onLibraryItemClick = { item ->
             activeViewerItemId = item.info.id
         },

@@ -297,7 +297,6 @@
     <string name="policies_license_heading">Лиценца (GPLv3)</string>
     <string name="policies_license_body">BetterTube је слободан софтвер отвореног кода лиценциран под GNU Општом јавном лиценцом v3.0 (GPLv3). Слободно можете прегледати, мењати и дистрибуирати изворни код под условима GPLv3.</string>
     <string name="policies_privacy_heading">Изјава о приватности</string>
-    <string name="policies_privacy_body">BetterTube не садржи огласе, праћење нити аналитику трећих страна. Сва историја преузимања, подешавања, колачићи и сачувани медији остају локално на вашем уређају.</string>
     <string name="policies_view_license">Прикажи GPLv3 репозиторијум пројекта</string>
     <string name="credits_intro">BetterTube је изграђен на софтверу и библиотекама отвореног кода.</string>
     <string name="credits_ytdlp_desc">Алатка командне линије за издвајање звука и видеа (The Unlicense)</string>

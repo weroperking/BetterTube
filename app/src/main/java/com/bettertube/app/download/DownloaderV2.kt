@@ -46,6 +46,9 @@ import com.bettertube.app.util.RES_720P
 import com.bettertube.app.util.VaultMediaStreaming
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.YouTubeMusicSyncHelper
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
+import com.bettertube.app.util.telemetry.TelemetryFormatChoice
+import com.bettertube.app.util.telemetry.TelemetryMediaType
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -393,6 +396,36 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         }
     }
 
+    private fun Task.telemetryMediaType(): TelemetryMediaType =
+        when (val taskType = type) {
+            is TypeInfo.Playlist -> TelemetryMediaType.Playlist
+            is TypeInfo.DirectMedia ->
+                if (taskType.isImageOrGif) TelemetryMediaType.Image
+                else if (preferences.extractAudio) TelemetryMediaType.Audio
+                else TelemetryMediaType.Video
+            is TypeInfo.CustomCommand -> TelemetryMediaType.Other
+            TypeInfo.URL ->
+                if (preferences.extractAudio) TelemetryMediaType.Audio
+                else TelemetryMediaType.Video
+        }
+
+    private fun Task.telemetryFormatChoice(): TelemetryFormatChoice =
+        when (val taskType = type) {
+            is TypeInfo.DirectMedia ->
+                if (taskType.convertMp4ToGif) TelemetryFormatChoice.ImageGif
+                else if (taskType.isImageOrGif) TelemetryFormatChoice.ImageGallery
+                else TelemetryFormatChoice.DirectStream
+            is TypeInfo.CustomCommand -> TelemetryFormatChoice.CustomCommand
+            else ->
+                when {
+                    preferences.downloadSubtitle -> TelemetryFormatChoice.WithSubtitles
+                    preferences.extractAudio && preferences.audioConvertFormat == CONVERT_MP3 ->
+                        TelemetryFormatChoice.AudioMp3
+                    preferences.extractAudio -> TelemetryFormatChoice.AudioM4a
+                    else -> TelemetryFormatChoice.QuickDefault
+                }
+        }
+
     private fun Task.markCompleted(path: String?, finishMessage: String) {
         val snapshotView =
             synchronized(stateLock) {
@@ -400,6 +433,13 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 taskStateMap[this] = prevState.copy(downloadState = Completed(path))
                 prevState.viewState
             } ?: return
+        BetterTubeTelemetry.trackDownloadCompleted(
+            taskId = id,
+            rawUrl = url,
+            extractorKey = snapshotView.extractorKey,
+            mediaType = telemetryMediaType(),
+            formatChoice = telemetryFormatChoice(),
+        )
 
         scope.launch(Dispatchers.IO) {
             val thumbnailBitmap = loadNotificationThumbnail(snapshotView.thumbnailUrl)
@@ -772,6 +812,13 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
 
                         downloadState = Error(throwable = throwable, action = Download)
+                        BetterTubeTelemetry.trackDownloadFailed(
+                            taskId = id,
+                            rawUrl = url,
+                            extractorKey = viewState.extractorKey,
+                            mediaType = telemetryMediaType(),
+                            throwable = throwable,
+                        )
                         NotificationUtil.notifyError(
                             title = viewState.title,
                             textId = R.string.download_error_msg,
@@ -971,12 +1018,24 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             ReadyWithInfo -> downloadState = Canceled(action = Download)
             else -> return false
         }
+        BetterTubeTelemetry.trackDownloadCanceled(
+            taskId = id,
+            rawUrl = url,
+            extractorKey = viewState.extractorKey,
+            mediaType = telemetryMediaType(),
+        )
         return true
     }
 
     private fun Task.restartImpl() {
         when (val preState = downloadState) {
             is DownloadState.Restartable -> {
+                BetterTubeTelemetry.trackDownloadRetried(
+                    taskId = id,
+                    rawUrl = url,
+                    extractorKey = viewState.extractorKey,
+                    mediaType = telemetryMediaType(),
+                )
                 downloadState =
                     when (preState.action) {
                         Download -> ReadyWithInfo

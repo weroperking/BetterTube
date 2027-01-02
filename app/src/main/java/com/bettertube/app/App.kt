@@ -86,6 +86,7 @@ class App : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         MMKV.initialize(this)
+        com.bettertube.app.util.telemetry.BetterTubeTelemetry.initialize(this)
 
         if (org.koin.core.context.GlobalContext.getOrNull() == null) {
             startKoin {
@@ -140,34 +141,72 @@ class App : Application(), ImageLoaderFactory {
         }
 
         applicationScope.launch(Dispatchers.IO) {
+            val startMs = System.currentTimeMillis()
             try {
                 FFmpeg.init(this@App)
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.markFfmpegReady(true)
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordTrace(
+                    operation = "ffmpeg_init",
+                    durationMs = System.currentTimeMillis() - startMs,
+                    outcome = "ok",
+                )
             } catch (th: Throwable) {
-                withContext(Dispatchers.Main) { startCrashReportActivity(th) }
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.markFfmpegReady(false)
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordTrace(
+                    operation = "ffmpeg_init",
+                    durationMs = System.currentTimeMillis() - startMs,
+                    outcome = "error",
+                    errorCategory = com.bettertube.app.util.telemetry.TelemetryClassifiers.errorCategoryFromThrowable(th),
+                )
+                withContext(Dispatchers.Main) { startCrashReportActivity(th, source = "ffmpeg_init") }
             } finally {
                 ffmpegReady.complete(Unit)
             }
         }
 
         applicationScope.launch(Dispatchers.IO) {
+            val ytStartMs = System.currentTimeMillis()
             try {
                 YoutubeDL.init(this@App)
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordTrace(
+                    operation = "yt_dlp_init",
+                    durationMs = System.currentTimeMillis() - ytStartMs,
+                    outcome = "ok",
+                )
                 if (COOKIES.getBoolean(false) && !getCookiesFile().exists()) {
                     DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
                         FileUtil.writeContentToFile(it, getCookiesFile())
                     }
                 }
             } catch (th: Throwable) {
-                withContext(Dispatchers.Main) { startCrashReportActivity(th) }
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordTrace(
+                    operation = "yt_dlp_init",
+                    durationMs = System.currentTimeMillis() - ytStartMs,
+                    outcome = "error",
+                    errorCategory = com.bettertube.app.util.telemetry.TelemetryClassifiers.errorCategoryFromThrowable(th),
+                )
+                withContext(Dispatchers.Main) { startCrashReportActivity(th, source = "yt_dlp_init") }
             } finally {
                 ytDlpReady.complete(Unit)
             }
 
+            val ariaStartMs = System.currentTimeMillis()
             try {
                 ffmpegReady.await()
                 Aria2c.init(this@App)
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordTrace(
+                    operation = "aria2c_init",
+                    durationMs = System.currentTimeMillis() - ariaStartMs,
+                    outcome = "ok",
+                )
             } catch (th: Throwable) {
-                withContext(Dispatchers.Main) { startCrashReportActivity(th) }
+                com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordTrace(
+                    operation = "aria2c_init",
+                    durationMs = System.currentTimeMillis() - ariaStartMs,
+                    outcome = "error",
+                    errorCategory = com.bettertube.app.util.telemetry.TelemetryClassifiers.errorCategoryFromThrowable(th),
+                )
+                withContext(Dispatchers.Main) { startCrashReportActivity(th, source = "aria2c_init") }
             } finally {
                 engineReady.complete(Unit)
             }
@@ -207,11 +246,25 @@ class App : Application(), ImageLoaderFactory {
             runCatching { TrashCleanupWorker.schedulePeriodic(this@App) }
         }
 
-        Thread.setDefaultUncaughtExceptionHandler { _, e -> startCrashReportActivity(e) }
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            startCrashReportActivity(e, source = "uncaught_exception", threadName = thread?.name)
+        }
     }
 
-    private fun startCrashReportActivity(th: Throwable) {
+    private fun startCrashReportActivity(
+        th: Throwable,
+        source: String = "uncaught_exception",
+        threadName: String? = null,
+    ) {
         th.printStackTrace()
+        runCatching {
+            com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordCrash(
+                throwable = th,
+                source = source,
+                fatal = true,
+                threadName = threadName,
+            )
+        }
         startActivity(
             Intent(this, CrashReportActivity::class.java)
                 .setAction("$packageName.error_report")

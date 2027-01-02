@@ -295,7 +295,6 @@
     <string name="policies_license_heading">Giấy phép (GPLv3)</string>
     <string name="policies_license_body">BetterTube là phần mềm nguồn mở miễn phí được cấp phép theo GNU General Public License v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Tuyên bố quyền riêng tư</string>
-    <string name="policies_privacy_body">BetterTube không chứa quảng cáo, trình theo dõi hay phân tích bên thứ ba. Mọi lịch sử, cài đặt, cookie và tệp đều nằm cục bộ trên thiết bị của bạn.</string>
     <string name="policies_view_license">Xem kho mã nguồn GPLv3</string>
     <string name="credits_intro">BetterTube được xây dựng dựa trên phần mềm và thư viện mã nguồn mở.</string>
     <string name="credits_ytdlp_desc">Công cụ trích xuất âm thanh và video dòng lệnh (The Unlicense)</string>

@@ -298,7 +298,6 @@
     <string name="policies_license_heading">Ліцэнзія (GPLv3)</string>
     <string name="policies_license_body">BetterTube — свабоднае праграмнае забеспячэнне з адкрытым зыходным кодам пад ліцэнзіяй GNU General Public License v3.0 (GPLv3). Вы можаце вывучаць, змяняць і распаўсюджваць код згодна з умовамі GPLv3.</string>
     <string name="policies_privacy_heading">Заява пра прыватнасць</string>
-    <string name="policies_privacy_body">BetterTube не змяшчае рэкламы, трэкераў або старонняй аналітыкі. Уся гісторыя спамповак, налады, кукі і захаваныя файлы застаюцца лакальна на вашай прыладзе.</string>
     <string name="policies_view_license">Праглядзець рэпазіторый GPLv3</string>
     <string name="credits_intro">BetterTube створаны на аснове праграм і бібліятэк з адкрытым кодам.</string>
     <string name="credits_ytdlp_desc">Кансольны экстрактар аўдыя і відэа (The Unlicense)</string>

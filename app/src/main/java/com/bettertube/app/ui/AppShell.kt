@@ -146,6 +146,9 @@ import com.bettertube.app.util.RegionCatalog
 import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.UserJotManager
 import com.bettertube.app.util.WELCOME_DIALOG
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
+import com.bettertube.app.util.telemetry.TelemetryConfusionSignal
+import com.bettertube.app.util.telemetry.TelemetryFlowName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -476,6 +479,7 @@ fun BetterTubeAppShell(
                     pageUrl = song.url,
                     httpHeaders = cached?.headers.orEmpty(),
                 )
+            BetterTubeTelemetry.trackFeatureUsed("audio_player_play", surface = "music_feed")
             BetterTubePlayerController.playTrack(
                 context = context,
                 track = track,
@@ -702,6 +706,36 @@ private fun BetterTubeShellContent(
     val useRail = widthSizeClass == WindowWidthSizeClass.Expanded
     val globalAccountState by AccountAuthManager.accountState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(
+        selectedTab,
+        showYouTubeSignIn,
+        activeBrowserUrl,
+        activeWatchVideo,
+        playlistSelectionState,
+        activeHowToPlatform,
+        showRegionSettingsOverlay,
+        showActiveAudioViewer,
+    ) {
+        val activeScreen =
+            when {
+                showYouTubeSignIn -> "youtube_signin"
+                activeBrowserUrl != null -> "in_app_browser"
+                activeWatchVideo != null -> "youtube_watch"
+                playlistSelectionState != null -> "playlist_download"
+                activeHowToPlatform != null -> "how_to_download"
+                showRegionSettingsOverlay -> "settings_region"
+                showActiveAudioViewer -> "audio_player"
+                else -> selectedTab.name.lowercase()
+            }
+        BetterTubeTelemetry.enterScreen(activeScreen)
+    }
+
+    LaunchedEffect(showYouTubeSignIn) {
+        if (showYouTubeSignIn) {
+            BetterTubeTelemetry.startFlow(TelemetryFlowName.YouTubeSignIn, initialStep = "webview_opened")
+        }
+    }
+
     // Global UserJot widget mounted across all pages (project ID cmxg9d3lo0f7r0kmwf8f9mpwk)
     Box(modifier = Modifier.size(1.dp).alpha(0f)) {
         UserJotWidgetView(
@@ -714,8 +748,15 @@ private fun BetterTubeShellContent(
         YouTubeSignInScreen(
             clearExistingSession = signInClearExisting,
             isSavingSession = isSavingAccountSession,
-            onCompleteSignIn = onCompleteYouTubeSignIn,
-            onClose = onCloseYouTubeSignIn,
+            onCompleteSignIn = { name, avatar ->
+                BetterTubeTelemetry.completeFlow(TelemetryFlowName.YouTubeSignIn, finalStep = "signed_in")
+                BetterTubeTelemetry.trackFeatureUsed("youtube_account_connect", surface = "youtube_signin")
+                onCompleteYouTubeSignIn(name, avatar)
+            },
+            onClose = {
+                BetterTubeTelemetry.abandonFlow(TelemetryFlowName.YouTubeSignIn, reason = "closed")
+                onCloseYouTubeSignIn()
+            },
             modifier = modifier,
         )
     } else if (activeBrowserUrl != null) {
@@ -723,7 +764,10 @@ private fun BetterTubeShellContent(
             initialUrl = activeBrowserUrl.orEmpty(),
             onOpenQualitySheet = onOpenUrlFromBrowser,
             onDirectDownload = onDirectDownloadFromBrowser,
-            onClose = { activeBrowserUrl = null },
+            onClose = {
+                BetterTubeTelemetry.abandonFlow(TelemetryFlowName.BrowserSniffer, reason = "closed")
+                activeBrowserUrl = null
+            },
             modifier = modifier,
         )
     } else if (activeWatchVideo != null) {
@@ -782,7 +826,10 @@ private fun BetterTubeShellContent(
             if (useRail) {
                 BetterTubeNavRail(
                     selectedTab = selectedTab,
-                    onSelectTab = { selectedTab = it },
+                    onSelectTab = { nextTab ->
+                        if (nextTab != selectedTab) BetterTubeTelemetry.recordTabSwitch(nextTab.name.lowercase())
+                        selectedTab = nextTab
+                    },
                 )
             }
 
@@ -816,7 +863,10 @@ private fun BetterTubeShellContent(
                         if (showBottomBar) {
                             BetterTubeBottomBar(
                                 selectedTab = selectedTab,
-                                onSelectTab = { selectedTab = it },
+                                onSelectTab = { nextTab ->
+                                    if (nextTab != selectedTab) BetterTubeTelemetry.recordTabSwitch(nextTab.name.lowercase())
+                                    selectedTab = nextTab
+                                },
                             )
                         }
                     }
@@ -928,6 +978,11 @@ private fun BetterTubeShellContent(
         onDownloadClick = onDownloadSelected,
         onRetryFetch = onRetryFetchMetadata,
         onOpenInBrowser = { rawUrl ->
+            BetterTubeTelemetry.recordConfusionSignal(
+                signal = TelemetryConfusionSignal.SearchErrorToBrowser,
+                screenName = "quality_picker",
+                targetTag = "open_in_browser_fallback",
+            )
             onDismissQualitySheet()
             activeBrowserUrl = rawUrl
         },

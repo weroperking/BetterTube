@@ -295,7 +295,6 @@
     <string name="policies_license_heading">Lesen (GPLv3)</string>
     <string name="policies_license_body">BetterTube ialah perisian percuma dan sumber terbuka di bawah Lesen Awam Am GNU v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Kenyataan Privasi</string>
-    <string name="policies_privacy_body">BetterTube tidak mengandungi iklan, penjejak atau analitik pihak ketiga. Semua sejarah, tetapan, kuki dan media kekal secara setempat pada peranti anda.</string>
     <string name="policies_view_license">Lihat repositori projek GPLv3</string>
     <string name="credits_intro">BetterTube dibina menggunakan perisian dan pustaka sumber terbuka.</string>
     <string name="credits_ytdlp_desc">Pengekstrak audio dan video baris arahan (The Unlicense)</string>

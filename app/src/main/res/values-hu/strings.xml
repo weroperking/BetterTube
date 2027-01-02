@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Licenc (GPLv3)</string>
     <string name="policies_license_body">A BetterTube szabad és nyílt forráskódú szoftver a GNU General Public License v3.0 (GPLv3) feltételei szerint.</string>
     <string name="policies_privacy_heading">Adatvédelmi nyilatkozat</string>
-    <string name="policies_privacy_body">A BetterTube nem tartalmaz reklámokat, követőket vagy harmadik fél által biztosított analitikát. Minden előzmény, beállítás, süti és média helyben marad az eszközödön.</string>
     <string name="policies_view_license">GPLv3 projekt tárhely megtekintése</string>
     <string name="credits_intro">A BetterTube nyílt forráskódú szoftverekre és könyvtárakra épül.</string>
     <string name="credits_ytdlp_desc">Parancssori hang- és videókinyerő (The Unlicense)</string>

@@ -296,7 +296,6 @@
     <string name="policies_license_heading">مجوز (GPLv3)</string>
     <string name="policies_license_body">BetterTube یک نرم‌افزار آزاد و متن‌باز تحت مجوز GNU General Public License v3.0 (GPLv3) است.</string>
     <string name="policies_privacy_heading">بیانیه حریم خصوصی</string>
-    <string name="policies_privacy_body">BetterTube فاقد هرگونه تبلیغات، ردیاب یا تحلیل شخص ثالث است. تمام تاریخچه، تنظیمات، کوکی‌ها و رسانه‌ها به صورت محلی روی دستگاه شما باقی می‌مانند.</string>
     <string name="policies_view_license">مشاهده مخزن پروژه GPLv3</string>
     <string name="credits_intro">BetterTube بر پایه نرم‌افزارها و کتابخانه‌های متن‌باز ساخته شده است.</string>
     <string name="credits_ytdlp_desc">استخراج‌کننده صوتی و ویدیویی خط فرمان (The Unlicense)</string>

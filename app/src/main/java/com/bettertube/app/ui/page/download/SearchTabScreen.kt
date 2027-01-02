@@ -493,7 +493,11 @@ private fun DedicatedSearchTopBar(
                 }
             } else {
                 IconButton(
-                    onClick = onPasteClick,
+                    onClick = {
+                        com.bettertube.app.util.telemetry.BetterTubeTelemetry.recordControlTap("search", "search_paste_button")
+                        com.bettertube.app.util.telemetry.BetterTubeTelemetry.trackFeatureUsed("paste_link_button", surface = "search")
+                        onPasteClick()
+                    },
                     modifier = Modifier.testTag("search_paste_button"),
                 ) {
                     Icon(

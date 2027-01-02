@@ -43,7 +43,7 @@
 - **Safer update downloads:** every downloaded update APK is also saved to your public **Downloads** folder as `BetterTube-vX.Y.Z.apk`, so you can install it later from any file manager if you dismiss the installer or the app is interrupted.
 - **Decluttered About screen:** app version, package name, updater controls, native engine, and yt-dlp now live inside one polished **Updates & components** bottom sheet.
 - **UI reliability:** fixed clipped empty-state actions on short screens and improved lazy-list scrolling in the Music feed.
-- **Version:** 1.4.6 (versionCode 10406).
+- **Version:** 1.3.2 (versionCode 10302).
 
 ## Core Features
 
@@ -57,7 +57,7 @@
 - **Recover Deleted:** 30-day trash for accidentally deleted media.
 - **Multi-image carousel & GIF support:** browse and download carousels, TikTok photo modes, and animated GIFs.
 - **Built-in updater:** release checks, full-screen update prompt, progress, install-permission handling, and public-Downloads APK fallback.
-- **Zero ads, zero trackers:** no paywalls, no telemetry, no third-party analytics.
+- **Zero ads, no personal data:** no paywalls or ads, and no PostHog API keys packaged in the APK. Uses always-on, anonymous batched telemetry packets (events, 60-second KPI rollups, operation traces, scrubbed error logs, and sanitized crashes) sent through BetterTube's ingestion proxy to PostHog Cloud using a random install ID—never linked to your YouTube account, cookies, URLs, titles, or Vault. All client telemetry code lives in `TelemetrySchema.kt`, `TelemetryPacket.kt`, `TelemetryPacketTransport.kt`, and `BetterTubeTelemetry.kt` for full open-source inspection.
 
 ## Supported Platforms
 

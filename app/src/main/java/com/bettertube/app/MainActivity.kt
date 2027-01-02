@@ -18,6 +18,7 @@ import com.bettertube.app.ui.common.LocalDarkTheme
 import com.bettertube.app.ui.common.SettingsProvider
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.util.MediaItemCategory
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
 import org.koin.core.context.GlobalContext
 
 class MainActivity : AppCompatActivity() {
@@ -27,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private var requestedVaultToken by mutableIntStateOf(0)
     private var requestedVaultCategory by mutableStateOf<MediaItemCategory?>(null)
     private var requestedOpenAudioPlayerToken by mutableIntStateOf(0)
+    private var lastEntrySource: String = "launcher"
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,22 +78,26 @@ class MainActivity : AppCompatActivity() {
         val openUrl = incomingIntent.getStringExtra(EXTRA_OPEN_URL)
 
         if (openAudioPlayer) {
+            lastEntrySource = "notification"
             requestedOpenAudioPlayerToken += 1
             incomingIntent.removeExtra(EXTRA_OPEN_AUDIO_PLAYER)
         }
 
         if (openVault) {
+            lastEntrySource = "shortcut"
             requestedTabName = BottomTab.Settings.name
             requestedVaultCategory = vaultCategory
             requestedVaultToken += 1
             incomingIntent.removeExtra(EXTRA_OPEN_VAULT)
             incomingIntent.removeExtra(EXTRA_VAULT_CATEGORY)
         } else if (openTab != null) {
+            lastEntrySource = "notification"
             requestedTabName = openTab
             incomingIntent.removeExtra(EXTRA_OPEN_TAB)
         }
 
         if (openUrl != null) {
+            lastEntrySource = "share_intent"
             requestedUrl = openUrl
             incomingIntent.removeExtra(EXTRA_OPEN_URL)
         }
@@ -99,7 +105,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        BetterTubeTelemetry.onAppForegrounded(lastEntrySource)
+        lastEntrySource = "launcher"
         GlobalContext.getOrNull()?.get<DownloaderV2>()?.resumeQueuedTasks()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        BetterTubeTelemetry.onAppBackgrounded()
     }
 
     companion object {

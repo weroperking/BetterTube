@@ -297,7 +297,6 @@
     <string name="policies_license_heading">רישיון (GPLv3)</string>
     <string name="policies_license_body">BetterTube היא תוכנה חופשית וקוד פתוח ברישיון GNU General Public License v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">הצהרת פרטיות</string>
-    <string name="policies_privacy_body">BetterTube אינה מכילה פרסומות, מעקבים או כלי אנליטיקה של צד שלישי. כל ההיסטוריה, ההגדרות, העוגיות והמדיה נשמרות מקומית במכשירך.</string>
     <string name="policies_view_license">הצג מאגר פרויקט GPLv3</string>
     <string name="credits_intro">BetterTube בנויה על תוכנות וספריות קוד פתוח.</string>
     <string name="credits_ytdlp_desc">מחלץ שמע ווידאו בשורת פקודה (The Unlicense)</string>

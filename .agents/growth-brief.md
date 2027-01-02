@@ -26,7 +26,7 @@ BetterTube (`v1.4.6`) is an open-source, ad-free Android media downloader and of
 - Adaptive `WindowWidthSizeClass`: compact bottom bar vs expanded `NavigationRail` + constrained `widthIn(max = 560-720.dp)` content containers.
 
 ## Constraints
-- Offline-capable utility; no fabricated stats, tracking SDKs, dark patterns, or coerced permissions (`POST_NOTIFICATIONS` requested only right on download trigger on Android 13+).
+- Offline-capable utility; no fabricated stats, ads, dark patterns, or coerced permissions (`POST_NOTIFICATIONS` requested only right on download trigger on Android 13+). Uses always-on, anonymous, non-PII PostHog Cloud product telemetry (`BetterTubeTelemetry`) that is never linked to YouTube accounts, cookies, URLs, titles, or Vault contents.
 - Play-compliant Photo Picker (`PickVisualMedia`) for Vault image/video imports.
 - All user-facing strings must live in `strings.xml`; all UI colors must come from `MaterialTheme.colorScheme` or `MaterialTheme.betterTubeColors`.
 

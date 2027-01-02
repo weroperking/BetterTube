@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Άδεια χρήσης (GPLv3)</string>
     <string name="policies_license_body">Το BetterTube είναι ελεύθερο λογισμικό ανοιχτού κώδικα με άδεια GNU General Public License v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Δήλωση απορρήτου</string>
-    <string name="policies_privacy_body">Το BetterTube δεν περιέχει διαφημίσεις, ιχνηλάτες ή αναλυτικά τρίτων. Όλο το ιστορικό, οι ρυθμίσεις, τα cookies και τα πολυμέσα παραμένουν τοπικά στη συσκευή σας.</string>
     <string name="policies_view_license">Προβολή αποθετηρίου έργου GPLv3</string>
     <string name="credits_intro">Το BetterTube βασίζεται σε λογισμικό και βιβλιοθήκες ανοιχτού κώδικα.</string>
     <string name="credits_ytdlp_desc">Εξαγωγέας ήχου και βίντεο γραμμής εντολών (The Unlicense)</string>

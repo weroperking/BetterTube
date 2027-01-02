@@ -295,7 +295,6 @@
     <string name="policies_license_heading">Lisensi (GPLv3)</string>
     <string name="policies_license_body">BetterTube adalah perangkat lunak bebas dan sumber terbuka di bawah lisensi GNU GPL v3.0.</string>
     <string name="policies_privacy_heading">Pernyataan Privasi</string>
-    <string name="policies_privacy_body">BetterTube bebas iklan, pelacak, dan analitik pihak ketiga. Semua data Anda tetap tersimpan lokal di perangkat.</string>
     <string name="policies_view_license">Lihat repositori GPLv3</string>
     <string name="credits_intro">BetterTube dibangun di atas perangkat lunak dan pustaka sumber terbuka.</string>
     <string name="credits_ytdlp_desc">Ekstraktor audio dan video baris perintah (The Unlicense)</string>

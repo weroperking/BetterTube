@@ -22,6 +22,12 @@ import com.bettertube.app.util.YoutubeDLInfo
 import com.bettertube.app.util.normalizeThumbnailUrl
 import com.bettertube.app.util.resolveBestThumbnailUrl
 import com.bettertube.app.util.toDurationText
+import com.bettertube.app.util.telemetry.BetterTubeTelemetry
+import com.bettertube.app.util.telemetry.TelemetryClassifiers
+import com.bettertube.app.util.telemetry.TelemetryErrorCategory
+import com.bettertube.app.util.telemetry.TelemetryFlowName
+import com.bettertube.app.util.telemetry.TelemetryFormatChoice
+import com.bettertube.app.util.telemetry.TelemetryMediaType
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -170,6 +176,12 @@ class QualityPickerCoordinator(
         }
 
         _qualitySheetState.value = QualitySheetState.Loading(url)
+        val fetchStartMs = System.currentTimeMillis()
+        BetterTubeTelemetry.startFlow(
+            flowName = TelemetryFlowName.QualityPicker,
+            initialStep = "loading",
+            rawUrl = url,
+        )
 
         metadataJob =
             scope.launch(Dispatchers.IO) {
@@ -184,6 +196,12 @@ class QualityPickerCoordinator(
                         )
                 ) {
                     is FastExtractResult.DrmProtected -> {
+                        BetterTubeTelemetry.trackMetadataFetchOutcome(
+                            rawUrl = url,
+                            outcome = "failed",
+                            latencyMs = System.currentTimeMillis() - fetchStartMs,
+                            errorCategory = TelemetryErrorCategory.DrmProtected,
+                        )
                         _qualitySheetState.value =
                             QualitySheetState.DrmProtected(
                                 url = fastResult.url,
@@ -197,11 +215,23 @@ class QualityPickerCoordinator(
                         return@launch
                     }
                     is FastExtractResult.Gallery -> {
+                        BetterTubeTelemetry.trackMetadataFetchOutcome(
+                            rawUrl = url,
+                            outcome = "success",
+                            latencyMs = System.currentTimeMillis() - fetchStartMs,
+                        )
+                        BetterTubeTelemetry.advanceFlowStep(TelemetryFlowName.QualityPicker, "gallery_ready")
                         MediaMetadataCache.putGallery(url, fastResult.gallery)
                         openImageGalleryState(url, fastResult.gallery)
                         return@launch
                     }
                     is FastExtractResult.SingleInfo -> {
+                        BetterTubeTelemetry.trackMetadataFetchOutcome(
+                            rawUrl = url,
+                            outcome = "success",
+                            latencyMs = System.currentTimeMillis() - fetchStartMs,
+                        )
+                        BetterTubeTelemetry.advanceFlowStep(TelemetryFlowName.QualityPicker, "quick_ready")
                         MediaMetadataCache.putYtDlp(url, fastResult.info)
                         _selectedFormat.value =
                             FormatCatalog.defaultOptionFromSettings(fastResult.info, preferAudio)
@@ -240,6 +270,12 @@ class QualityPickerCoordinator(
 
                 ytResult
                     .onSuccess { info ->
+                        BetterTubeTelemetry.trackMetadataFetchOutcome(
+                            rawUrl = url,
+                            outcome = "success",
+                            latencyMs = System.currentTimeMillis() - fetchStartMs,
+                        )
+                        BetterTubeTelemetry.advanceFlowStep(TelemetryFlowName.QualityPicker, "quick_ready")
                         MediaMetadataCache.putYtDlp(url, info)
                         handleYtDlpSuccess(url, info, preferAudio, hasPartialFormatWarning)
                     }
@@ -317,6 +353,12 @@ class QualityPickerCoordinator(
                                 isDownload = false,
                                 url = url,
                             )
+                        BetterTubeTelemetry.trackMetadataFetchOutcome(
+                            rawUrl = url,
+                            outcome = "failed",
+                            latencyMs = System.currentTimeMillis() - fetchStartMs,
+                            errorCategory = TelemetryClassifiers.errorCategoryFromMessage(rawError),
+                        )
                         _qualitySheetState.value =
                             QualitySheetState.Error(
                                 url = url,
@@ -569,6 +611,7 @@ class QualityPickerCoordinator(
 
     fun closePlaylistScreen() {
         metadataJob?.cancel()
+        BetterTubeTelemetry.abandonFlow(TelemetryFlowName.PlaylistSelection, reason = "closed")
         _qualitySheetState.value = QualitySheetState.Hidden
         _qualitySheetStep.value = QualitySheetStep.Quick
         _playlistSelectionState.value = null
@@ -579,10 +622,14 @@ class QualityPickerCoordinator(
     }
 
     fun openMoreFormats() {
+        BetterTubeTelemetry.advanceFlowStep(TelemetryFlowName.QualityPicker, "more_formats")
+        BetterTubeTelemetry.trackFeatureUsed("quality_more_formats", surface = "quality_picker")
         _qualitySheetStep.value = QualitySheetStep.MoreFormats
     }
 
     fun openSubtitles() {
+        BetterTubeTelemetry.advanceFlowStep(TelemetryFlowName.QualityPicker, "subtitles")
+        BetterTubeTelemetry.trackFeatureUsed("quality_subtitles", surface = "quality_picker")
         _qualitySheetStep.value = QualitySheetStep.Subtitles
     }
 
@@ -611,6 +658,11 @@ class QualityPickerCoordinator(
     }
 
     fun dismissQualitySheet() {
+        val current = _qualitySheetState.value
+        val reason = if (current is QualitySheetState.Error) "error" else "dismissed"
+        if (current !is QualitySheetState.Hidden) {
+            BetterTubeTelemetry.abandonFlow(TelemetryFlowName.QualityPicker, reason = reason)
+        }
         metadataJob?.cancel()
         _qualitySheetState.value = QualitySheetState.Hidden
         _qualitySheetStep.value = QualitySheetStep.Quick
@@ -688,6 +740,19 @@ class QualityPickerCoordinator(
                         videoInfo = info,
                         viewState = viewState,
                     )
+                val mediaType =
+                    if (option is DownloadFormatOption.Audio) TelemetryMediaType.Audio
+                    else TelemetryMediaType.Video
+                val formatChoice = resolveFormatChoice(option, subtitleCodes.isNotEmpty())
+                BetterTubeTelemetry.completeFlow(TelemetryFlowName.QualityPicker, finalStep = "queued")
+                BetterTubeTelemetry.trackDownloadQueued(
+                    taskId = task.id,
+                    rawUrl = targetUrl,
+                    extractorKey = info.extractorKey,
+                    mediaType = mediaType,
+                    formatChoice = formatChoice,
+                    hasSubtitles = subtitleCodes.isNotEmpty(),
+                )
                 _showDownloadStartedDialog.value = true
                 _qualitySheetState.value = QualitySheetState.Hidden
                 _qualitySheetStep.value = QualitySheetStep.Quick
@@ -728,6 +793,17 @@ class QualityPickerCoordinator(
                         preferences = configuredPrefs,
                     )
 
+                BetterTubeTelemetry.completeFlow(TelemetryFlowName.QualityPicker, finalStep = "playlist_queued")
+                BetterTubeTelemetry.completeFlow(TelemetryFlowName.PlaylistSelection, finalStep = "queued")
+                BetterTubeTelemetry.trackDownloadQueued(
+                    taskId = batchTasks.firstOrNull()?.task?.id ?: playlistState.playlistUrl.hashCode().toString(),
+                    rawUrl = playlistState.playlistUrl,
+                    extractorKey = playlistState.rawResult.extractorKey,
+                    mediaType = TelemetryMediaType.Playlist,
+                    formatChoice = resolveFormatChoice(option, subtitleCodes.isNotEmpty()),
+                    itemCount = batchTasks.size,
+                    hasSubtitles = subtitleCodes.isNotEmpty(),
+                )
                 _showDownloadStartedDialog.value = true
                 _qualitySheetState.value = QualitySheetState.Hidden
                 _qualitySheetStep.value = QualitySheetStep.Quick
@@ -830,6 +906,18 @@ class QualityPickerCoordinator(
                     )
                 }
 
+                val galleryFormat =
+                    if (currentState.convertMotionToGif) TelemetryFormatChoice.ImageGif
+                    else TelemetryFormatChoice.ImageGallery
+                BetterTubeTelemetry.completeFlow(TelemetryFlowName.QualityPicker, finalStep = "gallery_queued")
+                BetterTubeTelemetry.trackDownloadQueued(
+                    taskId = batch.firstOrNull()?.task?.id ?: currentState.url.hashCode().toString(),
+                    rawUrl = currentState.url,
+                    extractorKey = gallery.extractorKey,
+                    mediaType = TelemetryMediaType.Image,
+                    formatChoice = galleryFormat,
+                    itemCount = batch.size,
+                )
                 _showDownloadStartedDialog.value = true
                 _qualitySheetState.value = QualitySheetState.Hidden
                 _qualitySheetStep.value = QualitySheetStep.Quick
@@ -899,9 +987,36 @@ class QualityPickerCoordinator(
                 videoInfo = syntheticInfo,
                 viewState = Task.ViewState.fromVideoInfo(syntheticInfo),
             )
+        BetterTubeTelemetry.trackDownloadQueued(
+            taskId = task.id,
+            rawUrl = headers.refererUrl.ifBlank { mediaUrl },
+            extractorKey = host,
+            mediaType = if (isAudioOnly) TelemetryMediaType.Audio else TelemetryMediaType.Video,
+            formatChoice = TelemetryFormatChoice.DirectStream,
+        )
         _showDownloadStartedDialog.value = true
         downloader.enqueue(task, initialState)
     }
+
+    private fun resolveFormatChoice(
+        option: DownloadFormatOption,
+        hasSubtitles: Boolean,
+    ): TelemetryFormatChoice =
+        when {
+            hasSubtitles -> TelemetryFormatChoice.WithSubtitles
+            option is DownloadFormatOption.Audio ->
+                when (option.container) {
+                    AudioContainer.MP3 -> TelemetryFormatChoice.AudioMp3
+                    AudioContainer.M4A -> TelemetryFormatChoice.AudioM4a
+                }
+            option is DownloadFormatOption.Video ->
+                if (_qualitySheetStep.value == QualitySheetStep.MoreFormats) {
+                    TelemetryFormatChoice.CustomVideoRes
+                } else {
+                    TelemetryFormatChoice.QuickDefault
+                }
+            else -> TelemetryFormatChoice.Unknown
+        }
 
     fun dismissDownloadStartedDialog() {
         _showDownloadStartedDialog.value = false

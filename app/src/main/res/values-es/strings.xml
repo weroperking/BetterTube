@@ -296,7 +296,6 @@
     <string name="policies_license_heading">Licencia (GPLv3)</string>
     <string name="policies_license_body">BetterTube es software libre y de código abierto bajo la Licencia Pública General GNU v3.0 (GPLv3).</string>
     <string name="policies_privacy_heading">Declaración de privacidad</string>
-    <string name="policies_privacy_body">BetterTube no contiene anuncios, rastreadores ni analíticas de terceros. Todos tus datos permanecen localmente en tu dispositivo.</string>
     <string name="policies_view_license">Ver repositorio del proyecto GPLv3</string>
     <string name="credits_intro">BetterTube está construido sobre software y bibliotecas de código abierto.</string>
     <string name="credits_ytdlp_desc">Extractor de audio y vídeo por línea de comandos (The Unlicense)</string>
