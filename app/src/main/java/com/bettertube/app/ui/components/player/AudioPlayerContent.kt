@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -76,8 +77,10 @@ import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.VaultMediaStreaming
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,13 +114,23 @@ fun AudioPlayerContent(
     val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
     val initialSettings = remember { PlayerRuntimeBridge.currentSettings() }
 
-    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
-    var repeatMode by remember { mutableStateOf(PlayerRepeatMode.Off) }
-    var isShuffle by remember { mutableStateOf(false) }
+    val isVaultEncrypted = remember(mediaPath) { mediaPath.endsWith(".sec", ignoreCase = true) }
+    val isRemoteStream =
+        remember(mediaPath) {
+            mediaPath.startsWith("http://") ||
+                mediaPath.startsWith("https://") ||
+                mediaPath.startsWith("btmusic://")
+        }
+
+    val controllerState by BetterTubePlayerController.state.collectAsStateWithLifecycle()
+
+    var localSpeed by remember { mutableFloatStateOf(1.0f) }
+    var localRepeatMode by remember { mutableStateOf(PlayerRepeatMode.Off) }
+    var localShuffle by remember { mutableStateOf(false) }
     var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepEndOfTrack by remember { mutableStateOf(initialSettings.sleepEndOfTrack) }
     var sleepRemainingSec by remember { mutableLongStateOf(0L) }
-    var isFavorite by remember(mediaPath) { mutableStateOf(PlayerRuntimeBridge.isFavorite(mediaPath)) }
+    var isFavorite by remember(mediaPath) { mutableStateOf(false) }
     var isPowerSavingDim by remember { mutableStateOf(false) }
 
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -141,68 +154,259 @@ fun AudioPlayerContent(
     }
     val eqController = remember { AndroidEqualizerController() }
 
-    var hasStartedPlayback by remember(mediaPath, autoPlayOnOpen) { mutableStateOf(autoPlayOnOpen) }
-    var isPlaying by remember { mutableStateOf(autoPlayOnOpen) }
-    var currentPositionMs by remember(mediaPath) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
-    var durationMs by remember { mutableLongStateOf(0L) }
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekSliderPos by remember { mutableFloatStateOf(0f) }
-    var sessionCounted by remember(mediaPath) { mutableStateOf(false) }
-    var playbackError by remember(mediaPath) { mutableStateOf<String?>(null) }
-
-    val exoPlayer =
-        remember(mediaPath) {
-            val handleFocus = !initialSettings.playTogetherWithOtherApps
-            ExoPlayer.Builder(context)
-                .setMediaSourceFactory(
-                    DefaultMediaSourceFactory(VaultMediaStreaming.createDataSourceFactory(context))
-                )
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                        .build(),
-                    handleFocus,
-                )
-                .build()
-                .apply {
-                    val uri =
-                        if (mediaPath.startsWith("content://")) Uri.parse(mediaPath)
-                        else Uri.fromFile(File(mediaPath))
-                    setMediaItem(MediaItem.fromUri(uri))
-                    prepare()
-                    if (initialPositionMs > 0L) {
-                        seekTo(initialPositionMs)
-                    }
-                    playWhenReady = autoPlayOnOpen && isCurrentPage
+    val queueMiniTracks =
+        remember(
+            allTracks,
+            itemId,
+            mediaPath,
+            title,
+            subtitle,
+            thumbnailUrl,
+            isFromVideoMode,
+            controllerState?.queue,
+        ) {
+            val existingQueue = controllerState?.queue.orEmpty()
+            allTracks
+                .filter {
+                    !it.mediaPath.endsWith(".sec", ignoreCase = true) &&
+                        it.category != MediaItemCategory.Picture
+                }
+                .map { t ->
+                    val resolvedId = t.id.ifBlank { t.mediaPath }
+                    val matched =
+                        existingQueue.firstOrNull {
+                            it.id == resolvedId || it.sourceUri == t.mediaPath
+                        }
+                    MiniPlayerTrack(
+                        id = resolvedId,
+                        title = t.title,
+                        artist = t.subtitle.orEmpty(),
+                        artworkUrl = t.thumbnailUrl.orEmpty(),
+                        sourceUri = t.mediaPath,
+                        isVideoBacked =
+                            t.category == MediaItemCategory.Video ||
+                                (t.mediaPath == mediaPath && isFromVideoMode),
+                        pageUrl = matched?.pageUrl.orEmpty(),
+                        httpHeaders = matched?.httpHeaders.orEmpty(),
+                        durationMs = matched?.durationMs ?: 0L,
+                    )
+                }
+                .ifEmpty {
+                    listOf(
+                        MiniPlayerTrack(
+                            id = itemId.ifBlank { mediaPath },
+                            title = title,
+                            artist = subtitle.orEmpty(),
+                            artworkUrl = thumbnailUrl.orEmpty(),
+                            sourceUri = mediaPath,
+                            isVideoBacked = isFromVideoMode,
+                        )
+                    )
                 }
         }
 
+    val currentMiniTrack =
+        remember(
+            queueMiniTracks,
+            itemId,
+            mediaPath,
+            title,
+            subtitle,
+            thumbnailUrl,
+            isFromVideoMode,
+        ) {
+            val resolvedId = itemId.ifBlank { mediaPath }
+            queueMiniTracks.firstOrNull {
+                it.id == resolvedId || it.sourceUri == mediaPath
+            } ?: MiniPlayerTrack(
+                id = resolvedId,
+                title = title,
+                artist = subtitle.orEmpty(),
+                artworkUrl = thumbnailUrl.orEmpty(),
+                sourceUri = mediaPath,
+                isVideoBacked = isFromVideoMode,
+            )
+        }
+
+    val isControllerOwningTrack =
+        !isVaultEncrypted &&
+            controllerState != null &&
+            BetterTubePlayerController.isTrackActive(itemId, mediaPath)
+
+    var vaultPlaying by remember(mediaPath) { mutableStateOf(autoPlayOnOpen) }
+    var vaultPositionMs by remember(mediaPath) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
+    var vaultDurationMs by remember(mediaPath) { mutableLongStateOf(0L) }
+    var vaultError by remember(mediaPath) { mutableStateOf<String?>(null) }
+
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekSliderPos by remember { mutableFloatStateOf(0f) }
+    var sessionCounted by remember(mediaPath) { mutableStateOf(false) }
+
+    // For encrypted .sec Vault audio, keep playback strictly private inside an isolated ExoPlayer.
+    // All standard local & streaming audio uses BetterTubePlayerController + BetterTubePlaybackService
+    // so status-bar / lock-screen controls work immediately and stay active when the app closes.
+    val vaultExoPlayer =
+        remember(mediaPath, isVaultEncrypted) {
+            if (!isVaultEncrypted) {
+                null
+            } else {
+                val handleFocus = !initialSettings.playTogetherWithOtherApps
+                ExoPlayer.Builder(context)
+                    .setMediaSourceFactory(
+                        DefaultMediaSourceFactory(VaultMediaStreaming.createDataSourceFactory(context))
+                    )
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                            .build(),
+                        handleFocus,
+                    )
+                    .build()
+                    .apply {
+                        val uri =
+                            if (mediaPath.startsWith("content://")) Uri.parse(mediaPath)
+                            else Uri.fromFile(File(mediaPath))
+                        setMediaItem(MediaItem.fromUri(uri))
+                        prepare()
+                        if (initialPositionMs > 0L) {
+                            seekTo(initialPositionMs)
+                        }
+                        playWhenReady = autoPlayOnOpen && isCurrentPage
+                    }
+            }
+        }
+
+    val isPlaying =
+        if (isVaultEncrypted) {
+            vaultPlaying
+        } else if (isControllerOwningTrack) {
+            controllerState?.isPlaying == true
+        } else {
+            false
+        }
+
+    val currentPositionMs =
+        if (isVaultEncrypted) {
+            vaultPositionMs
+        } else if (isControllerOwningTrack) {
+            controllerState?.positionMs ?: 0L
+        } else {
+            initialPositionMs.coerceAtLeast(0L)
+        }
+
+    val durationMs =
+        if (isVaultEncrypted) {
+            vaultDurationMs
+        } else if (isControllerOwningTrack) {
+            controllerState?.durationMs ?: 0L
+        } else {
+            currentMiniTrack.durationMs
+        }
+
+    val playbackError =
+        if (isVaultEncrypted) {
+            vaultError
+        } else if (isControllerOwningTrack) {
+            controllerState?.errorMessage
+        } else {
+            null
+        }
+
+    val playbackSpeed =
+        if (!isVaultEncrypted && isControllerOwningTrack) {
+            controllerState?.playbackSpeed ?: localSpeed
+        } else {
+            localSpeed
+        }
+
+    val repeatMode =
+        if (!isVaultEncrypted && isControllerOwningTrack) {
+            controllerState?.repeatMode ?: localRepeatMode
+        } else {
+            localRepeatMode
+        }
+
+    val isShuffle =
+        if (!isVaultEncrypted && isControllerOwningTrack) {
+            controllerState?.isShuffle ?: localShuffle
+        } else {
+            localShuffle
+        }
+
     LaunchedEffect(mediaPath) {
+        isFavorite = withContext(Dispatchers.IO) { PlayerRuntimeBridge.isFavorite(mediaPath) }
         sidecarLyrics = PlayerRuntimeBridge.loadSidecarLyrics(mediaPath)
     }
 
-    LaunchedEffect(playbackSpeed, exoPlayer) {
-        exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
+    // Bind non-vault audio into BetterTubePlaybackService when auto-playing or continuing across swipes.
+    LaunchedEffect(mediaPath, isCurrentPage, autoPlayOnOpen, isVaultEncrypted) {
+        if (isVaultEncrypted || !isCurrentPage) return@LaunchedEffect
+        val alreadyOwns = BetterTubePlayerController.isTrackActive(itemId, mediaPath)
+        val controllerAlreadyPlaying = BetterTubePlayerController.state.value?.isPlaying == true
+        val shouldStart = autoPlayOnOpen || controllerAlreadyPlaying
+        if (shouldStart && !alreadyOwns) {
+            BetterTubePlayerController.playTrack(
+                context = context,
+                track = currentMiniTrack,
+                queue = queueMiniTracks,
+                startPositionMs = initialPositionMs,
+                autoPlay = true,
+            )
+        } else if (alreadyOwns && isFromVideoMode && initialPositionMs > 0L) {
+            BetterTubePlayerController.seekTo(initialPositionMs)
+            if (autoPlayOnOpen && BetterTubePlayerController.state.value?.isPlaying != true) {
+                BetterTubePlayerController.togglePlayPause()
+            }
+        }
     }
 
-    LaunchedEffect(repeatMode, exoPlayer) {
-        exoPlayer.repeatMode =
-            when (repeatMode) {
+    // Sync sleep-end-of-track when controller advances track
+    val trackedIdForSleep = controllerState?.track?.id
+    var initialSleepTrackId by remember(mediaPath, sleepEndOfTrack) {
+        mutableStateOf(controllerState?.track?.id)
+    }
+    LaunchedEffect(trackedIdForSleep, sleepEndOfTrack) {
+        if (!isVaultEncrypted &&
+            sleepEndOfTrack &&
+            initialSleepTrackId != null &&
+            trackedIdForSleep != null &&
+            trackedIdForSleep != initialSleepTrackId
+        ) {
+            BetterTubePlayerController.pause()
+            sleepEndOfTrack = false
+            PlayerRuntimeBridge.updateSleepEndOfTrack(false)
+        }
+        if (initialSleepTrackId == null && trackedIdForSleep != null) {
+            initialSleepTrackId = trackedIdForSleep
+        }
+    }
+
+    LaunchedEffect(localSpeed, vaultExoPlayer) {
+        vaultExoPlayer?.playbackParameters = PlaybackParameters(localSpeed)
+    }
+
+    LaunchedEffect(localRepeatMode, vaultExoPlayer) {
+        vaultExoPlayer?.repeatMode =
+            when (localRepeatMode) {
                 PlayerRepeatMode.Off -> Player.REPEAT_MODE_OFF
                 PlayerRepeatMode.One -> Player.REPEAT_MODE_ONE
                 PlayerRepeatMode.All -> Player.REPEAT_MODE_ALL
             }
     }
 
-    LaunchedEffect(eqEnabled, eqBands, exoPlayer) {
-        eqController.attach(exoPlayer.audioSessionId)
-        eqController.apply(eqEnabled, eqBands)
+    LaunchedEffect(eqEnabled, eqBands, vaultExoPlayer, isVaultEncrypted) {
+        if (isVaultEncrypted && vaultExoPlayer != null) {
+            eqController.attach(vaultExoPlayer.audioSessionId)
+            eqController.apply(eqEnabled, eqBands)
+        } else if (!isVaultEncrypted) {
+            BetterTubePlayerController.applyEqualizer(eqEnabled, eqBands)
+        }
     }
 
-    LaunchedEffect(isCurrentPage, exoPlayer) {
-        if (!isCurrentPage && exoPlayer.isPlaying) {
-            exoPlayer.pause()
+    LaunchedEffect(isCurrentPage, vaultExoPlayer) {
+        if (!isCurrentPage && vaultExoPlayer?.isPlaying == true) {
+            vaultExoPlayer.pause()
         }
     }
 
@@ -213,7 +417,11 @@ fun AudioPlayerContent(
                 delay(1000L)
                 sleepRemainingSec -= 1L
             }
-            exoPlayer.pause()
+            if (isVaultEncrypted) {
+                vaultExoPlayer?.pause()
+            } else {
+                BetterTubePlayerController.pause()
+            }
             sleepMinutes = 0
         } else {
             sleepRemainingSec = 0L
@@ -249,111 +457,117 @@ fun AudioPlayerContent(
         }
     }
 
-    DisposableEffect(exoPlayer, isCurrentPage) {
-        val listener =
-            object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    isPlaying = playing
-                    if (playing) hasStartedPlayback = true
-                }
+    DisposableEffect(vaultExoPlayer, isCurrentPage) {
+        val vp = vaultExoPlayer
+        if (vp == null) {
+            onDispose {}
+        } else {
+            val listener =
+                object : Player.Listener {
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        vaultPlaying = playing
+                    }
 
-                override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                    eqController.attach(audioSessionId)
-                    eqController.apply(eqEnabled, eqBands)
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    isPlaying = false
-                    playbackError = error.localizedMessage ?: context.getString(R.string.player_error_body)
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) {
-                        playbackError = null
-                        durationMs = exoPlayer.duration.coerceAtLeast(0L)
-                        eqController.attach(exoPlayer.audioSessionId)
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        eqController.attach(audioSessionId)
                         eqController.apply(eqEnabled, eqBands)
                     }
-                    if (playbackState == Player.STATE_ENDED) {
-                        if (sleepEndOfTrack) {
-                            exoPlayer.pause()
-                            sleepEndOfTrack = false
-                            PlayerRuntimeBridge.updateSleepEndOfTrack(false)
-                        } else if (repeatMode == PlayerRepeatMode.One) {
-                            exoPlayer.seekTo(0L)
-                            exoPlayer.play()
-                        } else if (repeatMode == PlayerRepeatMode.All && hasNext) {
-                            onNextTrack()
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        vaultPlaying = false
+                        vaultError =
+                            error.localizedMessage ?: context.getString(R.string.player_error_body)
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            vaultError = null
+                            vaultDurationMs = vp.duration.coerceAtLeast(0L)
+                            eqController.attach(vp.audioSessionId)
+                            eqController.apply(eqEnabled, eqBands)
+                        }
+                        if (playbackState == Player.STATE_ENDED) {
+                            if (sleepEndOfTrack) {
+                                vp.pause()
+                                sleepEndOfTrack = false
+                                PlayerRuntimeBridge.updateSleepEndOfTrack(false)
+                            } else if (localRepeatMode == PlayerRepeatMode.One) {
+                                vp.seekTo(0L)
+                                vp.play()
+                            } else if (localRepeatMode == PlayerRepeatMode.All && hasNext) {
+                                onNextTrack()
+                            }
                         }
                     }
                 }
-            }
-        exoPlayer.addListener(listener)
-        onDispose { exoPlayer.removeListener(listener) }
-    }
-
-    val handleDismissWithBackgroundAudio: () -> Unit = {
-        val shouldContinueInBackground =
-            exoPlayer.isPlaying && !mediaPath.endsWith(".sec", ignoreCase = true)
-        if (shouldContinueInBackground) {
-            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-            val dur = exoPlayer.duration.coerceAtLeast(durationMs)
-            val currentTrack =
-                MiniPlayerTrack(
-                    id = itemId.ifBlank { mediaPath },
-                    title = title,
-                    artist = subtitle.orEmpty(),
-                    artworkUrl = thumbnailUrl.orEmpty(),
-                    sourceUri = mediaPath,
-                    isVideoBacked = isFromVideoMode,
-                    durationMs = dur,
-                )
-            val queue =
-                allTracks
-                    .filter { !it.mediaPath.endsWith(".sec", ignoreCase = true) && it.category != MediaItemCategory.Picture }
-                    .map { t ->
-                        MiniPlayerTrack(
-                            id = t.id.ifBlank { t.mediaPath },
-                            title = t.title,
-                            artist = t.subtitle.orEmpty(),
-                            artworkUrl = t.thumbnailUrl.orEmpty(),
-                            sourceUri = t.mediaPath,
-                            isVideoBacked = t.category == MediaItemCategory.Video,
-                        )
-                    }
-                    .ifEmpty { listOf(currentTrack) }
-            exoPlayer.pause()
-            BetterTubePlayerController.playTrack(
-                context = context,
-                track = currentTrack,
-                queue = queue,
-                startPositionMs = pos,
-                autoPlay = true,
-            )
+            vp.addListener(listener)
+            onDispose { vp.removeListener(listener) }
         }
-        onDismiss()
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(vaultExoPlayer) {
         onDispose {
             eqController.release()
-            exoPlayer.release()
+            vaultExoPlayer?.release()
         }
     }
 
-    LaunchedEffect(exoPlayer, isSeeking, isCurrentPage) {
+    LaunchedEffect(vaultExoPlayer, isSeeking, isCurrentPage) {
+        val vp = vaultExoPlayer ?: return@LaunchedEffect
         while (isCurrentPage) {
             if (!isSeeking) {
-                currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                vaultPositionMs = vp.currentPosition.coerceAtLeast(0L)
+                vaultDurationMs = vp.duration.coerceAtLeast(0L)
             }
             delay(250L)
         }
     }
 
+    val togglePlayPauseAction: () -> Unit = {
+        if (isVaultEncrypted) {
+            vaultExoPlayer?.let { vp ->
+                if (vp.isPlaying) vp.pause() else vp.play()
+            }
+        } else if (isControllerOwningTrack) {
+            BetterTubePlayerController.togglePlayPause()
+        } else {
+            BetterTubePlayerController.playTrack(
+                context = context,
+                track = currentMiniTrack,
+                queue = queueMiniTracks,
+                startPositionMs = currentPositionMs,
+                autoPlay = true,
+            )
+        }
+    }
+
+    val seekToAction: (Long) -> Unit = { targetMs ->
+        val safeTarget = targetMs.coerceAtLeast(0L)
+        if (isVaultEncrypted) {
+            vaultExoPlayer?.seekTo(safeTarget)
+            vaultPositionMs = safeTarget
+        } else if (isControllerOwningTrack) {
+            BetterTubePlayerController.seekTo(safeTarget)
+        } else {
+            BetterTubePlayerController.playTrack(
+                context = context,
+                track = currentMiniTrack,
+                queue = queueMiniTracks,
+                startPositionMs = safeTarget,
+                autoPlay = false,
+            )
+        }
+    }
+
+    val effectiveHasPrev = hasPrev || (!isVaultEncrypted && queueMiniTracks.size > 1)
+    val effectiveHasNext = hasNext || (!isVaultEncrypted && queueMiniTracks.size > 1)
+
     val progressFraction =
         if (durationMs > 0L) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
         else 0f
+
+    val activeControllerArtwork =
+        controllerState?.track?.takeIf { isControllerOwningTrack }?.artworkUrl
 
     Box(
         modifier =
@@ -379,7 +593,7 @@ fun AudioPlayerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(
-                    onClick = handleDismissWithBackgroundAudio,
+                    onClick = onDismiss,
                     modifier = Modifier.testTag("player_close_button"),
                 ) {
                     Icon(
@@ -415,9 +629,12 @@ fun AudioPlayerContent(
 
             // Lark Rounded Square Album Artwork + Optional "Back to video" pill
             val resolvedThumb =
-                remember(thumbnailUrl, mediaPath) {
-                    thumbnailUrl?.takeIf { it.isNotBlank() }
-                        ?: mediaPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
+                remember(activeControllerArtwork, thumbnailUrl, mediaPath, isRemoteStream) {
+                    activeControllerArtwork?.takeIf { it.isNotBlank() }
+                        ?: thumbnailUrl?.takeIf { it.isNotBlank() }
+                        ?: mediaPath
+                            .takeIf { it.isNotBlank() && !isRemoteStream }
+                            ?.let { LocalVideoThumbKey(it) }
                 }
 
             Box(
@@ -466,9 +683,13 @@ fun AudioPlayerContent(
                 if (isFromVideoMode && onBackToVideo != null) {
                     Surface(
                         onClick = {
-                            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-                            val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
-                            exoPlayer.pause()
+                            val pos = currentPositionMs
+                            val wasPlaying = isPlaying
+                            if (isVaultEncrypted) {
+                                vaultExoPlayer?.pause()
+                            } else if (isControllerOwningTrack) {
+                                BetterTubePlayerController.pause()
+                            }
                             onBackToVideo(pos, wasPlaying)
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -523,9 +744,13 @@ fun AudioPlayerContent(
                         )
                         Surface(
                             onClick = {
-                                playbackError = null
-                                exoPlayer.prepare()
-                                exoPlayer.play()
+                                if (isVaultEncrypted) {
+                                    vaultError = null
+                                    vaultExoPlayer?.prepare()
+                                    vaultExoPlayer?.play()
+                                } else {
+                                    BetterTubePlayerController.retryPlayback()
+                                }
                             },
                             shape = RoundedCornerShape(999.dp),
                             color = LarkPalette.AccentOrange,
@@ -544,7 +769,7 @@ fun AudioPlayerContent(
 
             Spacer(modifier = Modifier.weight(0.25f))
 
-            // Track Title + Subtitle + Heart + More Menu (crisp Lark light typography)
+            // Track Title + Subtitle + Heart + More Menu
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = title,
@@ -616,8 +841,7 @@ fun AudioPlayerContent(
                 onValueChangeFinished = {
                     if (durationMs > 0L) {
                         val targetMs = (seekSliderPos * durationMs).toLong()
-                        exoPlayer.seekTo(targetMs)
-                        currentPositionMs = targetMs
+                        seekToAction(targetMs)
                     }
                     isSeeking = false
                 },
@@ -678,14 +902,20 @@ fun AudioPlayerContent(
             ) {
                 if (allTracks.size > 1) {
                     IconButton(
-                        onClick = onPrevTrack,
-                        enabled = hasPrev,
+                        onClick = {
+                            if (isControllerOwningTrack) {
+                                BetterTubePlayerController.skipPrevious()
+                            } else {
+                                onPrevTrack()
+                            }
+                        },
+                        enabled = effectiveHasPrev,
                         modifier = Modifier.testTag("player_prev_button"),
                     ) {
                         Icon(
                             imageVector = LarkIcons.SkipPrev,
                             contentDescription = stringResource(R.string.player_prev_track),
-                            tint = if (hasPrev) Color.White else Color(0xFF52525B),
+                            tint = if (effectiveHasPrev) Color.White else Color(0xFF52525B),
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -693,9 +923,7 @@ fun AudioPlayerContent(
 
                 IconButton(
                     onClick = {
-                        val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
-                        exoPlayer.seekTo(target)
-                        currentPositionMs = target
+                        seekToAction((currentPositionMs - 10_000L).coerceAtLeast(0L))
                     },
                     modifier = Modifier.testTag("player_rewind_10_button"),
                 ) {
@@ -711,14 +939,7 @@ fun AudioPlayerContent(
                     modifier =
                         Modifier.size(72.dp)
                             .clip(RoundedCornerShape(22.dp))
-                            .clickable {
-                                if (exoPlayer.isPlaying) {
-                                    exoPlayer.pause()
-                                } else {
-                                    hasStartedPlayback = true
-                                    exoPlayer.play()
-                                }
-                            }
+                            .clickable(onClick = togglePlayPauseAction)
                             .testTag("player_play_pause_button"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -733,10 +954,9 @@ fun AudioPlayerContent(
 
                 IconButton(
                     onClick = {
-                        val raw = exoPlayer.currentPosition + 10_000L
+                        val raw = currentPositionMs + 10_000L
                         val target = if (durationMs > 0L) raw.coerceAtMost(durationMs) else raw
-                        exoPlayer.seekTo(target)
-                        currentPositionMs = target
+                        seekToAction(target)
                     },
                     modifier = Modifier.testTag("player_forward_10_button"),
                 ) {
@@ -750,14 +970,20 @@ fun AudioPlayerContent(
 
                 if (allTracks.size > 1) {
                     IconButton(
-                        onClick = onNextTrack,
-                        enabled = hasNext,
+                        onClick = {
+                            if (isControllerOwningTrack) {
+                                BetterTubePlayerController.skipNext()
+                            } else {
+                                onNextTrack()
+                            }
+                        },
+                        enabled = effectiveHasNext,
                         modifier = Modifier.testTag("player_next_button"),
                     ) {
                         Icon(
                             imageVector = LarkIcons.SkipNext,
                             contentDescription = stringResource(R.string.player_next_track),
-                            tint = if (hasNext) Color.White else Color(0xFF52525B),
+                            tint = if (effectiveHasNext) Color.White else Color(0xFF52525B),
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -860,11 +1086,20 @@ fun AudioPlayerContent(
                 progressFraction = progressFraction,
                 repeatMode = repeatMode,
                 isShuffle = isShuffle,
-                onTogglePlayPause = {
-                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                onTogglePlayPause = togglePlayPauseAction,
+                onSetRepeatMode = { nextMode ->
+                    localRepeatMode = nextMode
+                    if (isControllerOwningTrack) {
+                        BetterTubePlayerController.setRepeatMode(nextMode)
+                    }
                 },
-                onSetRepeatMode = { repeatMode = it },
-                onToggleShuffle = { isShuffle = !isShuffle },
+                onToggleShuffle = {
+                    val toggled = !isShuffle
+                    localShuffle = toggled
+                    if (isControllerOwningTrack) {
+                        BetterTubePlayerController.setShuffleEnabled(toggled)
+                    }
+                },
                 onSelectTrack = { idx ->
                     showQueueSheet = false
                     onSelectTrack(idx)
@@ -877,28 +1112,33 @@ fun AudioPlayerContent(
             EqualizerSheet(
                 title = title,
                 subtitle = subtitle,
-                thumbnailUrl = thumbnailUrl,
+                thumbnailUrl = activeControllerArtwork?.takeIf { it.isNotBlank() } ?: thumbnailUrl,
                 mediaPath = mediaPath,
                 isPlaying = isPlaying,
                 progressFraction = progressFraction,
                 eqEnabled = eqEnabled,
                 selectedPresetIndex = eqPresetIndex,
                 bandsDb = eqBands,
-                onTogglePlayPause = {
-                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                },
+                onTogglePlayPause = togglePlayPauseAction,
                 onToggleEnabled = { enabled ->
                     eqEnabled = enabled
                     PlayerRuntimeBridge.updateEqualizerEnabled(enabled)
+                    if (!isVaultEncrypted) {
+                        BetterTubePlayerController.applyEqualizer(enabled, eqBands)
+                    }
                 },
                 onSelectPreset = { presetIdx ->
                     eqPresetIndex = presetIdx
-                    eqBands =
+                    val bands =
                         resolveEqBandsForSelection(
                             presetIdx,
                             PlayerRuntimeBridge.currentSettings().equalizerCustomBands,
                         )
+                    eqBands = bands
                     PlayerRuntimeBridge.updateEqualizerPreset(presetIdx)
+                    if (!isVaultEncrypted) {
+                        BetterTubePlayerController.applyEqualizer(eqEnabled, bands)
+                    }
                 },
                 onBandChanged = { bandIdx, newDb ->
                     val updated = eqBands.toMutableList().also { it[bandIdx] = newDb }
@@ -907,6 +1147,9 @@ fun AudioPlayerContent(
                     eqEnabled = true
                     PlayerRuntimeBridge.updateEqualizerEnabled(true)
                     PlayerRuntimeBridge.updateEqualizerPreset(0, updated)
+                    if (!isVaultEncrypted) {
+                        BetterTubePlayerController.applyEqualizer(true, updated)
+                    }
                 },
                 onDismiss = { showEqSheet = false },
             )
@@ -916,18 +1159,23 @@ fun AudioPlayerContent(
             LarkMoreOptionsSheet(
                 title = title,
                 subtitle = subtitle,
-                thumbnailUrl = thumbnailUrl,
+                thumbnailUrl = activeControllerArtwork?.takeIf { it.isNotBlank() } ?: thumbnailUrl,
                 mediaPath = mediaPath,
                 isPicture = false,
                 isVideoMode = false,
                 canSwitchAudioVideo = isFromVideoMode && onBackToVideo != null,
                 canHideToVault = canHideToVault,
                 isPowerSavingDim = isPowerSavingDim,
+                isRemoteStream = isRemoteStream,
                 onRename = { showRenameDialog = true },
                 onSwitchAudioVideo = {
-                    val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
-                    val wasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
-                    exoPlayer.pause()
+                    val resumePos = currentPositionMs
+                    val wasPlaying = isPlaying
+                    if (isVaultEncrypted) {
+                        vaultExoPlayer?.pause()
+                    } else if (isControllerOwningTrack) {
+                        BetterTubePlayerController.pause()
+                    }
                     onBackToVideo?.invoke(resumePos, wasPlaying)
                 },
                 onOpenEqualizer = { showEqSheet = true },
@@ -963,7 +1211,12 @@ fun AudioPlayerContent(
         if (showSpeedSheet) {
             LarkSpeedSheet(
                 currentSpeed = playbackSpeed,
-                onSpeedSelected = { playbackSpeed = it },
+                onSpeedSelected = { nextSpeed ->
+                    localSpeed = nextSpeed
+                    if (!isVaultEncrypted && isControllerOwningTrack) {
+                        BetterTubePlayerController.setPlaybackSpeed(nextSpeed)
+                    }
+                },
                 onDismiss = { showSpeedSheet = false },
             )
         }

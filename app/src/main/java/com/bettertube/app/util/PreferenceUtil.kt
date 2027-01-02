@@ -258,7 +258,7 @@ private val IntPreferenceDefaults =
         CONCURRENT to 12,
         LANGUAGE to SYSTEM_DEFAULT,
         DARK_THEME_VALUE to DarkThemePreference.ON,
-        WELCOME_DIALOG to 1,
+        WELCOME_DIALOG to 0,
         AUDIO_CONVERSION_FORMAT to NOT_SPECIFIED,
         VIDEO_QUALITY to NOT_SPECIFIED,
         VIDEO_FORMAT to FORMAT_QUALITY,

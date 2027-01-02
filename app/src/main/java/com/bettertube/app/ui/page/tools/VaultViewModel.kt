@@ -258,7 +258,7 @@ class VaultViewModel(
                             withContext(Dispatchers.Default) {
                                 VaultSecurityUtil.savePin(pin)
                                 VaultCryptoEngine.recoverMissingDatabaseEntriesFromIndex(appContext)
-                                VaultCryptoEngine.syncVaultIndexFromDatabase(appContext)
+                                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(appContext)
                             }
                             pendingFirstPin = ""
                             _enteredPin.value = ""
@@ -328,7 +328,7 @@ class VaultViewModel(
                         try {
                             withContext(Dispatchers.Default) {
                                 VaultSecurityUtil.savePin(pin)
-                                VaultCryptoEngine.syncVaultIndexFromDatabase(appContext)
+                                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(appContext)
                             }
                             pendingFirstPin = ""
                             _enteredPin.value = ""

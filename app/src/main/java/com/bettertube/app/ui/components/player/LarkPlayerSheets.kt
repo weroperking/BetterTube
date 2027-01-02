@@ -646,6 +646,7 @@ fun LarkMoreOptionsSheet(
     canSwitchAudioVideo: Boolean,
     canHideToVault: Boolean,
     isPowerSavingDim: Boolean,
+    isRemoteStream: Boolean = false,
     onRename: () -> Unit,
     onSwitchAudioVideo: (() -> Unit)?,
     onOpenEqualizer: (() -> Unit)?,
@@ -732,19 +733,21 @@ fun LarkMoreOptionsSheet(
                     }
                 }
 
-                IconButton(
-                    onClick = {
-                        onDismiss()
-                        onRename()
-                    },
-                    modifier = Modifier.testTag("player_more_rename_button"),
-                ) {
-                    Icon(
-                        imageVector = LarkIcons.EditPencil,
-                        contentDescription = stringResource(R.string.player_rename),
-                        tint = Color.White,
-                        modifier = Modifier.size(21.dp),
-                    )
+                if (!isRemoteStream) {
+                    IconButton(
+                        onClick = {
+                            onDismiss()
+                            onRename()
+                        },
+                        modifier = Modifier.testTag("player_more_rename_button"),
+                    ) {
+                        Icon(
+                            imageVector = LarkIcons.EditPencil,
+                            contentDescription = stringResource(R.string.player_rename),
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
                 }
             }
 
@@ -828,17 +831,19 @@ fun LarkMoreOptionsSheet(
                 )
             }
 
-            MoreSheetActionRow(
-                icon = LarkIcons.OpenExternal,
-                label = stringResource(R.string.player_open_external),
-                testTag = "player_more_external_row",
-                onClick = {
-                    onDismiss()
-                    onOpenExternal()
-                },
-            )
+            if (!isRemoteStream) {
+                MoreSheetActionRow(
+                    icon = LarkIcons.OpenExternal,
+                    label = stringResource(R.string.player_open_external),
+                    testTag = "player_more_external_row",
+                    onClick = {
+                        onDismiss()
+                        onOpenExternal()
+                    },
+                )
+            }
 
-            if (canHideToVault) {
+            if (canHideToVault && !isRemoteStream) {
                 MoreSheetActionRow(
                     icon = LarkIcons.HideVaultEye,
                     label = stringResource(R.string.player_hide_to_vault),
@@ -850,16 +855,18 @@ fun LarkMoreOptionsSheet(
                 )
             }
 
-            MoreSheetActionRow(
-                icon = LarkIcons.DeleteTrash,
-                label = stringResource(R.string.player_delete_file),
-                tint = Color(0xFFFF7A7A),
-                testTag = "player_more_delete_row",
-                onClick = {
-                    onDismiss()
-                    onDelete()
-                },
-            )
+            if (!isRemoteStream) {
+                MoreSheetActionRow(
+                    icon = LarkIcons.DeleteTrash,
+                    label = stringResource(R.string.player_delete_file),
+                    tint = Color(0xFFFF7A7A),
+                    testTag = "player_more_delete_row",
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    },
+                )
+            }
         }
     }
 }

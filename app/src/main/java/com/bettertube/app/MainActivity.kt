@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private var requestedUrl by mutableStateOf<String?>(null)
     private var requestedVaultToken by mutableIntStateOf(0)
     private var requestedVaultCategory by mutableStateOf<MediaItemCategory?>(null)
+    private var requestedOpenAudioPlayerToken by mutableIntStateOf(0)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +50,8 @@ class MainActivity : AppCompatActivity() {
                             requestedVaultToken = 0
                             requestedVaultCategory = null
                         },
+                        requestedOpenAudioPlayerToken = requestedOpenAudioPlayerToken,
+                        onRequestedOpenAudioPlayerConsumed = { requestedOpenAudioPlayerToken = 0 },
                     )
                 }
             }
@@ -64,12 +67,18 @@ class MainActivity : AppCompatActivity() {
     private fun applyIncomingIntent(incomingIntent: Intent?) {
         if (incomingIntent == null) return
         val openVault = incomingIntent.getBooleanExtra(EXTRA_OPEN_VAULT, false)
+        val openAudioPlayer = incomingIntent.getBooleanExtra(EXTRA_OPEN_AUDIO_PLAYER, false)
         val vaultCategory =
             incomingIntent.getStringExtra(EXTRA_VAULT_CATEGORY)?.let { raw ->
                 MediaItemCategory.entries.find { it.name == raw }
             }
         val openTab = incomingIntent.getStringExtra(EXTRA_OPEN_TAB)
         val openUrl = incomingIntent.getStringExtra(EXTRA_OPEN_URL)
+
+        if (openAudioPlayer) {
+            requestedOpenAudioPlayerToken += 1
+            incomingIntent.removeExtra(EXTRA_OPEN_AUDIO_PLAYER)
+        }
 
         if (openVault) {
             requestedTabName = BottomTab.Settings.name
@@ -98,5 +107,6 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_OPEN_URL = "extra_open_url"
         const val EXTRA_OPEN_VAULT = "extra_open_vault"
         const val EXTRA_VAULT_CATEGORY = "extra_vault_category"
+        const val EXTRA_OPEN_AUDIO_PLAYER = "extra_open_audio_player"
     }
 }

@@ -23,6 +23,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,11 +31,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+@OptIn(FlowPreview::class)
 
 enum class LibraryMediaFilter {
     All,
@@ -125,16 +131,21 @@ class PlayTabViewModel(
     private val _pendingDeleteRequests = MutableSharedFlow<IntentSender>(extraBufferCapacity = 4)
     val pendingDeleteRequests = _pendingDeleteRequests.asSharedFlow()
 
+    private val _optimisticallyHiddenIds = MutableStateFlow<Set<Int>>(emptySet())
+
     private val historyFlow = DatabaseUtil.getDownloadHistoryFlow()
 
     val downloadingItems: StateFlow<List<DownloadingUiItem>> =
         snapshotFlow { downloader.getTaskStateMap().toMap() }
+            .conflate()
+            .sample(100L)
             .combine(MutableStateFlow(Unit)) { taskMap, _ ->
                 taskMap.entries
                     .filter { (_, state) -> state.downloadState !is DownloadState.Completed }
                     .sortedByDescending { (task, _) -> task.timeCreated }
                     .map { (task, state) -> mapTaskToUiItem(task, state) }
             }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val activeDetailTask: StateFlow<DownloadingUiItem?> =
@@ -144,12 +155,13 @@ class PlayTabViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val allLibraryItems: StateFlow<List<PlayLibraryItem>> =
-        combine(historyFlow, metadataCache) { history, metaMap ->
-                enqueueMissingMetadataExtraction(history)
+        combine(historyFlow, metadataCache, _optimisticallyHiddenIds) { history, metaMap, hiddenIds ->
                 val deduplicatedHistory =
-                    history.distinctBy { info ->
-                        info.videoPath.ifBlank { "id_${info.id}" }
-                    }
+                    history
+                        .filterNot { it.id in hiddenIds }
+                        .distinctBy { info ->
+                            info.videoPath.ifBlank { "id_${info.id}" }
+                        }
                 deduplicatedHistory.map { info ->
                     val cached = metaMap[info.id]
                     val cleanTitle = FastMediaExtractor.decodeHtmlEntities(info.videoTitle)
@@ -174,7 +186,16 @@ class PlayTabViewModel(
                     )
                 }
             }
+            .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            historyFlow.collect { history ->
+                enqueueMissingMetadataExtraction(history)
+            }
+        }
+    }
 
     val filteredLibraryItems: StateFlow<List<PlayLibraryItem>> =
         combine(allLibraryItems, _activeFilter, _searchQuery, _isSearchExpanded) {
@@ -204,6 +225,7 @@ class PlayTabViewModel(
                     }
                 }
             }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val activeActionsItem: StateFlow<PlayLibraryItem?> =
@@ -311,16 +333,22 @@ class PlayTabViewModel(
         val selectedIds = _selectedItemIds.value
         if (selectedIds.isEmpty()) return
         val targets = allLibraryItems.value.filter { it.info.id in selectedIds }.map { it.info }
+        val targetIds = targets.mapTo(HashSet()) { it.id }
         exitMultiSelectMode()
+        _optimisticallyHiddenIds.update { it + targetIds }
         viewModelScope.launch {
-            val movedCount = MediaLibraryActions.moveItemsToTrash(appContext, targets)
-            _uiMessages.tryEmit(
-                if (movedCount <= 1) {
-                    appContext.getString(R.string.play_moved_to_trash)
-                } else {
-                    appContext.getString(R.string.play_moved_items_to_trash, movedCount)
-                }
-            )
+            try {
+                val movedCount = MediaLibraryActions.moveItemsToTrash(appContext, targets)
+                _uiMessages.tryEmit(
+                    if (movedCount <= 1) {
+                        appContext.getString(R.string.play_moved_to_trash)
+                    } else {
+                        appContext.getString(R.string.play_moved_items_to_trash, movedCount)
+                    }
+                )
+            } finally {
+                _optimisticallyHiddenIds.update { it - targetIds }
+            }
         }
     }
 
@@ -377,15 +405,21 @@ class PlayTabViewModel(
 
     fun lockIntoVault(item: PlayLibraryItem) {
         _activeActionsItemId.value = null
+        val targetId = item.info.id
+        _optimisticallyHiddenIds.update { it + targetId }
         viewModelScope.launch {
-            val outcome = MediaLibraryActions.moveItemToVault(appContext, item.info)
-            _uiMessages.tryEmit(appContext.getString(R.string.play_moved_to_vault))
-            val pendingUri = outcome.pendingDeleteUri
-            if (pendingUri != null) {
-                MediaLibraryActions.createMediaStoreDeleteIntentSender(
-                    appContext,
-                    listOf(pendingUri),
-                )?.let { sender -> _pendingDeleteRequests.tryEmit(sender) }
+            try {
+                val outcome = MediaLibraryActions.moveItemToVault(appContext, item.info)
+                _uiMessages.tryEmit(appContext.getString(R.string.play_moved_to_vault))
+                val pendingUri = outcome.pendingDeleteUri
+                if (pendingUri != null) {
+                    MediaLibraryActions.createMediaStoreDeleteIntentSender(
+                        appContext,
+                        listOf(pendingUri),
+                    )?.let { sender -> _pendingDeleteRequests.tryEmit(sender) }
+                }
+            } finally {
+                _optimisticallyHiddenIds.update { it - targetId }
             }
         }
     }
@@ -425,9 +459,15 @@ class PlayTabViewModel(
 
     fun deleteItemToTrash(item: PlayLibraryItem) {
         _activeActionsItemId.value = null
+        val targetId = item.info.id
+        _optimisticallyHiddenIds.update { it + targetId }
         viewModelScope.launch {
-            MediaLibraryActions.moveItemsToTrash(appContext, listOf(item.info))
-            _uiMessages.tryEmit(appContext.getString(R.string.play_moved_to_trash))
+            try {
+                MediaLibraryActions.moveItemsToTrash(appContext, listOf(item.info))
+                _uiMessages.tryEmit(appContext.getString(R.string.play_moved_to_trash))
+            } finally {
+                _optimisticallyHiddenIds.update { it - targetId }
+            }
         }
     }
 
@@ -437,7 +477,7 @@ class PlayTabViewModel(
     fun rescanLocalFolders(notifyUser: Boolean = false) {
         if (_isRestoring.value) return
         val now = System.currentTimeMillis()
-        if (!notifyUser && now - lastAutoRescanAtMs < 1_500L) return
+        if (!notifyUser && now - lastAutoRescanAtMs < 30_000L) return
         _isRestoring.value = true
         viewModelScope.launch {
             val res = runCatching { MediaLibraryRestoreUtil.scanAndRestoreExistingMedia(appContext) }.getOrNull()

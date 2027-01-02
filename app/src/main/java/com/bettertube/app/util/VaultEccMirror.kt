@@ -493,7 +493,7 @@ object VaultEccMirror {
             if (src.isFile && (!dest.isFile || dest.length() != src.length())) {
                 val tmp = File(mirrorDir, "$name.tmp")
                 src.inputStream().use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
+                    tmp.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                 }
                 if (dest.exists()) dest.delete()
                 tmp.renameTo(dest)
@@ -575,7 +575,7 @@ object VaultEccMirror {
             val uri = resolver.insert(collection, values) ?: return@forEach
             runCatching {
                 resolver.openOutputStream(uri)?.use { out ->
-                    srcFile.inputStream().use { input -> input.copyTo(out) }
+                    srcFile.inputStream().use { input -> input.copyTo(out, bufferSize = 256 * 1024) }
                 } ?: error("Cannot open MediaStore blob stream")
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
@@ -657,7 +657,7 @@ object VaultEccMirror {
             existing?.delete()
             val created = vaultDoc.createFile("application/octet-stream", blobName) ?: return@forEach
             context.contentResolver.openOutputStream(created.uri)?.use { out ->
-                src.inputStream().use { input -> input.copyTo(out) }
+                src.inputStream().use { input -> input.copyTo(out, bufferSize = 256 * 1024) }
             }
         }
 

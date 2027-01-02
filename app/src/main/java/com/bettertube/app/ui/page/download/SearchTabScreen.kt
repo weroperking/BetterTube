@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.LocalOffer
@@ -82,6 +83,7 @@ import com.bettertube.app.ui.components.BetterTubeMascot
 import com.bettertube.app.ui.components.BetterTubeWordmark
 import com.bettertube.app.ui.components.MascotPose
 import com.bettertube.app.ui.components.OfflineState
+import com.bettertube.app.ui.components.SearchBackgroundMosaic
 import com.bettertube.app.ui.components.VideoCard
 import com.bettertube.app.ui.components.rememberMascotGazeController
 import com.bettertube.app.ui.components.trackMascotGaze
@@ -112,6 +114,7 @@ fun SearchTabScreen(
     onSelectHotSearch: (String) -> Unit = {},
     onSelectSuggestion: (String) -> Unit = onSelectHotSearch,
     onViewAllSites: () -> Unit = {},
+    showBackdrop: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -155,80 +158,74 @@ fun SearchTabScreen(
     }
 
     if (!isSearchActive && searchState is SearchUiState.Idle) {
-        // IMG-04 (11 / Home Hub): Pure OLED canvas + docked mascot above wordmark + pill search + quick chips
         BoxWithConstraints(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.betterTubeColors.canvas)
+                    .background(
+                        if (showBackdrop) MaterialTheme.betterTubeColors.canvas
+                        else Color.Transparent
+                    )
                     .trackMascotGaze(gazeController)
         ) {
             val topHeroPadding =
-                if (maxHeight > 540.dp) (maxHeight * 0.15f).coerceIn(56.dp, 128.dp) else 20.dp
+                if (maxHeight > 460.dp) (maxHeight * 0.145f).coerceIn(32.dp, 124.dp) else 16.dp
+            val logoToSearchGap =
+                if (maxHeight > 460.dp) (maxHeight * 0.055f).coerceIn(20.dp, 46.dp) else 18.dp
+
+            if (showBackdrop) {
+                SearchBackgroundMosaic(
+                    modifier = Modifier.align(Alignment.TopCenter).testTag("search_hero_backdrop")
+                )
+            }
 
             Column(
                 modifier =
-                    Modifier.fillMaxWidth()
-                        .widthIn(max = 560.dp)
-                        .align(Alignment.TopCenter)
-                        .padding(
-                            top = topHeroPadding,
-                            start = 24.dp,
-                            end = 24.dp,
-                            bottom = 16.dp,
-                        ),
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BetterTubeMascot(
-                    pose = MascotPose.Peeking,
-                    gazeX = gazeController.targetX,
-                    gazeY = gazeController.targetY,
-                    modifier = Modifier.size(width = 112.dp, height = 64.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                BetterTubeWordmark()
-                Spacer(modifier = Modifier.height(26.dp))
-                SearchPillBar(
-                    query = query,
-                    onQueryChange = {
-                        onQueryChange(it)
-                        onActivateSearch()
-                    },
-                    onClear = onClearSearch,
-                    onOpenBrowser = openBrowserAction,
-                    onSubmit = {
-                        onActivateSearch()
-                        submitAction()
-                    },
-                    onClick = onActivateSearch,
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.testTag("search_hero_quick_actions"),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .widthIn(max = 560.dp)
+                            .padding(
+                                top = topHeroPadding,
+                                start = 24.dp,
+                                end = 24.dp,
+                                bottom = 24.dp,
+                            ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    HeroQuickChip(
-                        icon = Icons.Outlined.ContentPaste,
-                        label = stringResource(R.string.search_hero_paste),
-                        onClick = pasteFromClipboard,
-                        testTag = "search_hero_paste_chip",
+                    BetterTubeMascot(
+                        pose = MascotPose.Peeking,
+                        gazeX = gazeController.targetX,
+                        gazeY = gazeController.targetY,
+                        modifier =
+                            Modifier.size(width = 92.dp, height = 52.dp)
+                                .testTag("search_hero_mascot"),
                     )
-                    HeroQuickChip(
-                        icon = Icons.Outlined.Public,
-                        label = stringResource(R.string.search_hero_sites),
-                        onClick = onViewAllSites,
-                        testTag = "search_hero_sites_chip",
+                    Spacer(modifier = Modifier.height(2.dp))
+                    BetterTubeWordmark(showBadge = false)
+                    Spacer(modifier = Modifier.height(logoToSearchGap))
+                    SearchPillBar(
+                        query = query,
+                        onClear = onClearSearch,
+                        onSubmit = {
+                            onActivateSearch()
+                            submitAction()
+                        },
+                        onClick = onActivateSearch,
                     )
-                }
-                AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
-                    clipboardBannerUrl?.let { url ->
-                        ClipboardDownloadBanner(
-                            url = url,
-                            onDownload = onAcceptClipboardBanner,
-                            onDismiss = onDismissClipboardBanner,
-                            modifier = Modifier.padding(top = 16.dp),
-                        )
+                    AnimatedVisibility(visible = !clipboardBannerUrl.isNullOrBlank()) {
+                        clipboardBannerUrl?.let { url ->
+                            ClipboardDownloadBanner(
+                                url = url,
+                                onDownload = onAcceptClipboardBanner,
+                                onDismiss = onDismissClipboardBanner,
+                                modifier = Modifier.padding(top = 18.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -732,30 +729,28 @@ private fun SiteCircleShortcut(
 @Composable
 private fun SearchPillBar(
     query: String,
-    onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
-    onOpenBrowser: () -> Unit,
     onSubmit: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 58.dp),
         shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.betterTubeColors.surfaceCard,
         border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Filled.Search,
+                imageVector = Icons.Outlined.Download,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(21.dp),
             )
             Spacer(modifier = Modifier.width(12.dp))
             Box(
@@ -769,8 +764,8 @@ private fun SearchPillBar(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = query.ifEmpty { stringResource(R.string.search_hint) },
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = query.ifEmpty { stringResource(R.string.search_to_download) },
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
                     color =
                         if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.onSurface,
@@ -792,72 +787,24 @@ private fun SearchPillBar(
                 }
             }
             IconButton(
-                onClick = onOpenBrowser,
-                modifier = Modifier.testTag("search_open_browser_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Public,
-                    contentDescription = stringResource(R.string.search_open_browser),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(
                 onClick = onSubmit,
                 modifier = Modifier.testTag("search_submit_button"),
             ) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.betterTubeColors.accent,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = stringResource(R.string.cd_search_button),
                             tint = MaterialTheme.betterTubeColors.onAccent,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HeroQuickChip(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.betterTubeColors.surfaceCard,
-        border = BorderStroke(1.dp, MaterialTheme.betterTubeColors.borderSubtle),
-        tonalElevation = 0.dp,
-        modifier = Modifier.heightIn(min = 48.dp).testTag(testTag),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.betterTubeColors.accent,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

@@ -12,15 +12,22 @@ import androidx.test.core.app.ApplicationProvider
 import com.bettertube.app.data.FastInnerTubeFeedEngine
 import com.bettertube.app.data.FeedVideoItem
 import com.bettertube.app.download.TaskFactory
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import com.bettertube.app.player.AudioStreamCache
+import com.bettertube.app.player.BetterTubePlaybackService
 import com.bettertube.app.player.BetterTubePlayerController
 import com.bettertube.app.player.MiniPlayerState
 import com.bettertube.app.player.MiniPlayerTrack
+import com.bettertube.app.player.PlaybackSessionPlayer
 import com.bettertube.app.ui.components.MediaViewerItem
 import com.bettertube.app.ui.components.player.AudioPlayerContent
 import com.bettertube.app.ui.components.player.BetterTubeMiniPlayerBar
 import com.bettertube.app.ui.components.player.VideoPlayerContent
 import com.bettertube.app.ui.page.browser.MediaSnifferEngine
 import com.bettertube.app.ui.page.download.FeedUiState
+import com.bettertube.app.ui.page.download.SearchTabScreen
+import com.bettertube.app.ui.page.download.SearchUiState
 import com.bettertube.app.ui.page.download.YouTubeFeedTab
 import com.bettertube.app.ui.page.download.YouTubeWatchScreen
 import com.bettertube.app.ui.page.play.ConvertingAudioState
@@ -675,6 +682,185 @@ class ComprehensiveFixesAndParityTest {
         engine.inspectInterceptedRequest(tsRequest)
 
         assertTrue(engine.detectedItems.value.isEmpty())
+    }
+
+    @Test
+    fun audioStreamCache_selectsBestAudioFormatPreservesHeadersAndBuildsLazyUri() {
+        AudioStreamCache.clear()
+        val info =
+            VideoInfo(
+                id = "song_99",
+                title = "Night Drive",
+                formats =
+                    listOf(
+                        Format(
+                            formatId = "18",
+                            ext = "mp4",
+                            vcodec = "avc1",
+                            acodec = "mp4a",
+                            abr = 96.0,
+                            url = "https://cdn.example.com/muxed.mp4",
+                        ),
+                        Format(
+                            formatId = "251",
+                            ext = "webm",
+                            vcodec = "none",
+                            acodec = "opus",
+                            abr = 160.0,
+                            url = "https://cdn.example.com/opus160.webm",
+                            httpHeaders =
+                                mapOf(
+                                    "User-Agent" to "Mozilla/5.0",
+                                    "Referer" to "https://music.youtube.com/",
+                                ),
+                        ),
+                    ),
+            )
+
+        val resolved = AudioStreamCache.extractAudioStreamFromInfo(info)
+        assertNotNull(resolved)
+        assertEquals("https://cdn.example.com/opus160.webm", resolved?.url)
+        assertEquals("Mozilla/5.0", resolved?.headers?.get("User-Agent"))
+        assertEquals("https://music.youtube.com/", resolved?.headers?.get("Referer"))
+
+        val watchUrl = "https://music.youtube.com/watch?v=song_99"
+        AudioStreamCache.put(watchUrl, resolved!!.url, resolved.headers)
+        assertEquals(resolved.url, AudioStreamCache.get(watchUrl)?.url)
+        assertEquals(
+            "Mozilla/5.0",
+            AudioStreamCache.getHeadersForStreamUrl(resolved.url)["User-Agent"],
+        )
+        assertTrue(AudioStreamCache.buildLazyMusicUri(watchUrl).startsWith("btmusic://play?url="))
+        val btMediaItem =
+            BetterTubePlayerController.toMediaItem(
+                MiniPlayerTrack(
+                    id = "m1",
+                    title = "Lazy Song",
+                    sourceUri = AudioStreamCache.buildLazyMusicUri(watchUrl),
+                )
+            )
+        assertEquals("btmusic", btMediaItem.localConfiguration?.uri?.scheme)
+    }
+
+    @Test
+    fun playbackSession_exposesNextPrevCommandsAndSurvivesTaskRemovedWhilePlaying() {
+        var currentIdx = 0
+        var posMs = 1_000L
+        var playing = true
+        var playWhenReadyFlag = true
+        val seekCalls = mutableListOf<Pair<Int, Long>>()
+
+        val stubPlayer =
+            object : Player by androidx.media3.common.ForwardingPlayer(
+                object : SimpleBasePlayer(android.os.Looper.getMainLooper()) {
+                    override fun getState(): State =
+                        State.Builder()
+                            .setAvailableCommands(
+                                Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build()
+                            )
+                            .setPlayWhenReady(playWhenReadyFlag, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                            .setPlaybackState(if (playing) Player.STATE_READY else Player.STATE_ENDED)
+                            .setPlaylist(
+                                listOf(
+                                    MediaItemData.Builder("t1").build(),
+                                    MediaItemData.Builder("t2").build(),
+                                )
+                            )
+                            .setCurrentMediaItemIndex(currentIdx)
+                            .setContentPositionMs(posMs)
+                            .build()
+                }
+            ) {
+                override fun getMediaItemCount(): Int = 2
+                override fun getCurrentMediaItemIndex(): Int = currentIdx
+                override fun getCurrentPosition(): Long = posMs
+                override fun isPlaying(): Boolean = playing
+                override fun getPlayWhenReady(): Boolean = playWhenReadyFlag
+                override fun getPlaybackState(): Int = Player.STATE_READY
+                override fun hasNextMediaItem(): Boolean = currentIdx < 1
+                override fun hasPreviousMediaItem(): Boolean = currentIdx > 0
+                override fun seekTo(positionMs: Long) {
+                    posMs = positionMs
+                    seekCalls += currentIdx to positionMs
+                }
+                override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+                    currentIdx = mediaItemIndex
+                    posMs = positionMs
+                    seekCalls += mediaItemIndex to positionMs
+                }
+                override fun seekToNextMediaItem() {
+                    currentIdx = (currentIdx + 1).coerceAtMost(1)
+                    posMs = 0L
+                }
+                override fun seekToPreviousMediaItem() {
+                    currentIdx = (currentIdx - 1).coerceAtLeast(0)
+                    posMs = 0L
+                }
+                override fun play() {
+                    playWhenReadyFlag = true
+                    playing = true
+                }
+            }
+
+        val sessionPlayer = PlaybackSessionPlayer(stubPlayer)
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+        assertTrue(sessionPlayer.availableCommands.contains(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(sessionPlayer.availableCommands.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
+
+        // Task removed while playing must keep service alive
+        assertTrue(BetterTubePlaybackService.shouldKeepServiceAliveOnTaskRemoved(stubPlayer))
+
+        // Next moves 0 -> 1, wrapping cleanly from 1 -> 0
+        sessionPlayer.seekToNextMediaItem()
+        assertEquals(1, currentIdx)
+        sessionPlayer.seekToNextMediaItem()
+        assertEquals(0, currentIdx)
+
+        // Prev at >4s restarts current track; <=4s goes to previous/last
+        posMs = 8_000L
+        sessionPlayer.seekToPreviousMediaItem()
+        assertEquals(0L, posMs)
+        assertEquals(0, currentIdx)
+
+        posMs = 500L
+        sessionPlayer.seekToPreviousMediaItem()
+        assertEquals(1, currentIdx)
+
+        // Stopped/paused player allows service shutdown on task removal
+        playing = false
+        playWhenReadyFlag = false
+        assertFalse(BetterTubePlaybackService.shouldKeepServiceAliveOnTaskRemoved(stubPlayer))
+    }
+
+    @Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+    @Test
+    fun searchTabHero_rendersMinimalistHomeWithMosaicBackdropAndLogo() {
+        var submitClicks = 0
+        composeRule.setContent {
+            BetterTubeTheme(darkTheme = true) {
+                SearchTabScreen(
+                    query = "",
+                    searchState = SearchUiState.Idle,
+                    clipboardBannerUrl = null,
+                    onQueryChange = {},
+                    onSubmitQuery = { submitClicks++ },
+                    onClearSearch = {},
+                    onDismissClipboardBanner = {},
+                    onAcceptClipboardBanner = {},
+                    onVideoClick = {},
+                    onRetrySearch = {},
+                    isSearchActive = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("search_hero_backdrop").assertIsDisplayed()
+        composeRule.onNodeWithTag("search_hero_mascot").assertIsDisplayed()
+        composeRule.onNodeWithTag("search_input_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("search_submit_button").assertIsDisplayed().performClick()
+        assertEquals(1, submitClicks)
     }
 
     private fun fakeWebResourceRequest(url: String): WebResourceRequest =

@@ -1018,7 +1018,8 @@ object DownloadUtil {
                 .apply {
                     addOption("--no-mtime")
                     addOption("--newline")
-                    addOption("--progress-delta", "0.5")
+                    addOption("--progress")
+                    addOption("--progress-delta", "0.25")
                     addOption("--trim-filenames", 150)
                     val attachCookiesFile = shouldAttachCookiesFile(url, this@with)
                     if (attachCookiesFile) {
@@ -1269,6 +1270,8 @@ object DownloadUtil {
                             YoutubeDLRequest(url).apply {
                                 addOption("--no-mtime")
                                 addOption("--newline")
+                                addOption("--progress")
+                                addOption("--progress-delta", "0.25")
                                 addOption("--trim-filenames", 150)
                                 addOption("--no-playlist")
                                 buildYouTubeExtractorArgs(
@@ -2064,16 +2067,29 @@ object DownloadUtil {
                     val referer = spec.refererUrl.ifBlank { downloadPreferences.refererUrl }
                     val cookie = spec.cookieHeader.ifBlank { downloadPreferences.cookieHeader }
 
-                    progressCallback?.invoke(2f, 0L, "")
-                    val videoPct = AtomicLong(0L)
-                    val audioPct = AtomicLong(0L)
+                    progressCallback?.invoke(1f, 0L, "")
+                    val videoPct = java.util.concurrent.atomic.AtomicReference(0f)
+                    val audioPct = java.util.concurrent.atomic.AtomicReference(0f)
                     val videoSpeed = AtomicLong(0L)
                     val audioSpeed = AtomicLong(0L)
+                    val totalKnownBytes =
+                        if (spec.videoExpectedBytes > 0L && spec.audioExpectedBytes > 0L) {
+                            (spec.videoExpectedBytes + spec.audioExpectedBytes).toFloat()
+                        } else {
+                            0f
+                        }
+                    val videoWeight =
+                        if (totalKnownBytes > 0f) {
+                            (spec.videoExpectedBytes.toFloat() / totalKnownBytes).coerceIn(0.2f, 0.95f)
+                        } else {
+                            0.78f
+                        }
+                    val audioWeight = 1f - videoWeight
 
                     fun emitCombined() {
-                        val v = videoPct.get().toFloat()
-                        val a = audioPct.get().toFloat()
-                        val weighted = ((v * 0.78f + a * 0.22f) * 0.92f).coerceIn(2f, 92f)
+                        val v = videoPct.get()
+                        val a = audioPct.get()
+                        val weighted = (1f + (v * videoWeight + a * audioWeight) * 0.91f).coerceIn(1f, 92f)
                         val totalSpeed = videoSpeed.get() + audioSpeed.get()
                         val speedTxt = ParallelRangeDownloader.formatSpeedText(totalSpeed)
                         progressCallback?.invoke(weighted, 0L, speedTxt)
@@ -2091,9 +2107,10 @@ object DownloadUtil {
                                     isImageOrGif = false,
                                     progressMultiplier = 100.0,
                                     expectedTotalBytes = spec.videoExpectedBytes,
+                                    maxProgressPct = 100f,
                                     onSpeedBytes = { bps -> videoSpeed.set(bps) },
                                     progressCallback = { pct, _, _ ->
-                                        videoPct.set(pct.toLong())
+                                        videoPct.set(pct)
                                         emitCombined()
                                     },
                                 )
@@ -2109,9 +2126,10 @@ object DownloadUtil {
                                     isImageOrGif = false,
                                     progressMultiplier = 100.0,
                                     expectedTotalBytes = spec.audioExpectedBytes,
+                                    maxProgressPct = 100f,
                                     onSpeedBytes = { bps -> audioSpeed.set(bps) },
                                     progressCallback = { pct, _, _ ->
-                                        audioPct.set(pct.toLong())
+                                        audioPct.set(pct)
                                         emitCombined()
                                     },
                                 )
@@ -2191,6 +2209,7 @@ object DownloadUtil {
         isImageOrGif: Boolean,
         progressMultiplier: Double,
         expectedTotalBytes: Long = -1L,
+        maxProgressPct: Float = 95f,
         onSpeedBytes: ((Long) -> Unit)? = null,
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): String? {
@@ -2238,11 +2257,11 @@ object DownloadUtil {
                                 if (totalBytes > 0L) {
                                     ((downloaded.toDouble() / totalBytes.toDouble()) * progressMultiplier)
                                         .toFloat()
-                                        .coerceIn(2f, 95f)
+                                        .coerceIn(0.5f, maxProgressPct)
                                 } else {
                                     ((downloaded.toDouble() / (downloaded + 2_097_152.0)) * progressMultiplier)
                                         .toFloat()
-                                        .coerceIn(2f, 90f)
+                                        .coerceIn(0.5f, minOf(maxProgressPct, 90f))
                                 }
                             val speedText = ParallelRangeDownloader.formatSpeedText(speedBytesPerSec)
                             progressCallback?.invoke(pct, 0L, speedText)
@@ -3004,8 +3023,9 @@ object DownloadUtil {
         durationSeconds: Double?,
         lastKnownPercent: Float,
     ): Float {
-        if (rawProgress >= 0f) {
-            return maxOf(lastKnownPercent, rawProgress.coerceIn(0f, 99f))
+        var best = lastKnownPercent
+        if (rawProgress > 0f) {
+            best = maxOf(best, rawProgress.coerceIn(0f, 99f))
         }
         if (line.isNotBlank()) {
             FRAG_PROGRESS_REGEX.find(line)?.let { m ->
@@ -3013,13 +3033,13 @@ object DownloadUtil {
                 val total = m.groupValues[2].toFloatOrNull()
                 if (cur != null && total != null && total > 0f) {
                     val pct = (cur / total * 100f).coerceIn(0f, 99f)
-                    return maxOf(lastKnownPercent, pct)
+                    best = maxOf(best, pct)
                 }
             }
             YTDLP_PERCENT_REGEX.find(line)?.let { m ->
                 val pct = m.groupValues[1].toFloatOrNull()
-                if (pct != null) {
-                    return maxOf(lastKnownPercent, pct.coerceIn(0f, 99f))
+                if (pct != null && pct > 0f) {
+                    best = maxOf(best, pct.coerceIn(0f, 99f))
                 }
             }
             if (durationSeconds != null && durationSeconds > 0.0) {
@@ -3029,11 +3049,11 @@ object DownloadUtil {
                     val sec = m.groupValues[3].toDoubleOrNull() ?: 0.0
                     val elapsed = h * 3600.0 + min * 60.0 + sec
                     val pct = ((elapsed / durationSeconds) * 100.0).toFloat().coerceIn(0f, 99f)
-                    return maxOf(lastKnownPercent, pct)
+                    best = maxOf(best, pct)
                 }
             }
         }
-        return lastKnownPercent
+        return best
     }
 
     private class YtDlpPhaseProgressMapper(

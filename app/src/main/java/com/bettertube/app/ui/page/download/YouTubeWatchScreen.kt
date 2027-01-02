@@ -63,11 +63,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.bettertube.app.R
@@ -76,6 +83,9 @@ import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.DownloadUtil
 import com.bettertube.app.util.FastExtractResult
 import com.bettertube.app.util.FastMediaExtractor
+import com.bettertube.app.util.Format
+import com.bettertube.app.util.VideoInfo
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -94,7 +104,8 @@ fun YouTubeWatchScreen(
     val context = LocalContext.current
     var isFullscreen by remember { mutableStateOf(false) }
     var isLoadingStream by remember(video.url) { mutableStateOf(true) }
-    var streamUrl by remember(video.url) { mutableStateOf<String?>(null) }
+    var resolvedStream by remember(video.url) { mutableStateOf<ResolvedPlayableStream?>(null) }
+    var usedYtDlpFallback by remember(video.url) { mutableStateOf(false) }
     var streamError by remember(video.url) { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -107,16 +118,19 @@ fun YouTubeWatchScreen(
         }
     }
 
-    LaunchedEffect(video.url, retryTick) {
+    LaunchedEffect(video.url, retryTick, usedYtDlpFallback) {
         isLoadingStream = true
         streamError = null
-        streamUrl = null
+        resolvedStream = null
         val resolved =
             withContext(Dispatchers.IO) {
-                resolvePlayableStreamUrl(video.url)
+                resolvePlayableStreamForWatch(
+                    watchUrl = video.url,
+                    skipFastExtract = usedYtDlpFallback,
+                )
             }
         if (resolved != null) {
-            streamUrl = resolved
+            resolvedStream = resolved
         } else {
             streamError = context.getString(R.string.youtube_watch_stream_error)
         }
@@ -125,18 +139,33 @@ fun YouTubeWatchScreen(
 
     val player =
         remember(context) {
-            ExoPlayer.Builder(context).build().apply {
-                playWhenReady = true
-            }
+            ExoPlayer.Builder(context)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
+                    /* handleAudioFocus = */ true,
+                )
+                .setHandleAudioBecomingNoisy(true)
+                .build()
+                .apply {
+                    volume = 1f
+                    playWhenReady = true
+                }
         }
 
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    streamError =
-                        context.getString(R.string.youtube_watch_stream_error)
-                    isLoadingStream = false
+                    if (!usedYtDlpFallback) {
+                        usedYtDlpFallback = true
+                    } else {
+                        streamError =
+                            context.getString(R.string.youtube_watch_stream_error)
+                        isLoadingStream = false
+                    }
                 }
             }
         player.addListener(listener)
@@ -146,10 +175,11 @@ fun YouTubeWatchScreen(
         }
     }
 
-    LaunchedEffect(streamUrl) {
-        val url = streamUrl
-        if (!url.isNullOrBlank()) {
-            player.setMediaItem(MediaItem.fromUri(url))
+    LaunchedEffect(resolvedStream) {
+        val target = resolvedStream
+        if (target != null) {
+            val mediaSource = buildWatchMediaSource(target)
+            player.setMediaSource(mediaSource)
             player.prepare()
             player.play()
         } else {
@@ -174,7 +204,7 @@ fun YouTubeWatchScreen(
                 .testTag("youtube_watch_screen"),
     ) {
         Box(modifier = playerBoxModifier) {
-            if (streamUrl != null && streamError == null) {
+            if (resolvedStream != null && streamError == null) {
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
@@ -224,7 +254,10 @@ fun YouTubeWatchScreen(
                         textAlign = TextAlign.Center,
                     )
                     Surface(
-                        onClick = { retryTick += 1 },
+                        onClick = {
+                            usedYtDlpFallback = false
+                            retryTick += 1
+                        },
                         shape = RoundedCornerShape(999.dp),
                         color = MaterialTheme.betterTubeColors.accent,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("youtube_watch_retry"),
@@ -511,36 +544,221 @@ private fun RelatedVideoRow(
     }
 }
 
-private suspend fun resolvePlayableStreamUrl(watchUrl: String): String? {
-    val fast =
-        runCatching { FastMediaExtractor.tryFastExtractBeforeYtDlp(watchUrl) }.getOrNull()
-    val info =
-        when (fast) {
-            is FastExtractResult.SingleInfo -> fast.info
-            else -> {
-                val res =
-                    runCatching {
-                        DownloadUtil.getPlaylistOrVideoInfo(
-                            playlistURL = watchUrl,
-                            downloadPreferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
-                        ).getOrNull()
-                    }.getOrNull()
-                res as? com.bettertube.app.util.VideoInfo
-            }
-        } ?: return null
+internal sealed interface ResolvedPlayableStream {
+    data class Progressive(
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+    ) : ResolvedPlayableStream
 
-    val formats = info.formats.orEmpty()
-    val progressive =
-        formats
-            .filter {
-                !it.url.isNullOrBlank() &&
-                    it.containsVideo() &&
-                    it.containsAudio()
+    data class AdaptiveMerged(
+        val videoUrl: String,
+        val audioUrl: String,
+        val videoHeaders: Map<String, String> = emptyMap(),
+        val audioHeaders: Map<String, String> = emptyMap(),
+    ) : ResolvedPlayableStream
+
+    data class Hls(
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+    ) : ResolvedPlayableStream
+}
+
+@OptIn(UnstableApi::class)
+private fun createHttpDataSourceFactory(headers: Map<String, String>): DefaultHttpDataSource.Factory {
+    val ua =
+        headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    val extraHeaders =
+        headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+    return DefaultHttpDataSource.Factory()
+        .setUserAgent(ua)
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(20_000)
+        .apply {
+            if (extraHeaders.isNotEmpty()) {
+                setDefaultRequestProperties(extraHeaders)
             }
-            .maxByOrNull { it.height ?: 0.0 }
-    return progressive?.url
-        ?: formats.firstOrNull { !it.url.isNullOrBlank() && it.containsVideo() }?.url
-        ?: formats.firstOrNull { !it.url.isNullOrBlank() && it.containsAudio() }?.url
-        ?: info.requestedFormats?.firstOrNull { !it.url.isNullOrBlank() && it.containsVideo() }?.url
-        ?: info.requestedDownloads?.firstOrNull { !it.url.isNullOrBlank() }?.url
+        }
+}
+
+@OptIn(UnstableApi::class)
+private fun buildWatchMediaSource(stream: ResolvedPlayableStream): MediaSource =
+    when (stream) {
+        is ResolvedPlayableStream.Progressive -> {
+            ProgressiveMediaSource.Factory(createHttpDataSourceFactory(stream.headers))
+                .createMediaSource(MediaItem.fromUri(stream.url))
+        }
+        is ResolvedPlayableStream.AdaptiveMerged -> {
+            val videoSource =
+                ProgressiveMediaSource.Factory(createHttpDataSourceFactory(stream.videoHeaders))
+                    .createMediaSource(MediaItem.fromUri(stream.videoUrl))
+            val audioSource =
+                ProgressiveMediaSource.Factory(createHttpDataSourceFactory(stream.audioHeaders))
+                    .createMediaSource(MediaItem.fromUri(stream.audioUrl))
+            MergingMediaSource(true, videoSource, audioSource)
+        }
+        is ResolvedPlayableStream.Hls -> {
+            DefaultMediaSourceFactory(createHttpDataSourceFactory(stream.headers))
+                .createMediaSource(MediaItem.fromUri(stream.url))
+        }
+    }
+
+internal fun resolvePlayableStreamFromInfo(info: VideoInfo): ResolvedPlayableStream? {
+    val formats = info.formats.orEmpty()
+    val directFormats =
+        formats.filter { fmt ->
+            val u = fmt.url
+            !u.isNullOrBlank() && u.startsWith("http")
+        }
+
+    // 1. Prefer adaptive H.264/MP4 video + M4A/AAC audio (best quality + guaranteed audio on Shorts & HD videos)
+    val adaptiveVideos =
+        directFormats.filter { fmt ->
+            !fmt.isHlsStream() && fmt.containsVideo() && !fmt.containsAudio()
+        }
+    val adaptiveAudios =
+        directFormats.filter { fmt ->
+            !fmt.isHlsStream() && fmt.containsAudio() && !fmt.containsVideo()
+        }
+
+    // 2. Progressive stream (both video + audio in a single file)
+    val progressiveVideos =
+        directFormats.filter { fmt ->
+            !fmt.isHlsStream() && fmt.containsVideo() && fmt.containsAudio()
+        }
+
+    val bestProgressive =
+        progressiveVideos
+            .maxWithOrNull(
+                compareBy<Format>(
+                    { if (it.ext.equals("mp4", ignoreCase = true)) 1 else 0 },
+                    { it.height ?: 0.0 },
+                    { it.tbr ?: 0.0 },
+                )
+            )
+    if (bestProgressive != null && (bestProgressive.height ?: 0.0) >= 360.0) {
+        return ResolvedPlayableStream.Progressive(
+            url = bestProgressive.url!!,
+            headers = bestProgressive.httpHeaders.orEmpty(),
+        )
+    }
+
+    // 3. Adaptive video + separate audio combined via MergingMediaSource (fixes silent Shorts & HD-only YouTube videos)
+    if (adaptiveVideos.isNotEmpty() && adaptiveAudios.isNotEmpty()) {
+        val cappedVideos =
+            adaptiveVideos.filter { (it.height?.toInt() ?: 0) in 1..1080 }.ifEmpty { adaptiveVideos }
+        val chosenVideo =
+            cappedVideos.maxWithOrNull(
+                compareBy<Format>(
+                    {
+                        val vc = it.vcodec.orEmpty().lowercase(Locale.US)
+                        val isMp4 = it.ext.equals("mp4", ignoreCase = true)
+                        when {
+                            isMp4 && vc.startsWith("avc") -> 4
+                            isMp4 -> 3
+                            vc.startsWith("vp9") -> 2
+                            else -> 1
+                        }
+                    },
+                    { it.height?.toInt() ?: 0 },
+                    { it.fps ?: 0.0 },
+                )
+            )
+        val chosenAudio =
+            adaptiveAudios.maxWithOrNull(
+                compareBy<Format>(
+                    {
+                        val ac = it.acodec.orEmpty().lowercase(Locale.US)
+                        val isM4a = it.ext.equals("m4a", ignoreCase = true)
+                        when {
+                            isM4a && ac.startsWith("mp4a") -> 3
+                            isM4a -> 2
+                            else -> 1
+                        }
+                    },
+                    { it.abr ?: it.tbr ?: 0.0 },
+                )
+            )
+        if (chosenVideo?.url != null && chosenAudio?.url != null) {
+            return ResolvedPlayableStream.AdaptiveMerged(
+                videoUrl = chosenVideo.url,
+                audioUrl = chosenAudio.url,
+                videoHeaders = chosenVideo.httpHeaders.orEmpty(),
+                audioHeaders = chosenAudio.httpHeaders.orEmpty(),
+            )
+        }
+    }
+
+    // 4. Lower-res progressive fallback if adaptive pairing wasn't available
+    if (bestProgressive != null) {
+        return ResolvedPlayableStream.Progressive(
+            url = bestProgressive.url!!,
+            headers = bestProgressive.httpHeaders.orEmpty(),
+        )
+    }
+
+    // 5. HLS manifest fallback (always muxed with audio)
+    val hls = directFormats.firstOrNull { it.isHlsStream() }
+    if (hls?.url != null) {
+        return ResolvedPlayableStream.Hls(
+            url = hls.url,
+            headers = hls.httpHeaders.orEmpty(),
+        )
+    }
+
+    // 6. Requested formats / downloads fallback (pair video+audio if separate)
+    val reqFormats = info.requestedFormats.orEmpty().filter { !it.url.isNullOrBlank() }
+    val reqVideo = reqFormats.firstOrNull { it.containsVideo() }
+    val reqAudio = reqFormats.firstOrNull { it.containsAudio() && !it.containsVideo() }
+    if (reqVideo?.url != null && reqAudio?.url != null && reqVideo.url != reqAudio.url) {
+        return ResolvedPlayableStream.AdaptiveMerged(
+            videoUrl = reqVideo.url,
+            audioUrl = reqAudio.url,
+            videoHeaders = reqVideo.httpHeaders.orEmpty(),
+            audioHeaders = reqAudio.httpHeaders.orEmpty(),
+        )
+    }
+    val singleFallback =
+        reqFormats.firstOrNull { it.containsVideo() && it.containsAudio() }
+            ?: reqFormats.firstOrNull { it.containsVideo() }
+            ?: directFormats.firstOrNull { it.containsAudio() }
+    if (singleFallback?.url != null) {
+        return if (singleFallback.isHlsStream()) {
+            ResolvedPlayableStream.Hls(singleFallback.url, singleFallback.httpHeaders.orEmpty())
+        } else {
+            ResolvedPlayableStream.Progressive(singleFallback.url, singleFallback.httpHeaders.orEmpty())
+        }
+    }
+
+    val reqDownloadUrl = info.requestedDownloads?.firstOrNull { !it.url.isNullOrBlank() }?.url
+    return reqDownloadUrl?.let { ResolvedPlayableStream.Progressive(it) }
+}
+
+private suspend fun resolvePlayableStreamForWatch(
+    watchUrl: String,
+    skipFastExtract: Boolean = false,
+): ResolvedPlayableStream? {
+    val info: VideoInfo? =
+        if (!skipFastExtract) {
+            val fast =
+                runCatching { FastMediaExtractor.tryFastExtractBeforeYtDlp(watchUrl) }.getOrNull()
+            when (fast) {
+                is FastExtractResult.SingleInfo -> {
+                    val fastResolved = resolvePlayableStreamFromInfo(fast.info)
+                    if (fastResolved != null) return fastResolved
+                    null
+                }
+                else -> null
+            }
+        } else {
+            null
+        } ?: runCatching {
+            DownloadUtil.getPlaylistOrVideoInfo(
+                playlistURL = watchUrl,
+                downloadPreferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
+            ).getOrNull() as? VideoInfo
+        }.getOrNull()
+
+    return info?.let(::resolvePlayableStreamFromInfo)
 }

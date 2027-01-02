@@ -69,8 +69,8 @@ class GrowthByDesignUxTests {
     }
 
     @Test
-    fun searchTabHero_rendersQuickChipsAndActiveSitesAction() {
-        var viewAllClicks = 0
+    fun searchTabHero_rendersMinimalistBackdropLogoAndSearchPill() {
+        var activateCount = 0
         composeTestRule.setContent {
             BetterTubeTheme(darkTheme = true) {
                 SearchTabScreen(
@@ -84,17 +84,19 @@ class GrowthByDesignUxTests {
                     onAcceptClipboardBanner = {},
                     onVideoClick = {},
                     onRetrySearch = {},
-                    onViewAllSites = { viewAllClicks++ },
+                    onActivateSearch = { activateCount++ },
                     isSearchActive = false,
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("search_hero_quick_actions").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("search_hero_paste_chip").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("search_hero_sites_chip").assertIsDisplayed().performClick()
-        assertEquals(1, viewAllClicks)
+        composeTestRule.onNodeWithTag("search_hero_backdrop").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_hero_mascot").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_input_field").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("search_submit_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_hero_sites_card").assertDoesNotExist()
+        assertEquals(1, activateCount)
     }
 
     @Test

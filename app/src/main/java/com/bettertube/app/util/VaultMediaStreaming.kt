@@ -1,6 +1,8 @@
 package com.bettertube.app.util
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import androidx.annotation.OptIn
@@ -10,57 +12,179 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import coil.ImageLoader
 import coil.decode.DataSource as CoilDataSource
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.decode.ImageSource
+import coil.disk.DiskCache
 import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.fetch.SourceResult
+import coil.memory.MemoryCache
 import coil.request.Options
+import com.bettertube.app.player.AudioStreamCache
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import javax.crypto.SecretKey
+import kotlin.math.absoluteValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
 
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
-import java.io.ByteArrayOutputStream
-import kotlin.math.absoluteValue
-
 object VaultMediaStreaming {
+    private const val STREAM_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
     @Volatile private var cachedImageLoader: ImageLoader? = null
 
     fun getVaultImageLoader(context: Context): ImageLoader {
         cachedImageLoader?.let { return it }
         return synchronized(this) {
             cachedImageLoader
-                ?: ImageLoader.Builder(context.applicationContext)
-                    .components {
-                        add(VaultEncryptedCoilFetcher.Factory(context.applicationContext))
-                        add(LocalVideoThumbnailFetcher.Factory(context.applicationContext))
-                        if (Build.VERSION.SDK_INT >= 28) {
-                            add(ImageDecoderDecoder.Factory())
-                        } else {
-                            add(GifDecoder.Factory())
+                ?: run {
+                    val appCtx = context.applicationContext
+                    ImageLoader.Builder(appCtx)
+                        .okHttpClient { FastMediaExtractor.httpClient }
+                        .fetcherDispatcher(Dispatchers.IO)
+                        .decoderDispatcher(Dispatchers.Default)
+                        .memoryCache {
+                            MemoryCache.Builder(appCtx)
+                                .maxSizePercent(0.20)
+                                .build()
                         }
-                    }
-                    .build()
-                    .also { cachedImageLoader = it }
+                        .diskCache {
+                            DiskCache.Builder()
+                                .directory(File(appCtx.cacheDir, "image_cache"))
+                                .maxSizeBytes(128L * 1024L * 1024L)
+                                .build()
+                        }
+                        .respectCacheHeaders(false)
+                        .crossfade(120)
+                        .components {
+                            add(VaultEncryptedCoilFetcher.Factory(appCtx))
+                            add(LocalVideoThumbnailFetcher.Factory(appCtx))
+                            if (Build.VERSION.SDK_INT >= 28) {
+                                add(ImageDecoderDecoder.Factory())
+                            } else {
+                                add(GifDecoder.Factory())
+                            }
+                        }
+                        .build()
+                }.also { cachedImageLoader = it }
         }
     }
 
     @OptIn(UnstableApi::class)
     fun createDataSourceFactory(context: Context): DataSource.Factory {
         val appCtx = context.applicationContext
-        val defaultFactory = DefaultDataSource.Factory(appCtx)
+        val httpFactory =
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(STREAM_USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(20_000)
+        val defaultFactory = DefaultDataSource.Factory(appCtx, httpFactory)
         return DataSource.Factory { VaultAwareDataSource(appCtx, defaultFactory) }
     }
+
+    @OptIn(UnstableApi::class)
+    fun createPlaybackDataSourceFactory(context: Context): DataSource.Factory {
+        val upstream = createDataSourceFactory(context)
+        return ResolvingDataSource.Factory(upstream) { dataSpec ->
+            val uri = dataSpec.uri
+            when (uri.scheme?.lowercase()) {
+                "btmusic" -> {
+                    val watchUrl = uri.getQueryParameter("url").orEmpty()
+                    val resolved =
+                        AudioStreamCache.resolveBlocking(watchUrl)
+                            ?: throw IOException("Unable to resolve audio stream for $watchUrl")
+                    dataSpec.buildUpon()
+                        .setUri(Uri.parse(resolved.url))
+                        .let { builder ->
+                            if (resolved.headers.isNotEmpty()) {
+                                builder.setHttpRequestHeaders(resolved.headers)
+                            } else {
+                                builder
+                            }
+                        }
+                        .build()
+                }
+                "http", "https" -> {
+                    val headers = AudioStreamCache.getHeadersForStreamUrl(uri.toString())
+                    if (headers.isNotEmpty()) {
+                        dataSpec.withAdditionalHeaders(headers)
+                    } else {
+                        dataSpec
+                    }
+                }
+                else -> dataSpec
+            }
+        }
+    }
+
+    suspend fun resolveOrExtractLocalArtworkFile(
+        context: Context,
+        mediaPath: String,
+    ): File? =
+        withContext(Dispatchers.IO) {
+            val source = mediaPath.trim()
+            if (source.isBlank() ||
+                source.startsWith("http://") ||
+                source.startsWith("https://") ||
+                source.startsWith("btmusic://") ||
+                source.endsWith(".sec", ignoreCase = true)
+            ) {
+                return@withContext null
+            }
+            val cacheKey = "vthumb_${source.hashCode().absoluteValue}.jpg"
+            val cacheFile = File(context.cacheDir, "vthumbs/$cacheKey")
+            if (cacheFile.exists() && cacheFile.length() > 0L) {
+                return@withContext cacheFile
+            }
+            val retriever = MediaMetadataRetriever()
+            try {
+                if (source.startsWith("content://")) {
+                    retriever.setDataSource(context, Uri.parse(source))
+                } else {
+                    val file = File(source)
+                    if (!file.isFile) return@withContext null
+                    retriever.setDataSource(file.absolutePath)
+                }
+                val embedded = retriever.embeddedPicture
+                val bytes =
+                    if (embedded != null && embedded.isNotEmpty()) {
+                        embedded
+                    } else {
+                        val frame =
+                            retriever.getFrameAtTime(
+                                1_000_000L,
+                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            ) ?: retriever.frameAtTime
+                        if (frame != null) {
+                            ByteArrayOutputStream().use { bos ->
+                                frame.compress(Bitmap.CompressFormat.JPEG, 85, bos)
+                                bos.toByteArray()
+                            }
+                        } else {
+                            null
+                        }
+                    } ?: return@withContext null
+
+                cacheFile.parentFile?.mkdirs()
+                cacheFile.writeBytes(bytes)
+                cacheFile
+            } catch (_: Throwable) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
 }
 
 @OptIn(UnstableApi::class)
@@ -304,56 +428,17 @@ class LocalVideoThumbnailFetcher(
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? =
         withContext(Dispatchers.IO) {
-            val source = key.pathOrUri.trim()
-            if (source.isBlank()) return@withContext null
-            val cacheKey = "vthumb_${source.hashCode().absoluteValue}.jpg"
-            val cacheFile = File(context.cacheDir, "vthumbs/$cacheKey")
-            if (cacheFile.exists() && cacheFile.length() > 0L) {
-                val bytes = runCatching { cacheFile.readBytes() }.getOrNull()
-                if (bytes != null && bytes.isNotEmpty()) {
-                    val buffer = Buffer().apply { write(bytes) }
-                    return@withContext SourceResult(
-                        source = ImageSource(source = buffer, context = context),
-                        mimeType = "image/jpeg",
-                        dataSource = CoilDataSource.DISK,
-                    )
-                }
-            }
-
-            val retriever = MediaMetadataRetriever()
-            try {
-                if (source.startsWith("content://")) {
-                    retriever.setDataSource(context, Uri.parse(source))
-                } else {
-                    val file = File(source)
-                    if (!file.exists() || !file.isFile) return@withContext null
-                    retriever.setDataSource(file.absolutePath)
-                }
-
-                val frameBitmap =
-                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        ?: retriever.frameAtTime
-                        ?: return@withContext null
-
-                val bos = ByteArrayOutputStream()
-                frameBitmap.compress(Bitmap.CompressFormat.JPEG, 85, bos)
-                val bytes = bos.toByteArray()
-                runCatching {
-                    cacheFile.parentFile?.mkdirs()
-                    cacheFile.writeBytes(bytes)
-                }
-
-                val buffer = Buffer().apply { write(bytes) }
-                SourceResult(
-                    source = ImageSource(source = buffer, context = context),
-                    mimeType = "image/jpeg",
-                    dataSource = CoilDataSource.DISK,
-                )
-            } catch (t: Throwable) {
-                null
-            } finally {
-                runCatching { retriever.release() }
-            }
+            val resolvedFile =
+                VaultMediaStreaming.resolveOrExtractLocalArtworkFile(context, key.pathOrUri)
+                    ?: return@withContext null
+            val bytes = runCatching { resolvedFile.readBytes() }.getOrNull()
+                ?.takeIf { it.isNotEmpty() } ?: return@withContext null
+            val buffer = Buffer().apply { write(bytes) }
+            SourceResult(
+                source = ImageSource(source = buffer, context = context),
+                mimeType = "image/jpeg",
+                dataSource = CoilDataSource.DISK,
+            )
         }
 
     class Factory(private val context: Context) : Fetcher.Factory<LocalVideoThumbKey> {

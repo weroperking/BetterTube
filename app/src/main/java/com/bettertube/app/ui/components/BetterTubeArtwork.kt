@@ -32,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,15 +59,20 @@ import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 
 @Composable
-fun BetterTubeWordmark(modifier: Modifier = Modifier) {
+fun BetterTubeWordmark(
+    modifier: Modifier = Modifier,
+    showBadge: Boolean = false,
+) {
     val label = stringResource(R.string.cd_brand_wordmark)
     Row(
         modifier = modifier.semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        BetterTubeBadge(modifier = Modifier.size(38.dp))
-        Spacer(modifier = Modifier.width(12.dp))
+        if (showBadge) {
+            BetterTubeBadge(modifier = Modifier.size(38.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+        }
         Text(
             text =
                 buildAnnotatedString {
@@ -95,34 +102,66 @@ fun BetterTubeBadge(modifier: Modifier = Modifier) {
 
 @Composable
 fun SearchBackgroundMosaic(modifier: Modifier = Modifier) {
-    val tileIds =
+    val backgroundColor = MaterialTheme.betterTubeColors.canvas
+    val cardColor = MaterialTheme.betterTubeColors.surfaceCard
+    val borderColor = MaterialTheme.betterTubeColors.borderSubtle
+    val tileRows =
         listOf(
-            PlatformId.Facebook,
-            PlatformId.YouTube,
-            PlatformId.TikTok,
-            PlatformId.Instagram,
-            PlatformId.TwitterX,
-            PlatformId.SoundCloud,
-            PlatformId.Pinterest,
-            PlatformId.BlueSky,
-            PlatformId.DailyMotion,
+            listOf(
+                PlatformId.TwitterX to BetterTubeColors.BrandTwitterX,
+                PlatformId.YouTube to BetterTubeColors.BrandYouTube,
+                PlatformId.TikTok to BetterTubeColors.BrandTikTokPink,
+                PlatformId.Telegram to BetterTubeColors.BrandTelegram,
+            ),
+            listOf(
+                PlatformId.Facebook to BetterTubeColors.BrandFacebook,
+                PlatformId.Instagram to BetterTubeColors.BrandInstagramMid,
+                PlatformId.SoundCloud to BetterTubeColors.BrandSoundCloud,
+                PlatformId.Vimeo to BetterTubeColors.BrandVimeo,
+            ),
+            listOf(
+                PlatformId.Pinterest to BetterTubeColors.BrandPinterest,
+                PlatformId.Reddit to BetterTubeColors.BrandReddit,
+                PlatformId.Twitch to BetterTubeColors.BrandTwitch,
+                PlatformId.BlueSky to BetterTubeColors.BrandBlueSky,
+            ),
         )
-    Box(modifier = modifier.fillMaxWidth().height(260.dp).alpha(0.09f)) {
+
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .clipToBounds(),
+    ) {
         Column(
-            modifier = Modifier.fillMaxSize().rotate(-16f),
+            modifier =
+                Modifier.requiredWidth(520.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 4.dp)
+                    .alpha(0.28f)
+                    .rotate(-17f),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            tileIds.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                    row.forEach { platform ->
+            tileRows.forEachIndexed { rowIndex, row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(start = (rowIndex * 18).dp),
+                ) {
+                    row.forEach { (platform, tint) ->
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(84.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            color = tint.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.size(92.dp),
                         ) {
                             Box(
-                                modifier = Modifier.fillMaxSize().padding(14.dp),
+                                modifier =
+                                    Modifier.fillMaxSize()
+                                        .background(cardColor.copy(alpha = 0.35f))
+                                        .padding(20.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 PlatformLogo(
@@ -135,6 +174,21 @@ fun SearchBackgroundMosaic(modifier: Modifier = Modifier) {
                 }
             }
         }
+
+        // Soft vertical fade so the mosaic glows subtly behind tabs and dissolves cleanly behind the logo
+        Box(
+            modifier =
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to backgroundColor.copy(alpha = 0.35f),
+                            0.35f to backgroundColor.copy(alpha = 0.52f),
+                            0.72f to backgroundColor.copy(alpha = 0.90f),
+                            0.94f to backgroundColor,
+                            1.00f to backgroundColor,
+                        )
+                    )
+        )
     }
 }
 

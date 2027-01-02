@@ -38,7 +38,7 @@ object ParallelRangeDownloader {
     private const val MIN_CHUNK_BYTES = 128L * 1024L
     private const val DEFAULT_MAX_CONCURRENCY = 12
     private const val IO_BUFFER_BYTES = 256 * 1024
-    private const val PROGRESS_INTERVAL_MS = 120L
+    private const val PROGRESS_INTERVAL_MS = 80L
 
     private val CONTENT_RANGE_TOTAL_REGEX =
         Regex("""bytes\s+\d+-\d+/(\d+)""", RegexOption.IGNORE_CASE)
@@ -509,7 +509,7 @@ object ParallelRangeDownloader {
         if (onProgress == null) return
         val now = System.nanoTime()
         val prev = lastReportNs.get()
-        if (now - prev >= PROGRESS_INTERVAL_MS * 1_000_000L && lastReportNs.compareAndSet(prev, now)) {
+        if ((prev == 0L || now - prev >= PROGRESS_INTERVAL_MS * 1_000_000L) && lastReportNs.compareAndSet(prev, now)) {
             onProgress(downloaded, totalBytes, computeSpeedBytesPerSec(downloaded, startedAtNs))
         }
     }

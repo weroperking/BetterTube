@@ -1,11 +1,15 @@
 package com.bettertube.app.ui
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -119,17 +123,16 @@ import com.bettertube.app.ui.page.play.PlayTabScreen
 import com.bettertube.app.ui.page.settings.RegionSettingsScreen
 import com.bettertube.app.ui.page.settings.SettingsTabRoot
 import com.bettertube.app.ui.components.AppOpenMascotOverlay
-import com.bettertube.app.ui.components.FirstLaunchWelcomeDialog
+import com.bettertube.app.ui.components.InternalMediaViewerDialog
+import com.bettertube.app.ui.components.MediaViewerItem
 import com.bettertube.app.ui.components.OtaUpdateDialog
+import com.bettertube.app.ui.components.SearchBackgroundMosaic
 import com.bettertube.app.ui.components.UserJotWidgetView
 import com.bettertube.app.ui.components.player.BetterTubeMiniPlayerBar
 import com.bettertube.app.ui.page.download.YouTubeWatchScreen
+import com.bettertube.app.player.AudioStreamCache
 import com.bettertube.app.player.BetterTubePlayerController
 import com.bettertube.app.player.MiniPlayerTrack
-import com.bettertube.app.util.FastExtractResult
-import com.bettertube.app.util.FastMediaExtractor
-import com.bettertube.app.util.DownloadUtil
-import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.ui.theme.BetterTubeTheme
 import com.bettertube.app.ui.theme.betterTubeColors
 import com.bettertube.app.util.AccountAuthManager
@@ -195,6 +198,8 @@ fun BetterTubeAppShell(
     requestedVaultToken: Int = 0,
     requestedVaultCategory: MediaItemCategory? = null,
     onRequestedVaultConsumed: () -> Unit = {},
+    requestedOpenAudioPlayerToken: Int = 0,
+    onRequestedOpenAudioPlayerConsumed: () -> Unit = {},
     downloadTabViewModel: DownloadTabViewModel = koinViewModel(),
     accountViewModel: AccountViewModel = koinViewModel(),
 ) {
@@ -202,9 +207,27 @@ fun BetterTubeAppShell(
     val lifecycleOwner = LocalLifecycleOwner.current
     val windowInfo = LocalWindowInfo.current
     val shellScope = rememberCoroutineScope()
+    var hasRequestedAudioNotifPerm by rememberSaveable { mutableStateOf(false) }
+    val audioNotificationPermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+    val ensureAudioNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasRequestedAudioNotifPerm) {
+            val granted =
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                hasRequestedAudioNotifPerm = true
+                runCatching {
+                    audioNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
     var showYouTubeSignIn by rememberSaveable { mutableStateOf(false) }
     var signInClearExisting by rememberSaveable { mutableStateOf(false) }
-    var showWelcomeDialog by rememberSaveable { mutableStateOf(WELCOME_DIALOG.getInt(1) == 1) }
+    val showWelcomeDialog = false
     var showAppOpenSplash by rememberSaveable { mutableStateOf(false) }
 
     val mandatoryUpdateState by UpdateUtil.mandatoryUpdateState.collectAsStateWithLifecycle()
@@ -368,12 +391,13 @@ fun BetterTubeAppShell(
         requestedVaultToken = requestedVaultToken,
         requestedVaultCategory = requestedVaultCategory,
         onRequestedVaultConsumed = onRequestedVaultConsumed,
-        showWelcomeDialog = showWelcomeDialog,
-        showAppOpenSplash = showAppOpenSplash && !showWelcomeDialog && !isMandatoryUpdateBlocking,
+        requestedOpenAudioPlayerToken = requestedOpenAudioPlayerToken,
+        onRequestedOpenAudioPlayerConsumed = onRequestedOpenAudioPlayerConsumed,
+        showWelcomeDialog = false,
+        showAppOpenSplash = showAppOpenSplash && !isMandatoryUpdateBlocking,
         onFinishAppOpenSplash = { showAppOpenSplash = false },
         onDismissWelcomeDialog = {
             WELCOME_DIALOG.updateInt(0)
-            showWelcomeDialog = false
             showAppOpenSplash = false
         },
         mandatoryUpdateState = mandatoryUpdateState,
@@ -440,53 +464,48 @@ fun BetterTubeAppShell(
         onVideoClick = downloadTabViewModel::openQualitySheetForVideo,
         onSongClick = downloadTabViewModel::openQualitySheetForSong,
         onPlayMusicSong = { song ->
-            shellScope.launch {
-                val streamUrl =
-                    withContext(Dispatchers.IO) {
-                        val fast =
-                            runCatching { FastMediaExtractor.tryFastExtractBeforeYtDlp(song.url) }
-                                .getOrNull()
-                        val info: VideoInfo? =
-                            when (fast) {
-                                is FastExtractResult.SingleInfo -> fast.info
-                                else ->
-                                    runCatching {
-                                        DownloadUtil.getPlaylistOrVideoInfo(
-                                            playlistURL = song.url,
-                                            downloadPreferences =
-                                                DownloadUtil.DownloadPreferences.createFromPreferences(),
-                                        ).getOrNull()
-                                    }.getOrNull() as? VideoInfo
-                            }
-                        val formats = info?.formats.orEmpty()
-                        formats
-                            .filter { !it.url.isNullOrBlank() && it.containsAudio() && !it.containsVideo() }
-                            .maxByOrNull { it.abr ?: 0.0 }
-                            ?.url
-                            ?: formats.firstOrNull { !it.url.isNullOrBlank() && it.containsAudio() }?.url
-                            ?: info?.requestedFormats?.firstOrNull { !it.url.isNullOrBlank() && it.containsAudio() }?.url
-                            ?: info?.requestedDownloads?.firstOrNull { !it.url.isNullOrBlank() }?.url
-                    }
-                if (!streamUrl.isNullOrBlank()) {
-                    BetterTubePlayerController.playTrack(
-                        context = context,
-                        track =
-                            MiniPlayerTrack(
-                                id = song.id,
-                                title = song.title,
-                                artist = song.artistName.ifBlank { song.playCountText },
-                                artworkUrl = song.artworkUrl.orEmpty(),
-                                sourceUri = streamUrl,
-                            ),
+            ensureAudioNotificationPermission()
+            val cached = AudioStreamCache.get(song.url)
+            val track =
+                MiniPlayerTrack(
+                    id = song.id,
+                    title = song.title,
+                    artist = song.artistName.ifBlank { song.playCountText },
+                    artworkUrl = song.artworkUrl.orEmpty(),
+                    sourceUri = cached?.url ?: AudioStreamCache.buildLazyMusicUri(song.url),
+                    pageUrl = song.url,
+                    httpHeaders = cached?.headers.orEmpty(),
+                )
+            BetterTubePlayerController.playTrack(
+                context = context,
+                track = track,
+                queue = listOf(track),
+                autoPlay = true,
+            )
+        },
+        onPlayMusicSongQueue = { song, queueSongs ->
+            ensureAudioNotificationPermission()
+            val sourceList = if (queueSongs.any { it.id == song.id }) queueSongs else listOf(song)
+            val miniQueue =
+                sourceList.map { entry ->
+                    val cached = AudioStreamCache.get(entry.url)
+                    MiniPlayerTrack(
+                        id = entry.id,
+                        title = entry.title,
+                        artist = entry.artistName.ifBlank { entry.playCountText },
+                        artworkUrl = entry.artworkUrl.orEmpty(),
+                        sourceUri = cached?.url ?: AudioStreamCache.buildLazyMusicUri(entry.url),
+                        pageUrl = entry.url,
+                        httpHeaders = cached?.headers.orEmpty(),
                     )
-                } else {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.youtube_watch_stream_error),
-                        Toast.LENGTH_SHORT,
-                    ).show()
                 }
-            }
+            val activeTrack = miniQueue.firstOrNull { it.id == song.id } ?: miniQueue.first()
+            BetterTubePlayerController.playTrack(
+                context = context,
+                track = activeTrack,
+                queue = miniQueue,
+                autoPlay = true,
+            )
         },
         onOpenUrlForDownload = downloadTabViewModel::fetchAndOpenQualitySheet,
         onOpenUrlFromBrowser = downloadTabViewModel::fetchAndOpenFromBrowser,
@@ -588,6 +607,7 @@ private fun BetterTubeShellContent(
     onVideoClick: (FeedVideoItem) -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
     onPlayMusicSong: (FeedMusicItem) -> Unit = onSongClick,
+    onPlayMusicSongQueue: ((FeedMusicItem, List<FeedMusicItem>) -> Unit)? = null,
     onOpenUrlForDownload: (String) -> Unit,
     onOpenUrlFromBrowser: (url: String, preferAudio: Boolean, headers: BrowserHeaderOverrides) -> Unit,
     onDirectDownloadFromBrowser: (item: SniffedMediaItem, headers: BrowserHeaderOverrides) -> Unit,
@@ -616,6 +636,8 @@ private fun BetterTubeShellContent(
     requestedVaultToken: Int = 0,
     requestedVaultCategory: MediaItemCategory? = null,
     onRequestedVaultConsumed: () -> Unit = {},
+    requestedOpenAudioPlayerToken: Int = 0,
+    onRequestedOpenAudioPlayerConsumed: () -> Unit = {},
     showWelcomeDialog: Boolean = false,
     showAppOpenSplash: Boolean = false,
     onFinishAppOpenSplash: () -> Unit = {},
@@ -633,8 +655,18 @@ private fun BetterTubeShellContent(
     var settingsShowsBottomBar by rememberSaveable { mutableStateOf(true) }
     var settingsVaultToken by remember { mutableIntStateOf(0) }
     var settingsVaultCategory by remember { mutableStateOf<MediaItemCategory?>(null) }
+    var showActiveAudioViewer by rememberSaveable { mutableStateOf(false) }
     val miniPlayerState by BetterTubePlayerController.state.collectAsStateWithLifecycle()
     val shellContext = LocalContext.current
+
+    LaunchedEffect(requestedOpenAudioPlayerToken) {
+        if (requestedOpenAudioPlayerToken > 0) {
+            if (BetterTubePlayerController.state.value != null) {
+                showActiveAudioViewer = true
+            }
+            onRequestedOpenAudioPlayerConsumed()
+        }
+    }
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -773,12 +805,11 @@ private fun BetterTubeShellContent(
                                     BetterTubePlayerController.skipNext()
                                 },
                                 onDismiss = {
+                                    showActiveAudioViewer = false
                                     BetterTubePlayerController.stopAndClear(shellContext)
                                 },
                                 onOpenFullPlayer = {
-                                    if (!activeMini.track.sourceUri.startsWith("http")) {
-                                        selectedTab = BottomTab.Play
-                                    }
+                                    showActiveAudioViewer = true
                                 },
                             )
                         }
@@ -837,6 +868,7 @@ private fun BetterTubeShellContent(
                                     onYouTubeVideoWatch = { video -> activeWatchVideo = video },
                                     onSongClick = onSongClick,
                                     onPlayMusicSong = onPlayMusicSong,
+                                    onPlayMusicSongQueue = onPlayMusicSongQueue,
                                     onOpenPlatformHowTo = { platform ->
                                         activeHowToPlatformName = platform.id.name
                                     },
@@ -909,10 +941,6 @@ private fun BetterTubeShellContent(
     val isMandatoryUpdateBlocking =
         mandatoryUpdateState is UpdateUtil.MandatoryUpdateUiState.Available
 
-    if (showWelcomeDialog && !isMandatoryUpdateBlocking) {
-        FirstLaunchWelcomeDialog(onGetStarted = onDismissWelcomeDialog)
-    }
-
     if (showDownloadStartedDialog && !isMandatoryUpdateBlocking) {
         DownloadStartedDialog(
             onViewDownloads = {
@@ -937,6 +965,31 @@ private fun BetterTubeShellContent(
         onFinished = onFinishAppOpenSplash,
         modifier = Modifier.fillMaxSize(),
     )
+
+    val openMiniState = miniPlayerState
+    if (showActiveAudioViewer && openMiniState != null) {
+        val viewerItems =
+            remember(openMiniState.queue) {
+                openMiniState.queue.map { t ->
+                    MediaViewerItem(
+                        id = t.id,
+                        mediaPath = t.sourceUri,
+                        title = t.title,
+                        subtitle = t.artist.ifBlank { null },
+                        category = MediaItemCategory.Music,
+                        thumbnailUrl = t.artworkUrl.ifBlank { null },
+                    )
+                }
+            }
+        InternalMediaViewerDialog(
+            items = viewerItems,
+            initialIndex = openMiniState.currentIndex,
+            autoPlayInitialItem = openMiniState.isPlaying || openMiniState.isBuffering,
+            onDismiss = { showActiveAudioViewer = false },
+        )
+    } else if (showActiveAudioViewer) {
+        showActiveAudioViewer = false
+    }
 }
 
 @Composable
@@ -1173,6 +1226,7 @@ private fun DownloadTabContent(
     onYouTubeVideoWatch: (FeedVideoItem) -> Unit = onVideoClick,
     onSongClick: (FeedMusicItem) -> Unit,
     onPlayMusicSong: (FeedMusicItem) -> Unit = onSongClick,
+    onPlayMusicSongQueue: ((FeedMusicItem, List<FeedMusicItem>) -> Unit)? = null,
     onOpenPlatformHowTo: (PlatformInfo) -> Unit,
     onOpenPlatformInBrowser: (PlatformInfo) -> Unit,
     onOpenUrlInBrowser: (String) -> Unit,
@@ -1219,44 +1273,55 @@ private fun DownloadTabContent(
             )
         }
     } else {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            DownloadTopTabRow(
-                tabs = topTabs,
-                selectedIndex = pagerState.currentPage,
-                onTabSelected = { index ->
-                    scope.launch { pagerState.animateScrollToPage(index) }
-                },
-                modifier = Modifier.padding(top = 12.dp),
-            )
+        val showSearchHomeBackdrop =
+            pagerState.currentPage == 0 && searchState is SearchUiState.Idle
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (showSearchHomeBackdrop) {
+                SearchBackgroundMosaic(
+                    modifier =
+                        Modifier.align(Alignment.TopCenter)
+                            .testTag("search_hero_backdrop")
+                )
+            }
+            Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                DownloadTopTabRow(
+                    tabs = topTabs,
+                    selectedIndex = pagerState.currentPage,
+                    onTabSelected = { index ->
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                    modifier = Modifier.padding(top = 12.dp),
+                )
 
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize().weight(1f).testTag("download_top_pager"),
-            ) { page ->
-                when (topTabs[page]) {
-                    DownloadTopTab.Search ->
-                        SearchTabScreen(
-                            query = searchQuery,
-                            searchState = searchState,
-                            clipboardBannerUrl = clipboardBannerUrl,
-                            onQueryChange = onQueryChange,
-                            onSubmitQuery = onSubmitQuery,
-                            onClearSearch = onClearSearch,
-                            onDismissClipboardBanner = onDismissClipboardBanner,
-                            onAcceptClipboardBanner = onAcceptClipboardBanner,
-                            onVideoClick = onVideoClick,
-                            onRetrySearch = onSubmitQuery,
-                            onOpenInBrowser = onOpenUrlInBrowser,
-                            isSearchActive = false,
-                            hotSearches = hotSearches,
-                            searchSuggestions = searchSuggestions,
-                            onActivateSearch = onActivateSearch,
-                            onDeactivateSearch = onDeactivateSearch,
-                            onSelectHotSearch = onSelectHotSearch,
-                            onViewAllSites = {
-                                scope.launch { pagerState.animateScrollToPage(topTabs.indexOf(DownloadTopTab.More)) }
-                            },
-                        )
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize().weight(1f).testTag("download_top_pager"),
+                ) { page ->
+                    when (topTabs[page]) {
+                        DownloadTopTab.Search ->
+                            SearchTabScreen(
+                                query = searchQuery,
+                                searchState = searchState,
+                                clipboardBannerUrl = clipboardBannerUrl,
+                                onQueryChange = onQueryChange,
+                                onSubmitQuery = onSubmitQuery,
+                                onClearSearch = onClearSearch,
+                                onDismissClipboardBanner = onDismissClipboardBanner,
+                                onAcceptClipboardBanner = onAcceptClipboardBanner,
+                                onVideoClick = onVideoClick,
+                                onRetrySearch = onSubmitQuery,
+                                onOpenInBrowser = onOpenUrlInBrowser,
+                                isSearchActive = false,
+                                hotSearches = hotSearches,
+                                searchSuggestions = searchSuggestions,
+                                onActivateSearch = onActivateSearch,
+                                onDeactivateSearch = onDeactivateSearch,
+                                onSelectHotSearch = onSelectHotSearch,
+                                onViewAllSites = {
+                                    scope.launch { pagerState.animateScrollToPage(topTabs.indexOf(DownloadTopTab.More)) }
+                                },
+                                showBackdrop = false,
+                            )
 
                     DownloadTopTab.YouTube ->
                     YouTubeFeedTab(
@@ -1288,6 +1353,7 @@ private fun DownloadTabContent(
                         onToggleMixes = onToggleMixes,
                         onSongClick = onSongClick,
                         onPlaySong = onPlayMusicSong,
+                        onPlaySongQueue = onPlayMusicSongQueue,
                         onPlaylistClick = onPlaylistClick,
                         onImportPlaylistClick = onImportPlaylistClick,
                         musicSearchQuery = musicSearchQuery,
@@ -1324,6 +1390,7 @@ private fun DownloadTabContent(
                         onSignInClick = onSignInClick,
                         onVideoClick = onVideoClick,
                     )
+                }
             }
         }
     }

@@ -132,7 +132,13 @@ object VaultShareHelper {
         val allResolvedOriginalPaths = mutableListOf<String>()
 
         grouped.forEach { (category, groupUris) ->
-            val outcome = MediaLibraryActions.importMediaIntoVault(context, groupUris, category)
+            val outcome =
+                MediaLibraryActions.importMediaIntoVault(
+                    context = context,
+                    uris = groupUris,
+                    category = category,
+                    syncIndexAtEnd = false,
+                )
             val imported = outcome.importedCount
             totalLocked += imported
             totalDeletedDirectly += outcome.deletedDirectlyCount
@@ -144,6 +150,9 @@ object VaultShareHelper {
                 bestCount = imported
                 bestCategory = category
             }
+        }
+        if (totalLocked > 0) {
+            VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
         }
 
         val fallbackCategory = grouped.keys.firstOrNull() ?: MediaItemCategory.Video

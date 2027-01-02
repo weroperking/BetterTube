@@ -354,6 +354,7 @@ fun MusicFeedTab(
     onToggleMixes: () -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
     onPlaySong: (FeedMusicItem) -> Unit = onSongClick,
+    onPlaySongQueue: ((FeedMusicItem, List<FeedMusicItem>) -> Unit)? = null,
     onPlaylistClick: (LibraryPlaylistCollage) -> Unit = {},
     onImportPlaylistClick: (() -> Unit)? = null,
     musicSearchQuery: String = "",
@@ -416,6 +417,7 @@ fun MusicFeedTab(
                 onRetrySearch = onSubmitMusicSearch,
                 onSongClick = onSongClick,
                 onPlaySong = onPlaySong,
+                onPlaySongQueue = onPlaySongQueue,
                 onPlaylistClick = onPlaylistClick,
                 modifier = Modifier.weight(1f),
             )
@@ -458,6 +460,10 @@ fun MusicFeedTab(
                     EmptyFeedMessage(onRefresh = onRetry, modifier = Modifier.weight(1f))
                 } else {
                     val visibleMixes = if (mixesExpanded) mixes else mixes.take(4)
+                    val feedQueue =
+                        remember(charts, visibleMixes, trending) {
+                            (charts + visibleMixes + trending).distinctBy { it.id }
+                        }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().weight(1f).testTag("music_feed_list"),
                         contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
@@ -540,7 +546,9 @@ fun MusicFeedTab(
                                     title = song.title,
                                     artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                     artworkUrl = song.artworkUrl,
-                                    onClick = { onPlaySong(song) },
+                                    onClick = {
+                                        onPlaySongQueue?.invoke(song, feedQueue) ?: onPlaySong(song)
+                                    },
                                     onDownloadClick = { onSongClick(song) },
                                     testTag = "music_chart_row_${song.id}",
                                 )
@@ -556,7 +564,9 @@ fun MusicFeedTab(
                                     title = song.title,
                                     artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                     artworkUrl = song.artworkUrl,
-                                    onClick = { onPlaySong(song) },
+                                    onClick = {
+                                        onPlaySongQueue?.invoke(song, feedQueue) ?: onPlaySong(song)
+                                    },
                                     onDownloadClick = { onSongClick(song) },
                                     testTag = "music_mix_row_${song.id}",
                                 )
@@ -597,7 +607,9 @@ fun MusicFeedTab(
                                     title = song.title,
                                     artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                     artworkUrl = song.artworkUrl,
-                                    onClick = { onPlaySong(song) },
+                                    onClick = {
+                                        onPlaySongQueue?.invoke(song, feedQueue) ?: onPlaySong(song)
+                                    },
                                     onDownloadClick = { onSongClick(song) },
                                     testTag = "music_trending_row_${song.id}",
                                 )
@@ -796,6 +808,7 @@ private fun MusicSearchResultsBody(
     onRetrySearch: () -> Unit,
     onSongClick: (FeedMusicItem) -> Unit,
     onPlaySong: (FeedMusicItem) -> Unit = onSongClick,
+    onPlaySongQueue: ((FeedMusicItem, List<FeedMusicItem>) -> Unit)? = null,
     onPlaylistClick: (LibraryPlaylistCollage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -892,7 +905,9 @@ private fun MusicSearchResultsBody(
                                 title = song.title,
                                 artistAndPlays = song.playCountText.ifEmpty { song.artistName },
                                 artworkUrl = song.artworkUrl,
-                                onClick = { onPlaySong(song) },
+                                onClick = {
+                                    onPlaySongQueue?.invoke(song, result.songs) ?: onPlaySong(song)
+                                },
                                 onDownloadClick = { onSongClick(song) },
                                 testTag = "music_search_song_${song.id}",
                             )

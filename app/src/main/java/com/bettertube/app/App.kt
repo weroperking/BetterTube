@@ -14,6 +14,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import androidx.core.content.getSystemService
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import com.bettertube.app.data.FeedRepository
 import com.bettertube.app.data.YtDlpFeedRepository
 import com.bettertube.app.download.DownloaderV2
@@ -57,6 +59,7 @@ import com.bettertube.app.util.SDCARD_DOWNLOAD
 import com.bettertube.app.util.SDCARD_URI
 import com.bettertube.app.util.UpdateUtil
 import com.bettertube.app.util.VaultEccMirror
+import com.bettertube.app.util.VaultMediaStreaming
 import com.bettertube.app.util.VIDEO_DIRECTORY
 import com.bettertube.app.util.YT_DLP_VERSION
 import com.tencent.mmkv.MMKV
@@ -77,7 +80,9 @@ import org.koin.core.context.startKoin
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
-class App : Application() {
+class App : Application(), ImageLoaderFactory {
+    override fun newImageLoader(): ImageLoader = VaultMediaStreaming.getVaultImageLoader(this)
+
     override fun onCreate() {
         super.onCreate()
         MMKV.initialize(this)
@@ -182,7 +187,7 @@ class App : Application() {
         audioDownloadDir = FileUtil.getBetterTubeAudiosDirectory(ensureExists = false).absolutePath
         imageDownloadDir = FileUtil.getBetterTubeImagesDirectory(ensureExists = false).absolutePath
 
-        applicationScope.launch(Dispatchers.Default) {
+        applicationScope.launch(Dispatchers.IO) {
             runCatching {
                 FileUtil.getBetterTubeRootDirectory(ensureExists = true)
                 FileUtil.getBetterTubeVideosDirectory(ensureExists = true)

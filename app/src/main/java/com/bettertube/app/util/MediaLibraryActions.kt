@@ -328,7 +328,7 @@ object MediaLibraryActions {
                 migrated++
             }
             if (migrated > 0) {
-                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
             }
             migrated
         }
@@ -388,7 +388,7 @@ object MediaLibraryActions {
             }
             DatabaseUtil.updateInfoList(updatedItems)
             if (touchedVault) {
-                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
             }
             if (pathsToRescan.isNotEmpty()) {
                 MediaScannerConnection.scanFile(
@@ -409,30 +409,29 @@ object MediaLibraryActions {
             val key = VaultCryptoEngine.ensureActiveKeyForWrite(context)
             val blobFile = VaultCryptoEngine.newEncryptedBlobFile(context, isThumb = false)
             val category = item.mediaCategory()
-            val enrichedMeta = extractLocalMediaMetadata(context, item)
-
             var pendingDeleteUri: Uri? = null
             var encryptedPlaintextSize = 0L
-
             val srcFile = File(item.videoPath)
             val srcUri = item.videoPath.takeIf { it.startsWith("content://") }?.let { Uri.parse(it) }
-            val precomputedVideoThumb =
-                if (
-                    item.thumbnailUrl.isBlank() &&
-                        category == MediaItemCategory.Video &&
-                        !VaultCryptoEngine.isBtSecFile(srcFile)
-                ) {
+            val isAlreadyEncryptedSrc = srcFile.isFile && VaultCryptoEngine.isBtSecFile(srcFile)
+            val needsMetaProbe =
+                item.durationSeconds <= 0 ||
+                    item.qualityTag.isBlank() ||
+                    (item.thumbnailUrl.isBlank() && category == MediaItemCategory.Video)
+            val singleProbe =
+                if (!isAlreadyEncryptedSrc && needsMetaProbe && category != MediaItemCategory.Picture) {
                     probeAndEncryptPlaintextMedia(
                         context = context,
                         category = category,
                         localPath = srcFile.takeIf { it.isFile }?.absolutePath,
                         uri = srcUri,
                         key = key,
-                        captureThumbnail = true,
-                    ).encryptedThumbPath.takeIf { it.isNotBlank() }
+                        captureThumbnail = item.thumbnailUrl.isBlank() && category == MediaItemCategory.Video,
+                    )
                 } else {
-                    null
+                    PlaintextMediaProbe()
                 }
+            val precomputedVideoThumb = singleProbe.encryptedThumbPath.takeIf { it.isNotBlank() }
 
             val encryptedOk =
                 when {
@@ -445,7 +444,12 @@ object MediaLibraryActions {
                         runCatching {
                                 BufferedInputStream(srcFile.inputStream(), 256 * 1024).use { input ->
                                     encryptedPlaintextSize =
-                                        VaultCryptoEngine.encryptStreamToFile(input, blobFile, key)
+                                        VaultCryptoEngine.encryptStreamToFile(
+                                            input,
+                                            blobFile,
+                                            key,
+                                            chunkSize = VaultCryptoEngine.FAST_CHUNK_SIZE,
+                                        )
                                 }
                                 true
                             }
@@ -456,7 +460,12 @@ object MediaLibraryActions {
                                 context.contentResolver.openInputStream(srcUri)?.use { raw ->
                                     BufferedInputStream(raw, 256 * 1024).use { input ->
                                         encryptedPlaintextSize =
-                                            VaultCryptoEngine.encryptStreamToFile(input, blobFile, key)
+                                            VaultCryptoEngine.encryptStreamToFile(
+                                                input,
+                                                blobFile,
+                                                key,
+                                                chunkSize = VaultCryptoEngine.FAST_CHUNK_SIZE,
+                                            )
                                     }
                                 } ?: return@runCatching false
                                 true
@@ -555,17 +564,16 @@ object MediaLibraryActions {
                     videoPath = finalBlobPath,
                     thumbnailUrl = finalThumbPath,
                     durationSeconds =
-                        enrichedMeta.durationSeconds.takeIf { it > 0 } ?: item.durationSeconds,
+                        singleProbe.durationSeconds.takeIf { it > 0 } ?: item.durationSeconds,
                     fileSizeBytes =
                         encryptedPlaintextSize.takeIf { it > 0L }
-                            ?: enrichedMeta.fileSizeBytes.takeIf { it > 0L }
                             ?: item.fileSizeBytes,
-                    qualityTag = enrichedMeta.qualityTag.ifBlank { item.qualityTag },
-                    hasSubtitles = enrichedMeta.hasSubtitles || item.hasSubtitles,
+                    qualityTag = singleProbe.qualityTag.ifBlank { item.qualityTag },
+                    hasSubtitles = item.hasSubtitles,
                     isVaulted = true,
                 )
             )
-            VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
             VaultMoveOutcome(moved = true, pendingDeleteUri = pendingDeleteUri)
         }
 
@@ -573,6 +581,7 @@ object MediaLibraryActions {
         context: Context,
         uris: List<Uri>,
         category: MediaItemCategory,
+        syncIndexAtEnd: Boolean = true,
     ): VaultImportOutcome =
         withContext(Dispatchers.IO) {
             if (uris.isEmpty()) return@withContext VaultImportOutcome(0)
@@ -619,7 +628,12 @@ object MediaLibraryActions {
                             context.contentResolver.openInputStream(uri)?.use { raw ->
                                 BufferedInputStream(raw, 256 * 1024).use { buffered ->
                                     plaintextSize =
-                                        VaultCryptoEngine.encryptStreamToFile(buffered, blobFile, key)
+                                        VaultCryptoEngine.encryptStreamToFile(
+                                            buffered,
+                                            blobFile,
+                                            key,
+                                            chunkSize = VaultCryptoEngine.FAST_CHUNK_SIZE,
+                                        )
                                 }
                             } ?: return@runCatching false
                             true
@@ -709,8 +723,8 @@ object MediaLibraryActions {
                 importedCount++
             }
 
-            if (importedCount > 0) {
-                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            if (importedCount > 0 && syncIndexAtEnd) {
+                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
             }
             VaultImportOutcome(
                 importedCount = importedCount,
@@ -832,7 +846,7 @@ object MediaLibraryActions {
             }
             if (updated.isNotEmpty()) {
                 DatabaseUtil.updateInfoList(updated)
-                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
                 if (scanPaths.isNotEmpty()) {
                     MediaScannerConnection.scanFile(context, scanPaths.toTypedArray(), null, null)
                 }
@@ -921,7 +935,7 @@ object MediaLibraryActions {
                 }
             }
             DatabaseUtil.deleteInfoList(items, deleteFile = true)
-            VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+            VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
             items.size
         }
 
@@ -960,7 +974,7 @@ object MediaLibraryActions {
             if (srcFile.exists() && VaultCryptoEngine.isEncryptedVaultPath(item.videoPath)) {
                 val updated = item.copy(videoTitle = sanitized)
                 DatabaseUtil.updateInfo(updated)
-                VaultCryptoEngine.syncVaultIndexFromDatabase(context)
+                VaultCryptoEngine.syncVaultIndexAndScheduleMirror(context)
                 return@withContext Result.success(updated)
             }
 
@@ -1352,7 +1366,7 @@ object MediaLibraryActions {
         val destFile = uniqueFile(destDir, cleanBase, ext)
         val directResult =
             runCatching {
-                destFile.outputStream().use { out ->
+                java.io.BufferedOutputStream(destFile.outputStream(), 256 * 1024).use { out ->
                     VaultCryptoEngine.decryptFileToStream(secFile, out, key)
                 }
                 check(destFile.exists() && destFile.length() == expectedSize) {

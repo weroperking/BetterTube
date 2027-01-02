@@ -43,6 +43,7 @@ import com.bettertube.app.util.RES_2160P
 import com.bettertube.app.util.RES_360P
 import com.bettertube.app.util.RES_480P
 import com.bettertube.app.util.RES_720P
+import com.bettertube.app.util.VaultMediaStreaming
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.YouTubeMusicSyncHelper
 import com.yausername.youtubedl_android.YoutubeDL
@@ -53,6 +54,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -119,14 +121,33 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private val stateLock = Any()
     private val taskStateMap = mutableStateMapOf<Task, Task.State>()
     private val snapshotFlow = snapshotFlow { synchronized(stateLock) { taskStateMap.toMap() } }
-    private val imageLoader by lazy { ImageLoader(appContext) }
+    private val imageLoader: ImageLoader get() = VaultMediaStreaming.getVaultImageLoader(appContext)
     @Volatile private var isServiceTimedOut = false
+
+    private fun Map<Task, Task.State>.lifecycleSignature(): List<Triple<String, Int, Boolean>> =
+        entries
+            .map { (task, state) ->
+                val phase =
+                    when (state.downloadState) {
+                        is Idle -> 0
+                        is FetchingInfo -> 1
+                        ReadyWithInfo -> 2
+                        is Running -> 3
+                        is Canceled -> 4
+                        is Error -> 5
+                        is Completed -> 6
+                    }
+                Triple(task.id, phase, state.videoInfo != null)
+            }
+            .sortedBy { it.first }
 
     init {
         scope.launch(Dispatchers.Default) {
             snapshotFlow
+                .map { it.lifecycleSignature() to it.countRunning() }
+                .distinctUntilChanged()
                 .onEach { doYourWork() }
-                .map { it.countRunning() }
+                .map { (_, runningCount) -> runningCount }
                 .distinctUntilChanged()
                 .collect { if (it > 0) App.startService() else App.stopService() }
         }
@@ -136,9 +157,17 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
 
             snapshotFlow
                 .map { it.filter { entry -> entry.value.downloadState !is Completed } }
-                .distinctUntilChanged()
+                .distinctUntilChanged { old, new ->
+                    old.keys == new.keys &&
+                        old.all { (task, oldState) ->
+                            val newState = new[task] ?: return@all false
+                            oldState.downloadState::class == newState.downloadState::class &&
+                                oldState.viewState.title == newState.viewState.title &&
+                                oldState.videoInfo?.id == newState.videoInfo?.id
+                        }
+                }
+                .debounce(1_000L)
                 .collect {
-                    it.forEach { entry -> Log.d(TAG, entry.value.viewState.title) }
                     PreferenceUtil.encodeTaskListBackup(it)
                 }
         }

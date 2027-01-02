@@ -3680,11 +3680,22 @@ object FastMediaExtractor {
                 for (i in 0 until clients.size) {
                     val info = resultsChannel.receive()
                     if (info != null) {
+                        val fmts = info.formats.orEmpty()
+                        val hasDirectVideo =
+                            fmts.any { fmt ->
+                                !fmt.url.isNullOrBlank() && fmt.url.startsWith("http") && fmt.containsVideo()
+                            }
+                        val hasDirectAudio =
+                            fmts.any { fmt ->
+                                !fmt.url.isNullOrBlank() && fmt.url.startsWith("http") && fmt.containsAudio()
+                            }
                         val hasDirectStreamUrl =
-                            info.formats.orEmpty().any { fmt -> !fmt.url.isNullOrBlank() && fmt.url.startsWith("http") }
-                        if (hasDirectStreamUrl) {
+                            fmts.any { fmt -> !fmt.url.isNullOrBlank() && fmt.url.startsWith("http") }
+                        if (hasDirectVideo && hasDirectAudio) {
                             winner = info
                             break
+                        } else if (hasDirectStreamUrl && fallbackCandidate == null) {
+                            fallbackCandidate = info
                         } else if (fallbackCandidate == null) {
                             fallbackCandidate = info
                         }
@@ -3790,6 +3801,21 @@ object FastMediaExtractor {
             if (streamingData != null) {
                 parseInnertubeFormats(streamingData.optJSONArray("formats"), isAdaptive = false, clientHeaders = clientHeaders, out = parsedFormats)
                 parseInnertubeFormats(streamingData.optJSONArray("adaptiveFormats"), isAdaptive = true, clientHeaders = clientHeaders, out = parsedFormats)
+                val hlsManifestUrl = streamingData.optString("hlsManifestUrl").takeIf { it.startsWith("http") }
+                if (hlsManifestUrl != null) {
+                    parsedFormats.add(
+                        Format(
+                            formatId = "hls_manifest",
+                            formatNote = "HLS",
+                            ext = "mp4",
+                            protocol = "m3u8_native",
+                            acodec = "mp4a.40.2",
+                            vcodec = "avc1.64001F",
+                            url = hlsManifestUrl,
+                            httpHeaders = clientHeaders.takeIf { it.isNotEmpty() },
+                        )
+                    )
+                }
             }
 
             // Ensure candidate formats are always available for the Quality Picker sheet

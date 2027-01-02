@@ -14,6 +14,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
@@ -33,7 +34,12 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -77,6 +83,8 @@ object VaultCryptoEngine {
     const val VAULT_INDEX_FILENAME = "vault_index.sec"
     const val ENCRYPTED_BLOB_EXTENSION = "sec"
     const val DEFAULT_CHUNK_SIZE = 64 * 1024
+    const val FAST_CHUNK_SIZE = 512 * 1024
+    private const val IO_BUFFER_BYTES = 256 * 1024
 
     private val MAGIC = byteArrayOf('B'.code.toByte(), 'T'.code.toByte(), 'S'.code.toByte(), 'E'.code.toByte(), 'C'.code.toByte(), '1'.code.toByte())
     private const val FORMAT_VERSION: Short = 1
@@ -90,6 +98,9 @@ object VaultCryptoEngine {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val keyLock = Any()
     private val indexLock = Any()
+    private val mirrorScheduleLock = Any()
+    private val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var pendingMirrorJob: Job? = null
 
     @Volatile
     private var activeVmkBytes: ByteArray? = null
@@ -334,21 +345,24 @@ object VaultCryptoEngine {
         destSecFile.parentFile?.mkdirs()
         val baseNonce = ByteArray(NONCE_BYTES).apply { SecureRandom().nextBytes(this) }
         val inBuf = ByteArray(chunkSize)
+        val outBuf = ByteArray(chunkSize + GCM_TAG_BYTES)
+        val chunkNonce = ByteArray(NONCE_BYTES)
+        val aadBuf = ByteArray(8)
         var totalPlaintext = 0L
         var chunkIndex = 0L
 
         val tmpOut = File(destSecFile.parentFile, "${destSecFile.name}.tmp")
         try {
-            RandomAccessFile(tmpOut, "rw").use { raf ->
-                val headerBuf = ByteBuffer.allocate(HEADER_SIZE)
-                headerBuf.put(MAGIC)
-                headerBuf.putShort(FORMAT_VERSION)
-                headerBuf.putInt(chunkSize)
-                headerBuf.putLong(0L)
-                headerBuf.put(baseNonce)
-                raf.write(headerBuf.array())
-
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val headerBuf = ByteBuffer.allocate(HEADER_SIZE).apply {
+                put(MAGIC)
+                putShort(FORMAT_VERSION)
+                putInt(chunkSize)
+                putLong(0L)
+                put(baseNonce)
+            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            BufferedOutputStream(FileOutputStream(tmpOut), IO_BUFFER_BYTES).use { out ->
+                out.write(headerBuf.array())
                 while (true) {
                     var filled = 0
                     while (filled < chunkSize) {
@@ -358,17 +372,21 @@ object VaultCryptoEngine {
                     }
                     if (filled == 0) break
 
-                    val chunkNonce = deriveChunkNonce(baseNonce, chunkIndex)
+                    writeLongBigEndian(chunkIndex, aadBuf)
+                    deriveChunkNonceInto(baseNonce, aadBuf, chunkNonce)
                     cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, chunkNonce))
-                    cipher.updateAAD(longToBytes(chunkIndex))
-                    val encryptedChunk = cipher.doFinal(inBuf, 0, filled)
-                    raf.write(encryptedChunk)
+                    cipher.updateAAD(aadBuf)
+                    val written = cipher.doFinal(inBuf, 0, filled, outBuf, 0)
+                    out.write(outBuf, 0, written)
 
                     totalPlaintext += filled
                     chunkIndex++
                     if (filled < chunkSize) break
                 }
+                out.flush()
+            }
 
+            RandomAccessFile(tmpOut, "rw").use { raf ->
                 raf.seek(12L)
                 raf.writeLong(totalPlaintext)
             }
@@ -397,30 +415,57 @@ object VaultCryptoEngine {
     }
 
     fun decryptFileToStream(secFile: File, output: OutputStream, key: SecretKey): Long {
-        RandomAccessFile(secFile, "r").use { raf ->
-            val header = readHeaderFromRaf(raf)
-            if (header.plaintextSize == 0L) return 0L
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            val chunkCount = ((header.plaintextSize + header.chunkSize - 1L) / header.chunkSize).toLong()
-            var remaining = header.plaintextSize
-            var totalWritten = 0L
+        val header = readHeader(secFile)
+        if (header.plaintextSize == 0L) return 0L
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val chunkCount = ((header.plaintextSize + header.chunkSize - 1L) / header.chunkSize)
+        val encBuf = ByteArray(header.chunkSize + GCM_TAG_BYTES)
+        val plainBuf = ByteArray(header.chunkSize)
+        val chunkNonce = ByteArray(NONCE_BYTES)
+        val aadBuf = ByteArray(8)
+        var remaining = header.plaintextSize
+        var totalWritten = 0L
 
-            raf.seek(HEADER_SIZE.toLong())
+        BufferedInputStream(FileInputStream(secFile), IO_BUFFER_BYTES).use { input ->
+            var skipped = 0L
+            while (skipped < HEADER_SIZE.toLong()) {
+                val s = input.skip(HEADER_SIZE.toLong() - skipped)
+                if (s > 0L) {
+                    skipped += s
+                } else {
+                    if (input.read() == -1) error("Unexpected EOF reading vault header")
+                    skipped++
+                }
+            }
+            val bufferedOut =
+                if (output is BufferedOutputStream || output is ByteArrayOutputStream) {
+                    output
+                } else {
+                    BufferedOutputStream(output, IO_BUFFER_BYTES)
+                }
             for (c in 0L until chunkCount) {
                 val expectedPlain = minOf(header.chunkSize.toLong(), remaining).toInt()
                 val encLen = expectedPlain + GCM_TAG_BYTES
-                val encBuf = ByteArray(encLen)
-                raf.readFully(encBuf)
-                val chunkNonce = deriveChunkNonce(header.baseNonce, c)
+                var readTotal = 0
+                while (readTotal < encLen) {
+                    val r = input.read(encBuf, readTotal, encLen - readTotal)
+                    if (r == -1) error("Unexpected EOF decrypting vault chunk $c")
+                    readTotal += r
+                }
+                writeLongBigEndian(c, aadBuf)
+                deriveChunkNonceInto(header.baseNonce, aadBuf, chunkNonce)
                 cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, chunkNonce))
-                cipher.updateAAD(longToBytes(c))
-                val plain = cipher.doFinal(encBuf)
-                output.write(plain)
-                totalWritten += plain.size
-                remaining -= plain.size
+                cipher.updateAAD(aadBuf)
+                val plainLen = cipher.doFinal(encBuf, 0, encLen, plainBuf, 0)
+                bufferedOut.write(plainBuf, 0, plainLen)
+                totalWritten += plainLen
+                remaining -= plainLen
             }
-            return totalWritten
+            if (bufferedOut !== output) {
+                bufferedOut.flush()
+            }
         }
+        return totalWritten
     }
 
     fun readHeader(secFile: File): BtSecHeader {
@@ -482,16 +527,29 @@ object VaultCryptoEngine {
     }
 
     internal fun deriveChunkNonce(baseNonce: ByteArray, chunkIndex: Long): ByteArray {
-        val out = baseNonce.copyOf()
+        val out = ByteArray(baseNonce.size)
         val idxBytes = longToBytes(chunkIndex)
-        for (i in 0 until 8) {
-            out[4 + i] = (out[4 + i].toInt() xor idxBytes[i].toInt()).toByte()
-        }
+        deriveChunkNonceInto(baseNonce, idxBytes, out)
         return out
     }
 
+    private fun deriveChunkNonceInto(baseNonce: ByteArray, idxBytes: ByteArray, out: ByteArray) {
+        System.arraycopy(baseNonce, 0, out, 0, baseNonce.size)
+        for (i in 0 until 8) {
+            out[4 + i] = (out[4 + i].toInt() xor idxBytes[i].toInt()).toByte()
+        }
+    }
+
+    private fun writeLongBigEndian(value: Long, dest: ByteArray) {
+        var v = value
+        for (i in 7 downTo 0) {
+            dest[i] = (v and 0xFFL).toByte()
+            v = v ushr 8
+        }
+    }
+
     private fun longToBytes(value: Long): ByteArray =
-        ByteBuffer.allocate(8).putLong(value).array()
+        ByteArray(8).also { writeLongBigEndian(value, it) }
 
     // ==================== Encrypted Metadata Index ====================
 
@@ -544,6 +602,31 @@ object VaultCryptoEngine {
             val vaulted = DatabaseUtil.getVaultItems()
             saveVaultIndex(context, vaulted, key)
             VaultEccMirror.syncMirror(context)
+        }
+    }
+
+    /**
+     * Persists the lightweight encrypted index immediately (<5ms) and coalesces the heavy ECC
+     * mirror sync (EC P-256 + MediaStore/SAF blob copies) onto a background coroutine so Vault
+     * lock, share, delete, unlock, and rename actions complete instantly.
+     */
+    suspend fun syncVaultIndexAndScheduleMirror(context: Context) {
+        withContext(Dispatchers.IO) {
+            val key = getActiveKeyIfUnlocked() ?: return@withContext
+            val vaulted = DatabaseUtil.getVaultItems()
+            saveVaultIndex(context, vaulted, key)
+            scheduleAsyncMirrorSync(context.applicationContext)
+        }
+    }
+
+    fun scheduleAsyncMirrorSync(appContext: Context, debounceMs: Long = 250L) {
+        synchronized(mirrorScheduleLock) {
+            pendingMirrorJob?.cancel()
+            pendingMirrorJob =
+                mirrorScope.launch {
+                    delay(debounceMs)
+                    runCatching { VaultEccMirror.syncMirror(appContext) }
+                }
         }
     }
 

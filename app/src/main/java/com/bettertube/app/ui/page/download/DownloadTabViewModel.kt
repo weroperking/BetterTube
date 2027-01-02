@@ -25,6 +25,7 @@ import com.bettertube.app.util.PlaylistResult
 import com.bettertube.app.util.PreferenceUtil
 import com.bettertube.app.util.VideoInfo
 import com.bettertube.app.util.extractUrlFromSharedText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -179,8 +180,10 @@ class DownloadTabViewModel(
     private var musicSearchJob: Job? = null
 
     init {
-        hydrateFromCache()
-        prefetchAllFeeds()
+        viewModelScope.launch(Dispatchers.IO) {
+            hydrateFromCache()
+            prefetchAllFeeds()
+        }
         viewModelScope.launch {
             AccountAuthManager.accountState
                 .map { it.isSignedIn to it.restrictedModeEnabled }
@@ -221,17 +224,17 @@ class DownloadTabViewModel(
 
     private fun hydrateFromCache() {
         val scopeKey = currentScopeKey()
-        FeedCacheStore.getHotSearches()?.data?.takeIf { it.isNotEmpty() }?.let {
-            _hotSearches.value = it
+        FeedCacheStore.getHotSearches()?.data?.takeIf { it.isNotEmpty() }?.let { cachedHot ->
+            if (_hotSearches.value.isEmpty()) _hotSearches.value = cachedHot
         }
-        FeedCacheStore.get<List<FeedVideoItem>>("${YtDlpFeedRepository.YOUTUBE_CACHE_PREFIX}$scopeKey")?.data?.takeIf { it.isNotEmpty() }?.let {
-            _youtubeFeedState.value = FeedUiState.Success(it)
+        FeedCacheStore.get<List<FeedVideoItem>>("${YtDlpFeedRepository.YOUTUBE_CACHE_PREFIX}$scopeKey")?.data?.takeIf { it.isNotEmpty() }?.let { cachedYt ->
+            if (_youtubeFeedState.value is FeedUiState.Idle) _youtubeFeedState.value = FeedUiState.Success(cachedYt)
         }
-        FeedCacheStore.get<MusicFeedContent>("${YtDlpFeedRepository.MUSIC_CACHE_PREFIX}$scopeKey")?.data?.let {
-            _musicFeedState.value = FeedUiState.Success(it)
+        FeedCacheStore.get<MusicFeedContent>("${YtDlpFeedRepository.MUSIC_CACHE_PREFIX}$scopeKey")?.data?.let { cachedMusic ->
+            if (_musicFeedState.value is FeedUiState.Idle) _musicFeedState.value = FeedUiState.Success(cachedMusic)
         }
-        FeedCacheStore.get<SubscriptionFeedContent>("${YtDlpFeedRepository.SUB_CACHE_PREFIX}$scopeKey")?.data?.let {
-            _subFeedState.value = FeedUiState.Success(it)
+        FeedCacheStore.get<SubscriptionFeedContent>("${YtDlpFeedRepository.SUB_CACHE_PREFIX}$scopeKey")?.data?.let { cachedSub ->
+            if (_subFeedState.value is FeedUiState.Idle) _subFeedState.value = FeedUiState.Success(cachedSub)
         }
     }
 

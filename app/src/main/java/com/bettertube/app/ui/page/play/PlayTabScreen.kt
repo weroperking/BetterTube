@@ -64,6 +64,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,6 +109,8 @@ import com.bettertube.app.util.MediaItemCategory
 import com.bettertube.app.util.MediaLibraryActions
 import com.bettertube.app.util.VaultMediaStreaming
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -220,6 +223,7 @@ fun PlayTabScreen(
             com.bettertube.app.ui.components.InternalMediaViewerDialog(
                 items = viewerItems,
                 initialIndex = startIndex,
+                autoPlayInitialItem = true,
                 onDismiss = { activeViewerItemId = null },
             )
         } else {
@@ -1141,45 +1145,57 @@ private fun DownloadedLibraryRow(
 
         val context = LocalContext.current
         val imageLoader = remember(context) { VaultMediaStreaming.getVaultImageLoader(context) }
-        val resolvedThumbModel: Any? =
-            remember(item.info.thumbnailUrl, item.info.videoPath, item.category) {
-                val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
-                val localPath = item.info.videoPath.trim()
-                val localFile =
-                    localPath.takeIf { it.isNotBlank() }?.let { p ->
-                        if (p.startsWith("content://")) Uri.parse(p) else File(p)
-                    }
-
-                when (item.category) {
-                    MediaItemCategory.Picture -> {
-                        if (
-                            localFile != null &&
-                                ((localFile is File && localFile.exists()) || localFile is Uri)
-                        ) {
-                            localFile
-                        } else {
-                            remoteUrl
+        val resolvedThumbModel: Any? by
+            produceState<Any?>(
+                initialValue =
+                    item.info.thumbnailUrl.takeIf { it.isNotBlank() }
+                        ?: item.info.videoPath.trim().takeIf {
+                            item.category == MediaItemCategory.Video && it.isNotBlank()
+                        }?.let { LocalVideoThumbKey(it) },
+                key1 = item.info.thumbnailUrl,
+                key2 = item.info.videoPath,
+                key3 = item.category,
+            ) {
+                value =
+                    withContext(Dispatchers.IO) {
+                        val remoteUrl = item.info.thumbnailUrl.takeIf { it.isNotBlank() }
+                        val localPath = item.info.videoPath.trim()
+                        val localFile =
+                            localPath.takeIf { it.isNotBlank() }?.let { p ->
+                                if (p.startsWith("content://")) Uri.parse(p) else File(p)
+                            }
+                        when (item.category) {
+                            MediaItemCategory.Picture -> {
+                                if (
+                                    localFile != null &&
+                                        ((localFile is File && localFile.exists()) || localFile is Uri)
+                                ) {
+                                    localFile
+                                } else {
+                                    remoteUrl
+                                }
+                            }
+                            MediaItemCategory.Video -> {
+                                val videoKey =
+                                    localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
+                                val localVideoFile =
+                                    localPath.takeIf { it.isNotBlank() && !it.startsWith("content://") }
+                                        ?.let { File(it) }
+                                if (
+                                    localVideoFile != null &&
+                                        localVideoFile.exists() &&
+                                        localVideoFile.length() > 0L
+                                ) {
+                                    videoKey
+                                } else {
+                                    remoteUrl ?: videoKey
+                                }
+                            }
+                            MediaItemCategory.Music -> {
+                                remoteUrl ?: localFile
+                            }
                         }
                     }
-                    MediaItemCategory.Video -> {
-                        val videoKey =
-                            localPath.takeIf { it.isNotBlank() }?.let { LocalVideoThumbKey(it) }
-                        val localVideoFile =
-                            localPath.takeIf { it.isNotBlank() }?.let { File(it) }
-                        if (
-                            localVideoFile != null &&
-                                localVideoFile.exists() &&
-                                localVideoFile.length() > 0L
-                        ) {
-                            videoKey
-                        } else {
-                            remoteUrl ?: videoKey
-                        }
-                    }
-                    MediaItemCategory.Music -> {
-                        remoteUrl ?: localFile
-                    }
-                }
             }
 
         Box(

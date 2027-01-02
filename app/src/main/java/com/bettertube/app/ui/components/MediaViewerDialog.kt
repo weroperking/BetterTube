@@ -24,7 +24,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bettertube.app.R
+import com.bettertube.app.player.BetterTubePlayerController
 import com.bettertube.app.ui.components.player.AudioPlayerContent
 import com.bettertube.app.ui.components.player.ImageViewerContent
 import com.bettertube.app.ui.components.player.VideoPlayerContent
@@ -89,6 +91,8 @@ fun InternalMediaViewerDialog(
     val savedPositionsMs = remember { mutableStateMapOf<String, Long>() }
     val resumeAutoPlayIds = remember { mutableStateMapOf<String, Boolean>() }
 
+    val controllerState by BetterTubePlayerController.state.collectAsStateWithLifecycle()
+
     LaunchedEffect(pagerState.currentPage) {
         isActivePageZoomed = false
         if (pagerState.currentPage != safeInitial) {
@@ -96,7 +100,46 @@ fun InternalMediaViewerDialog(
         }
     }
 
+    LaunchedEffect(controllerState?.track?.id, controllerState?.track?.sourceUri) {
+        val activeTrack = controllerState?.track ?: return@LaunchedEffect
+        val targetIndex =
+            mutableItems.indexOfFirst {
+                it.id == activeTrack.id ||
+                    it.mediaPath == activeTrack.sourceUri ||
+                    (activeTrack.pageUrl.isNotBlank() && it.mediaPath == activeTrack.pageUrl)
+            }
+        if (targetIndex in mutableItems.indices && targetIndex != pagerState.currentPage) {
+            pagerState.animateScrollToPage(targetIndex)
+        }
+    }
+
     fun shareItem(item: MediaViewerItem) {
+        val isRemote =
+            item.mediaPath.startsWith("http://") ||
+                item.mediaPath.startsWith("https://") ||
+                item.mediaPath.startsWith("btmusic://")
+        if (isRemote) {
+            val activeTrack = controllerState?.track
+            val shareUrl =
+                when {
+                    activeTrack?.pageUrl?.isNotBlank() == true &&
+                        (activeTrack.id == item.id || activeTrack.sourceUri == item.mediaPath) ->
+                        activeTrack.pageUrl
+                    item.mediaPath.startsWith("btmusic://") ->
+                        android.net.Uri.parse(item.mediaPath).getQueryParameter("url").orEmpty()
+                    else -> item.mediaPath
+                }
+            val textIntent =
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, item.title)
+                    putExtra(Intent.EXTRA_TEXT, shareUrl)
+                }
+            context.startActivity(
+                Intent.createChooser(textIntent, context.getString(R.string.player_share_media))
+            )
+            return
+        }
         val shareIntent =
             FileUtil.createIntentForSharingFile(
                 path = item.mediaPath,
